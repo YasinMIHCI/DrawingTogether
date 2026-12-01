@@ -854,4 +854,13 @@ export const fr = {
   'paint.sheet.flatHead': "Calque derrière la tête",
   'paint.sheet.flatBody': "Calque devant le corps",
   'paint.sheet.flatBack': "Calque derrière le corps",
+  'peek.you': "{name} (toi)",
+  'peek.passer': "Passant·e",
+  'peek.passerText': "Une Bouille de passage sur la place. Ajoute des amis pour voir leurs Bouilles se balader ici !",
+  'peek.findFriends': "Trouver des amis",
+  'peek.offline': "Connecte-toi pour voir tes dessins et tes amis ici.",
+  'peek.close': "Fermer la fiche",
+  'peek.drawings': "Dessins",
+  'peek.latest': "Dernier dessin",
+  'peek.profile': "Voir le profil",
 } as const;

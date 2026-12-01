@@ -3,6 +3,7 @@
   import { parseBouille, randomBouille, seeded, type BouilleData } from '../../bouille/model';
   import type { Expression } from '../../bouille/render';
   import BouilleWalk from '../../components/BouilleWalk.svelte';
+  import ProfilePeek from './ProfilePeek.svelte';
   import { GESTURE_NAMES, type GestureName } from '../../bouille/poses';
   import { feed, friendState, postImage, profilesWithBouille, type Post } from '../../social/api';
   import { auth } from '../../social/auth.svelte';
@@ -124,10 +125,9 @@
   }
 
   let gestureId = 0;
-  /** Clic sur une Bouille : elle s'arrête sur place et fait un geste au hasard. */
-  function poke(w: Walker, e: MouseEvent) {
-    if (reducedMotion() || w.gesture) return;
-    const node = (e.currentTarget as HTMLElement).closest('.walker') as HTMLElement | null;
+  /** Arrête une Bouille là où elle est (au milieu d'un déplacement aussi). */
+  function halt(w: Walker, target: EventTarget | null) {
+    const node = (target as HTMLElement | null)?.closest('.walker') as HTMLElement | null;
     if (w.moving && node && el) {
       const cs = getComputedStyle(node);
       w.x = (parseFloat(cs.left) / el.clientWidth) * 100;
@@ -136,8 +136,55 @@
       w.move++;
       w.moving = false;
     }
+  }
+
+  /** Clic sur une Bouille : elle s'arrête sur place et fait un geste au hasard. */
+  function poke(w: Walker, e: MouseEvent) {
+    if (longPressed) return void (longPressed = false);
+    if (reducedMotion() || w.gesture) return;
+    halt(w, e.currentTarget);
     w.gesture = { name: GESTURE_NAMES[Math.floor(Math.random() * GESTURE_NAMES.length)], id: ++gestureId };
   }
+  // Appui long : la Bouille grossit un peu sous le doigt, puis sa fiche s'ouvre
+  const LONG_PRESS = 480;
+  let press: { w: Walker; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  let pressing = $state<string | null>(null);
+  let longPressed = false;
+  let peek = $state<{ w: Walker; from: DOMRect } | null>(null);
+
+  function pressStart(w: Walker, e: PointerEvent) {
+    if (e.button !== 0 || peek) return;
+    pressCancel();
+    longPressed = false;
+    const target = e.currentTarget as HTMLElement;
+    pressing = w.key;
+    press = {
+      w, x: e.clientX, y: e.clientY,
+      timer: setTimeout(() => {
+        press = null;
+        pressing = null;
+        longPressed = true;
+        halt(w, target);
+        w.gesture = null;
+        w.next = Infinity;
+        peek = { w, from: target.getBoundingClientRect() };
+      }, LONG_PRESS),
+    };
+  }
+  function pressMove(e: PointerEvent) {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) pressCancel();
+  }
+  function pressCancel() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+    pressing = null;
+  }
+  function closePeek() {
+    if (!peek) return;
+    peek.w.next = Date.now() + rand(1500, 4000);
+    peek = null;
+  }
+
   function gestureDone(w: Walker) {
     w.gesture = null;
     w.next = Date.now() + rand(2500, 6000);
@@ -179,8 +226,9 @@
 
 <section class="plaza" bind:this={el} aria-label={t('app.tagline')}>
   <div class="floor" aria-hidden="true"></div>
+  <!-- Les tuiles passent devant les Bouilles : une Bouille cliquable ne doit jamais cacher un mode -->
   {#each tiles as tile, i (tile.route)}
-    <a class="tile" href={tileHref(tile.route)} style:left="{pos[i][0]}%" style:top="{pos[i][1]}%" style:z-index={Math.round(pos[i][1] * 10) + 5}
+    <a class="tile" href={tileHref(tile.route)} style:left="{pos[i][0]}%" style:top="{pos[i][1]}%" style:z-index={2000 + Math.round(pos[i][1] * 10)}
       style:--c1={tile.c1} style:--c2={tile.c2} style:animation-delay="{i * -0.7}s">
       <span class="glass">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tile.icon} fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -200,11 +248,17 @@
         </a>
       {/if}
       {#if w.me || w.username}<span class="name">{w.name}</span>{/if}
-      <button type="button" class="body" tabindex="-1" aria-hidden="true" onclick={(e) => poke(w, e)}>
+      <button type="button" class="body" class:pressing={pressing === w.key} tabindex="-1" aria-hidden="true" onclick={(e) => poke(w, e)}
+        onpointerdown={(e) => pressStart(w, e)} onpointermove={pressMove} onpointerup={pressCancel} onpointercancel={pressCancel} onpointerleave={pressCancel}
+        oncontextmenu={(e) => e.preventDefault()}>
         <BouilleWalk bouille={w.b} expr={w.emo} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} w={96} h={126} />
       </button>
     </div>
   {/each}
+  {#if peek}
+    <ProfilePeek bouille={peek.w.b} name={peek.w.name} id={peek.w.me || !peek.w.username ? undefined : peek.w.key} username={peek.w.username}
+      me={peek.w.me} from={peek.from} {narrow} onclose={closePeek} />
+  {/if}
 </section>
 
 <style>
@@ -248,7 +302,11 @@
   .body {
     position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit;
     transform: translateY(6.5%); pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none; touch-action: manipulation; transition: transform 0.15s ease-out;
   }
+  .body :global(img) { -webkit-user-drag: none; -webkit-touch-callout: none; }
+  /* Pendant l'appui long : elle grossit jusqu'à l'ouverture de la fiche */
+  .body.pressing { transform: translateY(6.5%) scale(1.18); transition: transform 0.48s ease-in; }
   .name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 0.7rem; font-weight: 800; background: #5d6268; color: #fff; padding: 0 6px; border-radius: 6px; white-space: nowrap; }
   .me .name { background: var(--accent); }
   .bubble {

@@ -14,7 +14,7 @@
 </main>
 
 <style>
-  main { max-width: 1200px; margin: 0 auto; padding: 4px 16px 24px; display: grid; gap: 16px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 4px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .below { max-width: 520px; width: 100%; justify-self: center; }
 </style>

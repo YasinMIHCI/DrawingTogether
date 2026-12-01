@@ -856,4 +856,13 @@ export const en: Dict = {
   'paint.sheet.flatHead': "Layer behind the head",
   'paint.sheet.flatBody': "Layer in front of the body",
   'paint.sheet.flatBack': "Layer behind the body",
+  'peek.you': "{name} (you)",
+  'peek.passer': "Passer-by",
+  'peek.passerText': "A Bouille passing through the plaza. Add friends to see their Bouilles stroll around here!",
+  'peek.findFriends': "Find friends",
+  'peek.offline': "Sign in to see your drawings and friends here.",
+  'peek.close': "Close",
+  'peek.drawings': "Drawings",
+  'peek.latest': "Latest drawing",
+  'peek.profile': "View profile",
 };

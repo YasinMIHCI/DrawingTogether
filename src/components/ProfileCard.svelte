@@ -42,8 +42,9 @@
   .nick span, legend { font-weight: 600; font-size: 0.9rem; color: var(--ink-soft); }
   input { padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
   fieldset { border: 0; padding: 0; margin: 0; }
-  .avatars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 6px; }
-  .avatars button { display: grid; place-items: center; padding: 4px; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
+  .avatars { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .avatars button { min-width: 0; display: grid; place-items: center; padding: 4px; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
+  .avatars button :global(svg), .avatars button :global(img) { max-width: 100%; height: auto; }
   .avatars button.selected { border-color: var(--accent); background: var(--surface-2); }
   @media (max-width: 380px) { .avatars { grid-template-columns: repeat(4, 1fr); } }
 </style>
