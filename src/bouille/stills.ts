@@ -29,12 +29,13 @@ function getEngine(): Promise<Bouille3D | null> {
   return engine;
 }
 
-/** La 3D est-elle utilisable ici (et voulue) ? */
+/** La 3D est-elle voulue ? (choix « 3D » de l'éditeur de Bouille ; 2D par défaut) */
 export function stills3d(): boolean {
   try {
-    return localStorage.getItem('dt.bouille3d') !== '0';
+    // 2D par défaut (dessin fidèle aux planches) ; nouvelle clé pour ne pas reprendre l'ancien choix enregistré
+    return localStorage.getItem('dt.bouille3d.v2') === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 

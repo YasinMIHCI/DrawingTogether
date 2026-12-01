@@ -33,19 +33,19 @@
   let cat = $state<Category>('face');
   let view = $state<View>('bust');
   let turn = $state(0);
-  // 3D par défaut (choix mémorisé), 2D si l'appareil ne la gère pas
+  // 2D par défaut (dessin fidèle aux planches), 3D au choix (mémorisé)
   let mode3d = $state(readMode());
   let yaw = $state(0);
   function readMode(): boolean {
     try {
-      return localStorage.getItem('dt.bouille3d') !== '0';
+      return localStorage.getItem('dt.bouille3d.v2') === '1';
     } catch {
-      return true;
+      return false;
     }
   }
   $effect(() => {
     try {
-      localStorage.setItem('dt.bouille3d', mode3d ? '1' : '0');
+      localStorage.setItem('dt.bouille3d.v2', mode3d ? '1' : '0');
     } catch {
       /* rien */
     }
