@@ -15,6 +15,16 @@ Priorités : **P1** gêne réelle ou bloquante · **P2** friction fréquente · 
 
 ## P1 — à traiter en premier
 
+> **Appliqué (décembre 2026)** : les 5 points ci-dessous sont corrigés.
+> 1. Téléphone : barre d'onglets en bas (Accueil, Fil, Messages, Moi, Plus) et panneau « Plus » pour le reste ; plus de
+>    bouton « Retour » sur téléphone (`src/components/Sidebar.svelte`, variable CSS `--tab-h`).
+> 2. Sans compte : chaque écran social explique ce qu'il apporte, avec « Créer un compte » (ouvre directement
+>    l'inscription), « Se connecter » et un chemin sans compte (`src/ui/social/RequireAccount.svelte`).
+> 3. et 4. Toile partagée / Jeux / accueil : la carte « Ton profil » est remplacée par une ligne « Tu joues en tant
+>    que … » ; la Bouille sert d'avatar, le visage emoji n'est plus qu'un secours replié ; Rejoindre arrive tout de
+>    suite, et cliquer sans pseudo met le champ en avant au lieu d'un bouton grisé (`src/components/IdentityRow.svelte`).
+> 5. Éditeur de Bouille : « ✓ Enregistrer » seul en action principale, « ✕ Annuler » discret.
+
 1. **La barre latérale mange l'écran du téléphone.** Sur 390 px, la barre fait 76 px (20 % de la largeur) ; la place
    n'a plus que 282 px et les tuiles, les Bouilles et les cartes sont serrées. Les 9 entrées + « Retour » ne tiennent
    pas en hauteur sur les petits téléphones. → Sur téléphone, passer à une **barre d'onglets en bas** avec 4–5 entrées

@@ -263,10 +263,12 @@
 
 <style>
   .plaza {
-    position: relative; height: max(520px, calc(100dvh - 40px)); overflow: hidden; border-radius: 26px;
+    position: relative; height: max(520px, calc(100dvh - 40px - var(--tab-h))); overflow: hidden; border-radius: 26px;
     background: radial-gradient(ellipse at 50% 30%, #ffffff 0%, #f1f3f1 45%, #dde2de 100%);
     box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
     user-select: none;
+    /* Les z-index des tuiles et des Bouilles restent dans la place (pas au-dessus des menus) */
+    isolation: isolate;
   }
   .floor {
     position: absolute; left: -50%; right: -50%; top: 30%; bottom: -40%;

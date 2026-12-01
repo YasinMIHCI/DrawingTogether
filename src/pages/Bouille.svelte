@@ -230,9 +230,13 @@
       <button aria-pressed={view === 'full'} onclick={() => (view = 'full')}>{t('bou.full')}</button>
     </div>
     <span class="grow"></span>
+    <!-- Une seule action principale ; la sortie sans enregistrer reste discrète (confirmée s'il y a des changements) -->
     <div class="finish">
-      <button class="pill done" onclick={done} disabled={busy}>＋ {t('bou.done')}</button>
-      <button class="pill quit" onclick={quit}>－ {t('bou.quit')}</button>
+      <button class="cancel" onclick={quit}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>
+        <span>{t('bou.cancel')}</span>
+      </button>
+      <button class="pill done" onclick={done} disabled={busy}>✓ {t('bou.save')}</button>
     </div>
   </header>
 
@@ -258,7 +262,7 @@
               <button class="b3" onclick={() => (yaw += Math.PI / 4)} title={t('paint.turnRight')} aria-label={t('paint.turnRight')}>⟳</button>
               <button class="b3" onclick={undoStroke} title={t('bou.undo')} aria-label={t('bou.undo')}>↶</button>
               <span class="grow"></span>
-              <button class="b3 txt" onclick={() => finish3d(false)}>{t('bou.quit')}</button>
+              <button class="b3 txt" onclick={() => finish3d(false)}>{t('bou.cancel')}</button>
               <button class="b3 txt ok" onclick={() => finish3d(true)}>{t('bou.done')}</button>
             </div>
           </div>
@@ -395,10 +399,15 @@
   .seg button { border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 800; background: none; color: var(--ink-b); cursor: pointer; }
   .seg [aria-pressed='true'] { background: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); color: #a14f00; }
   .grow { flex: 1; }
-  .finish { display: grid; gap: 6px; }
+  .finish { display: flex; align-items: center; gap: 6px; }
   .pill { border: 0; border-radius: 14px; padding: 6px 22px; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); min-width: 150px; }
-  .done { background: #f7c96b; color: #fff; background: linear-gradient(#f6a83a, var(--orange)); }
-  .quit { background: #f9d37a; color: var(--ink-b); }
+  /* Blanc sur orange foncé : lisible (texte gras) */
+  .done { color: #fff; background: linear-gradient(#e2780c, #c15f00); }
+  .cancel {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px;
+    background: none; color: var(--ink-b); font: inherit; font-weight: 700; cursor: pointer;
+  }
+  .cancel:hover { background: rgba(0, 0, 0, 0.06); }
   .pill:disabled { opacity: 0.6; }
 
   .stage { position: relative; display: grid; grid-template-rows: 1fr auto auto; padding: 14px; min-height: 0; }
@@ -491,13 +500,13 @@
     .panel-side { padding: 8px 10px 0; }
     .tool { height: 44px; min-width: 44px; }
     .pill { min-width: 110px; padding: 4px 12px; }
-    .finish { grid-template-columns: 1fr 1fr; }
     .bar .grow { display: none; }
     .bar { gap: 6px; padding: 6px 8px; }
     .lbl { display: none; }
     .tool.wide { padding: 0 12px; }
     .seg button { padding: 8px 8px; font-size: 0.85rem; }
     .finish { width: 100%; }
+    .finish .done { flex: 1; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
   }
 </style>

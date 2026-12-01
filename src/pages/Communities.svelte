@@ -25,7 +25,7 @@
       <button role="tab" aria-selected={tab === 'favorites'} onclick={() => (tab = 'favorites')}>★ {t('com.favorites')}</button>
     </span>
   </h1>
-  <RequireAccount>
+  <RequireAccount topic="communities">
     {#if list === null}<p class="error">{t('com.setup')}</p>{/if}
     {#if list && tab === 'all'}
       <section class="panel spotlight">

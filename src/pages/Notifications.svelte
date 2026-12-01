@@ -52,7 +52,7 @@
   <h1 class="band">{t('notif.title')}
     {#if list?.length}<button class="clear" onclick={async () => { await clearNotifications(); list = []; }}>{t('notif.clear')}</button>{/if}
   </h1>
-  <RequireAccount>
+  <RequireAccount topic="notifications">
     {#if error}<p class="error">{error}</p>{/if}
     {#if list && !list.length}<EmptyState text={t('notif.empty')} expr="happy" seed={3} />{/if}
     {#if list?.length}

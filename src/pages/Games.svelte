@@ -9,7 +9,7 @@
   import { settings } from '../lib/settings.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
-  import ProfileCard from '../components/ProfileCard.svelte';
+  import IdentityRow from '../components/IdentityRow.svelte';
   import { network } from '../lib/online.svelte';
   import GameRoom from '../ui/games/GameRoom.svelte';
 
@@ -21,6 +21,11 @@
   let password = $state('');
   let needPassword = $state(false);
   const hasNickname = $derived(settings.nickname.trim().length > 0);
+  /** Rejoindre / créer sans pseudo : le champ du pseudo est mis en avant */
+  let nickMissing = $state(false);
+  $effect(() => {
+    if (hasNickname) (nickMissing = false), error === t('shared.needNickname') && (error = null);
+  });
 
   const me = (id = newPlayerId(), joinedAt = Date.now()): PeerInfo => ({ id, nickname: settings.nickname.trim().slice(0, 20), avatar: settings.avatar, avatarUrl: settings.avatarUrl, bouille: presenceBouille(), joinedAt });
   const errorText = (r: RejectReason) => t(`shared.err.${r}` as Key);
@@ -50,7 +55,7 @@
   }
 
   async function create() {
-    if (!hasNickname) return (error = t('shared.needNickname'));
+    if (!hasNickname) return ((nickMissing = true), (error = t('shared.needNickname')));
     view = 'busy';
     try {
       enter(await Room.create(supabaseTransport, generateCode(), me(), SETTINGS));
@@ -60,7 +65,7 @@
     }
   }
   async function join(id?: string, joinedAt?: number) {
-    if (!hasNickname) return (error = t('shared.needNickname'));
+    if (!hasNickname) return ((nickMissing = true), (error = t('shared.needNickname')));
     const c = normalizeCode(code);
     if (!isValidCode(c)) return;
     view = 'busy';
@@ -96,7 +101,7 @@
   {:else}
     <h1 class="band">{t('games.title')}</h1>
     <p class="intro">{t('games.intro')}</p>
-    {#if !hasNickname}<ProfileCard />{/if}
+    <IdentityRow invalid={nickMissing && !hasNickname} />
     <div class="cols">
       <form class="card" onsubmit={(e) => { e.preventDefault(); join(); }}>
         <h2>{t('shared.join')}</h2>
@@ -106,12 +111,12 @@
         {#if needPassword}
           <label class="field"><span>{t('shared.password')}</span><input type="password" bind:value={password} /></label>
         {/if}
-        <button class="btn primary" disabled={!isValidCode(code) || !hasNickname}>{t('shared.join')}</button>
+        <button class="btn primary" disabled={!isValidCode(code)}>{t('shared.join')}</button>
       </form>
       <div class="card">
         <h2>{t('games.create')}</h2>
         <p class="muted">{t('games.waitHost')}</p>
-        <button class="btn primary" onclick={create} disabled={!hasNickname}>{t('games.create')}</button>
+        <button class="btn primary" onclick={create}>{t('games.create')}</button>
       </div>
     </div>
   {/if}

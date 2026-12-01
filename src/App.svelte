@@ -66,5 +66,5 @@
 
 <style>
   .page { display: block; }
-  .page.chrome { margin-left: var(--side-w); min-height: 100dvh; padding-top: max(12px, env(safe-area-inset-top)); }
+  .page.chrome { margin-left: var(--side-w); min-height: 100dvh; padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: var(--tab-h); }
 </style>

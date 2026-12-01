@@ -9,7 +9,7 @@
   import { settings } from '../lib/settings.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
-  import ProfileCard from '../components/ProfileCard.svelte';
+  import IdentityRow from '../components/IdentityRow.svelte';
   import { network } from '../lib/online.svelte';
   import RoomLobby from '../ui/room/RoomLobby.svelte';
   import RoomBar from '../ui/room/RoomBar.svelte';
@@ -43,6 +43,11 @@
   const sizes = { large: [4000, 3000], medium: [3000, 2000], hd: [1920, 1080], square: [2048, 2048] } as const;
 
   const hasNickname = $derived(settings.nickname.trim().length > 0);
+  /** Rejoindre / créer sans pseudo : le champ du pseudo est mis en avant */
+  let nickMissing = $state(false);
+  $effect(() => {
+    if (hasNickname) (nickMissing = false), error === t('shared.needNickname') && (error = null);
+  });
 
   function me(id = newPlayerId(), joinedAt = Date.now()): PeerInfo {
     return { id, nickname: settings.nickname.trim().slice(0, 20), avatar: settings.avatar, avatarUrl: settings.avatarUrl, bouille: presenceBouille(), joinedAt };
@@ -100,7 +105,7 @@
   const errorText = (reason: RejectReason) => t(`shared.err.${reason}` as Key);
 
   async function create() {
-    if (!hasNickname) return (error = t('shared.needNickname'));
+    if (!hasNickname) return ((nickMissing = true), (error = t('shared.needNickname')));
     view = 'busy';
     error = null;
     const [width, height] = sizes[size];
@@ -117,7 +122,7 @@
   }
 
   async function join(id?: string, joinedAt?: number) {
-    if (!hasNickname) return (error = t('shared.needNickname'));
+    if (!hasNickname) return ((nickMissing = true), (error = t('shared.needNickname')));
     const c = normalizeCode(code);
     if (!isValidCode(c)) return;
     view = 'busy';
@@ -164,7 +169,7 @@
 
   /** Rouvre une salle récente : on la rejoint si elle est ouverte, sinon on la recrée depuis sa sauvegarde. */
   async function reopen(r: RecentRoom) {
-    if (!hasNickname) return (error = t('shared.needNickname'));
+    if (!hasNickname) return ((nickMissing = true), (error = t('shared.needNickname')));
     view = 'busy';
     error = null;
     try {
@@ -251,7 +256,7 @@
       ondeletesave={() => supabaseCanvasStore.remove(room!.code).then(() => (error = t('room.deleted'))).catch(() => {})} />
   {:else}
     <p class="intro">{t('shared.intro')}</p>
-    {#if !hasNickname}<ProfileCard />{/if}
+    <IdentityRow invalid={nickMissing && !hasNickname} />
     <div class="cols">
       <form class="card" onsubmit={(e) => { e.preventDefault(); join(); }}>
         <h2>{t('shared.join')}</h2>
@@ -262,7 +267,7 @@
           <label class="field"><span>{t('shared.password')}</span>
             <input type="password" bind:value={joinPassword} autocomplete="off" /></label>
         {/if}
-        <button class="btn primary" disabled={!isValidCode(code) || !hasNickname}>{t('shared.join')}</button>
+        <button class="btn primary" disabled={!isValidCode(code)}>{t('shared.join')}</button>
       </form>
 
       <form class="card" onsubmit={(e) => { e.preventDefault(); create(); }}>
@@ -281,7 +286,7 @@
         </div>
         <label class="field"><span>{t('shared.passwordOptional')}</span>
           <input type="password" bind:value={createPassword} autocomplete="new-password" /></label>
-        <button class="btn primary" disabled={!hasNickname}>{t('shared.create')}</button>
+        <button class="btn primary">{t('shared.create')}</button>
       </form>
     </div>
     {#if recent.length}
@@ -294,7 +299,7 @@
               <span class="rc">{r.code}</span>
               <span class="muted">{r.width} × {r.height} · {new Date(r.at).toLocaleDateString()}</span>
               <span class="grow"></span>
-              <button class="btn small" onclick={() => reopen(r)} disabled={!hasNickname}>{t('room.reopen')}</button>
+              <button class="btn small" onclick={() => reopen(r)}>{t('room.reopen')}</button>
               <button class="btn small ghost" onclick={() => (forgetRoom(r.code), (recent = recentRooms()))}>{t('room.forget')}</button>
             </li>
           {/each}

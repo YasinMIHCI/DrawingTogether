@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ProfileCard from '../components/ProfileCard.svelte';
+  import IdentityRow from '../components/IdentityRow.svelte';
   import Plaza from '../ui/home/Plaza.svelte';
   import { auth } from '../social/auth.svelte';
   import { t } from '../lib/i18n/t.svelte';
@@ -9,7 +9,7 @@
   <h1 class="sr-only">{t('app.tagline')}</h1>
   <Plaza />
   {#if !auth.userId}
-    <div class="below"><ProfileCard /></div>
+    <div class="below"><IdentityRow /></div>
   {/if}
 </main>
 
