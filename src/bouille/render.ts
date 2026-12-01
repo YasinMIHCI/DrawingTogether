@@ -171,13 +171,18 @@ const EYES: [number, boolean][] = [
 function eye(s: number, color: string, clip: string): string {
   const [shape, lashes] = EYES[s] ?? EYES[0];
   const e = EYE_SHAPES[shape];
-  if (shape === 9) return `<ellipse cx="0" cy="0" rx="3.6" ry="4.8" fill="${INK}"/><circle cx="-1" cy="-1.8" r="1.1" fill="#fff"/>`;
+  if (shape === 9) return `<ellipse cx="0" cy="0" rx="3.6" ry="4.8" fill="${INK}"/><circle cx="-1" cy="-1.8" r="1.2" fill="#fff"/><circle cx="1.3" cy="1.6" r=".55" fill="#fff"/>`;
   if (!e.white) return `<path d="${e.lid}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+  // Yeux des planches de référence : iris en dégradé (plus sombre en haut), grande pupille, deux reflets
+  const r = e.iris;
+  const f = (v: number) => v.toFixed(2);
   let out = `<clipPath id="${clip}"><path d="${e.white}"/></clipPath>` +
+    `<linearGradient id="${clip}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shade(color, -0.45)}"/><stop offset=".55" stop-color="${color}"/><stop offset="1" stop-color="${shade(color, 0.28)}"/></linearGradient>` +
     `<path d="${e.white}" fill="#fff" stroke="${INK}" stroke-width="1.3"/>` +
-    `<g clip-path="url(#${clip})"><circle cx="0" cy="1" r="${e.iris}" fill="${color}"/>` +
-    `<circle cx="0" cy="1" r="${(e.iris * 0.48).toFixed(2)}" fill="#1b1512"/>` +
-    `<circle cx="${(-e.iris * 0.35).toFixed(2)}" cy="${(1 - e.iris * 0.4).toFixed(2)}" r="${(e.iris * 0.3).toFixed(2)}" fill="#fff"/>` +
+    `<g clip-path="url(#${clip})"><circle cx="0" cy="1" r="${r}" fill="url(#${clip}g)" stroke="${shade(color, -0.55)}" stroke-width="${f(r * 0.12)}"/>` +
+    `<circle cx="0" cy="1" r="${f(r * 0.52)}" fill="#1b1512"/>` +
+    `<circle cx="${f(-r * 0.34)}" cy="${f(1 - r * 0.36)}" r="${f(r * 0.34)}" fill="#fff"/>` +
+    `<circle cx="${f(r * 0.38)}" cy="${f(1 + r * 0.4)}" r="${f(r * 0.15)}" fill="#fff" fill-opacity=".9"/>` +
     `<path d="M-14 -14H14V-4Q0 -9 -14 -4Z" fill="#000" fill-opacity=".06"/></g>` +
     `<path d="${e.lid}" fill="none" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>`;
   if (lashes) out += `<path d="M7 -6l5 -4M9.5 -2.5l5 -2" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`;
@@ -262,7 +267,9 @@ function beard(s: number, color: string, face: string, chin: number, id: string)
   const clip = (y: number) => `<clipPath id="${id}b"><rect x="0" y="${y}" width="200" height="120"/></clipPath>`;
   const scaled = (k: number) => `<path d="${face}" transform="translate(100 100) scale(${k}) translate(-100 -100)"/>`;
   switch (s) {
-    case 1: return `${clip(132)}<g clip-path="url(#${id}b)" fill="${color}" fill-opacity=".22">${scaled(1)}</g>`;
+    // Barbe de trois jours : fondue vers le haut (pas de bord net en travers du visage)
+    case 1: return `<linearGradient id="${id}bg" gradientUnits="userSpaceOnUse" x1="0" y1="128" x2="0" y2="${chin}"><stop offset="0" stop-color="${color}" stop-opacity="0"/><stop offset=".45" stop-color="${color}" stop-opacity=".2"/><stop offset="1" stop-color="${color}" stop-opacity=".26"/></linearGradient>` +
+      `${clip(124)}<g clip-path="url(#${id}b)" fill="url(#${id}bg)">${scaled(1)}</g>`;
     case 2: return `${clip(130)}<g clip-path="url(#${id}b)" fill="${color}">${scaled(1.07)}</g><ellipse cx="100" cy="149" rx="14" ry="7" fill="${color}" stroke="${shade(color, -0.3)}" stroke-width="1"/>`;
     case 3: return `<path d="M88 ${chin - 22}Q100 ${chin - 28} 112 ${chin - 22}L110 ${chin - 2}Q100 ${chin + 5} 90 ${chin - 2}Z" fill="${color}"/>`;
     case 4: return `${clip(118)}<g clip-path="url(#${id}b)" fill="none" stroke="${color}" stroke-width="7">${scaled(1.02)}</g>`;
@@ -449,7 +456,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
       if (opt.expr === 'wink' && side === 1) return `<path d="M-9 2Q0 -8 9 2" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
       const inner = eye(b.eyes.s, EYE[b.eyes.c] ?? EYE[0], `${id}e${side}`);
       return ex.eyeY === 1 && ex.eyeK === 1 ? inner : `<g transform="scale(${ex.eyeK} ${ex.eyeY * ex.eyeK})">${inner}</g>`;
-    }, eyeDx, eyeY, b.eyes.z + 1.4, b.eyes.r));
+    }, eyeDx, eyeY, b.eyes.z + 2.8, b.eyes.r));
   }
   if (show('brows')) feats.push(pairOf(() => brow(b.brows.s, HAIR[b.brows.c] ?? HAIR[0]), browDx, browY + ex.browY, b.brows.z, b.brows.r + ex.browR));
   if (show('nose')) feats.push(`<g transform="translate(${100 + turn * 3} ${noseY}) scale(${k(b.nose.z)})">${nose(b.nose.s, skin)}</g>`);
