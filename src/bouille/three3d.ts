@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CLOTH, FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SHEETS, PANTS, SKIN, type BouilleData, type PaintSheet } from './model';
 import { buildHairGeometries } from './hair3d';
-import { FACE_SHAPES, HAIR_STYLES, eyeLayout, faceOutline, renderBouille, shade, toDataUrl, type Expression, type View } from './render';
+import { FACE_SHAPES, eyeLayout, faceOutline, renderBouille, shade, toDataUrl, type Expression, type View } from './render';
 import META from './body-meta.json';
 import type { Pose } from './poses';
 
@@ -145,7 +145,9 @@ function outlineMaterial(u: OutlineUniforms, pose?: PoseUniforms): THREE.MeshBas
 vec3 oN = ${pose ? 'bodyPose(normal, position, 0.0)' : 'normal'};
 vec4 oC = projectionMatrix * vec4(normalMatrix * oN, 0.0);
 float oL = length(oC.xy);
-if (oL > 1e-5) gl_Position.xy += oC.xy / oL * uOutPx * 2.0 / uRes * gl_Position.w;`);
+if (oL > 1e-5) gl_Position.xy += oC.xy / oL * uOutPx * 2.0 / uRes * gl_Position.w;
+// Coque un peu reculée : visible au bord de la silhouette, pas dans les creux entre les mèches
+gl_Position.z += 0.006 * gl_Position.w;`);
   };
   m.customProgramCacheKey = () => (pose ? 'outline-pose' : 'outline');
   return m;
@@ -187,20 +189,24 @@ function addMesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: TH
 // ---------- Cheveux (voir hair3d.ts) ----------
 
 function buildHair(root: THREE.Object3D, b: BouilleData, outline: THREE.Material) {
-  const [cap, back] = HAIR_STYLES[b.hair.s] ?? HAIR_STYLES[0];
-  const geos = buildHairGeometries(cap, back, b.face.s);
+  const geos = buildHairGeometries(b.hair.s, b.face.s);
   if (!geos.length) return;
   const color = new THREE.Color(HAIR[b.hair.c] ?? HAIR[0]);
-  const m = toon({ color, side: THREE.FrontSide });
+  // Couleurs de sommets = ombre des sillons entre les mèches
+  const m = toon({ color, side: THREE.FrontSide, vertexColors: true });
   const group = new THREE.Group();
   if (b.hair.f) group.scale.x = -1;
   root.add(group);
+  const skin = new THREE.Color(SKIN[b.face.c] ?? SKIN[0]);
   for (const g of geos) {
-    const mesh = new THREE.Mesh(g, m);
+    // Cheveux rasés : la peau transparaît
+    const mm = g.userData.skin ? toon({ color: color.clone().lerp(skin, g.userData.skin), side: THREE.FrontSide, vertexColors: true }) : m;
+    if (b.hair.f) mm.side = THREE.DoubleSide; // miroir : faces retournées
+    const mesh = new THREE.Mesh(g, mm);
     group.add(mesh);
     withOutline(mesh, outline);
   }
-  if (b.hair.f) m.side = THREE.DoubleSide; // miroir : faces retournées
+  if (b.hair.f) m.side = THREE.DoubleSide;
 }
 
 // ---------- Lunettes ----------

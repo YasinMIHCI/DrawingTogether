@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FACE_SHAPES } from './render';
 
 /**
- * Coiffures 3D de la Bouille, générées par le code : une coque qui épouse le crâne (avec une épaisseur à la lisière),
- * des mèches sculptées effilées, et des volumes (chignons, queues, couettes, boucles, pointes).
+ * Coiffures 3D de la Bouille, d'après les planches de docs/bouille-refs (03 à 06) :
+ * une masse épaisse et gonflée, bord arrondi qui rentre sous la mèche, lisière en grosses mèches rondes,
+ * relief de mèches avec sillons assombris (couleurs de sommets), et des volumes (pointes, crête, chignons,
+ * queues, boucles). Une coiffure par numéro (même ordre que les planches : 1 à 12 courtes, 13 à 23 longues).
  * Repère identique à three3d.ts : 1 unité = 62 px du dessin 2D, y = (100 − ySvg) / 62, visage vers +z.
  */
 
@@ -12,7 +15,18 @@ const TOP = 26;
 const HANG = 112; // sous cette hauteur, les cheveux tombent droit au lieu de suivre la mâchoire
 const FRONT_DEPTH = 0.8;
 const BACK_DEPTH = 0.93;
+const D = Math.PI / 180;
 const toY = (ySvg: number) => (100 - ySvg) / S;
+
+const sm = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const gauss = (x: number, w: number) => Math.exp(-(x * x) / (2 * w * w));
+const frac = (x: number) => x - Math.floor(x);
+/** Profil d'une mèche ronde : 0 entre deux mèches, 1 au milieu (demi-cercle). */
+const round01 = (x: number) => Math.sqrt(Math.max(0, 1 - (2 * frac(x) - 1) ** 2));
 
 function headHalfWidth(ySvg: number, shape: number): number {
   const [cw] = FACE_SHAPES[shape] ?? FACE_SHAPES[0];
@@ -21,23 +35,22 @@ function headHalfWidth(ySvg: number, shape: number): number {
   return 62 + (cw - 62) * t * t * (3 - 2 * t);
 }
 
-/** Surface des cheveux : suit le crâne puis tombe droit (légèrement évasée) sous HANG. */
+/** Surface du crâne : le suit puis tombe droit (légèrement évasée) sous HANG. */
 export class Scalp {
   constructor(private shape: number) {}
   radius(ySvg: number): number {
     const y = Math.max(TOP + 0.6, ySvg);
     if (y <= HANG) return headHalfWidth(y, this.shape) / S;
-    return (headHalfWidth(HANG, this.shape) / S) * (1 + (y - HANG) / 900);
+    return (headHalfWidth(HANG, this.shape) / S) * (1 + (y - HANG) / 700);
   }
   /** Point à l'angle θ (0 = face, ±π/2 = côtés, π = dos), hauteur ySvg, décollé de `lift` (fraction du rayon). */
   point(th: number, ySvg: number, lift: number): THREE.Vector3 {
     const r = this.radius(ySvg) * (1 + lift);
     const c = Math.cos(th);
     const d = c >= 0 ? FRONT_DEPTH : BACK_DEPTH;
-    // Plus de profondeur vers le haut du crâne pour garder une calotte ronde
     const top = Math.max(0, (80 - ySvg) / 54);
-    const depth = d + (1 - d) * top * 0.5;
-    return new THREE.Vector3(r * Math.sin(th), toY(ySvg) + lift * 0.35 * top, r * c * depth);
+    const depth = d + (1 - d) * top * 0.5 + lift * 0.4 * (1 - top);
+    return new THREE.Vector3(r * Math.sin(th), toY(ySvg) + lift * 0.55 * top, r * c * depth);
   }
   normal(th: number, ySvg: number): THREE.Vector3 {
     const e = 0.01;
@@ -50,32 +63,53 @@ export class Scalp {
   }
 }
 
-// ---------- Coque ----------
+// ---------- Masse de cheveux ----------
 
-export type Edge = (th: number) => number;
+/** Relief en un point : hauteur ajoutée (fraction du rayon) et creux (0 sur une mèche, 1 dans un sillon). */
+type Relief = (deg: number, y: number) => { h: number; g: number };
 
-/** Relief des cheveux : décollement supplémentaire selon (θ, ySvg, t) où t = 0 au sommet, 1 à la lisière. */
-export type Relief = (th: number, ySvg: number, t: number) => number;
+interface MassSpec {
+  /** Lisière (ySvg) selon l'angle en degrés (−180..180, 0 = face) */
+  edge: (deg: number) => number;
+  /** Épaisseur de la masse (fraction du rayon) selon l'angle et la hauteur */
+  vol: (deg: number, y: number) => number;
+  relief?: Relief;
+  /** Décollement de la face intérieure (posée sur le crâne) */
+  inner?: number;
+  /** Part de la hauteur où le bord s'arrondit vers l'intérieur */
+  rim?: number;
+  /** Assombrit (< 1) la masse (fond sous les boucles) */
+  tint?: number;
+  /** Cheveux rasés : part de la couleur de peau mélangée à celle des cheveux (appliquée par three3d.ts) */
+  skin?: number;
+}
 
-/** Coque de cheveux de la ligne `edge(θ)` jusqu'au sommet, sculptée par `relief`, avec une épaisseur arrondie à la lisière. */
-function shell(sc: Scalp, edge: Edge, lift = 0.075, thick = 0.05, relief: Relief = () => 0): THREE.BufferGeometry {
-  const R = 64;
-  const C = 192;
+/** Masse de cheveux : face extérieure gonflée + face intérieure, réunies par un bord arrondi. */
+function mass(sc: Scalp, spec: MassSpec): THREE.BufferGeometry {
+  const R = 84;
+  const C = 216;
   const pos: number[] = [];
+  const col: number[] = [];
   const idx: number[] = [];
+  const inner = spec.inner ?? 0.015;
+  const rim = spec.rim ?? 0.16;
   for (const layer of [0, 1]) {
     for (let i = 0; i <= R; i++) {
       const t = i / R;
       for (let j = 0; j < C; j++) {
-        const th = -Math.PI + (2 * Math.PI * j) / C;
-        const e = edge(th);
+        const deg = -180 + (360 * j) / C;
+        const th = deg * D;
+        const e = spec.edge(deg);
         const y = TOP + (e - TOP) * (1 - Math.cos((t * Math.PI) / 2));
-        const rel = relief(th, y, t);
-        // Bord arrondi : la surface extérieure rejoint la surface intérieure à la lisière
-        const round = Math.max(0, (t - 0.9) / 0.1);
-        const l = layer ? lift - thick + rel * 0.3 : lift + rel - thick * 0.5 * round * round;
+        const rl = spec.relief ? spec.relief(deg, y) : { h: 0, g: 0 };
+        // Bord arrondi : l'extérieur rejoint l'intérieur en quart de cercle
+        const k = Math.max(0, (t - (1 - rim)) / rim);
+        const out = spec.vol(deg, y) + rl.h * (1 - k * 0.6);
+        const l = layer ? inner : inner + (out - inner) * Math.sqrt(Math.max(0, 1 - k * k));
         const p = sc.point(th, y, l);
         pos.push(p.x, p.y, p.z);
+        const shadeK = layer ? 0.62 : (spec.tint ?? 1) * (1 - 0.32 * Math.pow(rl.g, 1.6) - 0.12 * k * k);
+        col.push(shadeK, shadeK, shadeK);
       }
     }
   }
@@ -86,325 +120,343 @@ function shell(sc: Scalp, edge: Edge, lift = 0.075, thick = 0.05, relief: Relief
       idx.push(at(1, i, j), at(1, i, j + 1), at(1, i + 1, j), at(1, i, j + 1), at(1, i + 1, j + 1), at(1, i + 1, j));
     }
   }
-  for (let j = 0; j < C; j++) {
-    idx.push(at(0, R, j), at(1, R, j), at(0, R, j + 1), at(0, R, j + 1), at(1, R, j), at(1, R, j + 1));
-  }
+  for (let j = 0; j < C; j++) idx.push(at(0, R, j), at(1, R, j), at(0, R, j + 1), at(0, R, j + 1), at(1, R, j), at(1, R, j + 1));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  if (spec.skin) g.userData.skin = spec.skin;
   return g;
 }
 
-// ---------- Mèches ----------
+// ---------- Lisières et reliefs ----------
 
-/** Tube effilé le long d'un chemin : section elliptique (largeur le long de la surface, épaisseur selon la normale). */
-function tube(points: THREE.Vector3[], normals: THREE.Vector3[], width: (t: number) => number, thick: (t: number) => number, seg = 10): THREE.BufferGeometry {
+/**
+ * Lisière : devant (`front(deg)`), puis tempes / côtés (`side`), puis dos (`back`).
+ * `frontW` : demi-largeur (degrés) de la partie avant ; `sideW` : où commence le dos.
+ */
+function edgeOf(front: (deg: number) => number, side: number, back: number, frontW = 48, sideW = 105, soft = 22): (deg: number) => number {
+  return (deg) => {
+    const a = Math.abs(deg);
+    const v = mix(front(deg), side, sm(frontW, frontW + soft, a));
+    return mix(v, back, sm(sideW, sideW + 35, a));
+  };
+}
+/** Grosses mèches rondes au bord : `amp` px, une mèche tous les `period` degrés. */
+const lobes = (deg: number, period: number, amp: number, phase = 0) => amp * 1.7 * round01((deg + phase) / period);
+
+/** Mèches rondes dans le sens de `flow` (une mèche par unité de u) ; `fade(y)` : où le relief existe. */
+function clumps(flow: (deg: number, y: number) => number, amp: number, fade: (y: number) => number = () => 1): Relief {
+  return (deg, y) => {
+    const r = round01(flow(deg, y));
+    const b = Math.pow(r, 0.55);
+    const f = fade(y);
+    return { h: amp * 1.7 * b * f, g: Math.pow(1 - r, 0.9) * f };
+  };
+}
+/** Boucles : bosses rondes en quinconce, de `size` px. */
+function curls(size: number, amp: number, fade: (y: number) => number = () => 1): Relief {
+  return (deg, y) => {
+    const X = (deg * 1.15) / size;
+    const Y = y / (size * 0.86);
+    let best = 9;
+    const r0 = Math.round(Y);
+    for (let r = r0 - 1; r <= r0 + 1; r++) {
+      const sh = r % 2 ? 0.5 : 0;
+      const c = Math.round(X - sh) + sh;
+      best = Math.min(best, Math.hypot(X - c, (Y - r) * 0.95));
+    }
+    const b = Math.sqrt(Math.max(0, 1 - (best / 0.62) ** 2));
+    const f = fade(y);
+    return { h: amp * b * f, g: Math.min(1, Math.pow(1 - b, 1.2) * 1.2) * f };
+  };
+}
+const add = (...rs: Relief[]): Relief => (deg, y) => {
+  let h = 0;
+  let g = 0;
+  for (const r of rs) {
+    const v = r(deg, y);
+    h += v.h;
+    g = Math.max(g, v.g);
+  }
+  return { h, g };
+};
+/** Volume habituel : gonflé sur le dessus, un peu moins sur les côtés. */
+const puff = (base: number, top = 0.06) => (_deg: number, y: number) => base + (top + 0.04) * gauss(y - 36, 24);
+
+// ---------- Pièces en volume ----------
+
+function withColor(g: THREE.BufferGeometry, shadeK = 1): THREE.BufferGeometry {
+  const n = g.getAttribute('position').count;
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n * 3).fill(shadeK), 3));
+  return g;
+}
+
+/** Tube effilé le long d'un chemin (mèches libres, pointes, queues). */
+function tube(points: THREE.Vector3[], up: THREE.Vector3, width: (t: number) => number, thick: (t: number) => number, seg = 14): THREE.BufferGeometry {
   const n = points.length;
   const pos: number[] = [];
+  const col: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1);
     const dir = points[Math.min(n - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize();
-    const nrm = normals[i].clone().sub(dir.clone().multiplyScalar(normals[i].dot(dir))).normalize();
+    const nrm = up.clone().sub(dir.clone().multiplyScalar(up.dot(dir))).normalize();
     const side = new THREE.Vector3().crossVectors(nrm, dir).normalize();
     const w = width(t);
     const h = thick(t);
     for (let k = 0; k < seg; k++) {
       const a = (2 * Math.PI * k) / seg;
-      // Section aplatie en dessous (posée sur la tête), bombée au-dessus
-      const sy = Math.sin(a);
-      const p = points[i].clone().addScaledVector(side, Math.cos(a) * w).addScaledVector(nrm, sy * h * (sy < 0 ? 0.45 : 1));
+      const p = points[i].clone().addScaledVector(side, Math.cos(a) * w).addScaledVector(nrm, Math.sin(a) * h);
       pos.push(p.x, p.y, p.z);
+      // Sillon sombre le long du milieu des grosses mèches (effet de deux mèches serrées)
+      const s = 1 - 0.18 * Math.pow(Math.abs(Math.cos(a)), 6);
+      col.push(s, s, s);
     }
   }
   for (let i = 0; i < n - 1; i++) {
     for (let k = 0; k < seg; k++) {
       const a = i * seg + k;
       const b = i * seg + ((k + 1) % seg);
-      idx.push(a, a + seg, b, b, a + seg, b + seg);
+      idx.push(a, b, a + seg, b, b + seg, a + seg);
     }
   }
-  // Bouchons
   const c0 = pos.length / 3;
-  pos.push(points[0].x, points[0].y, points[0].z);
-  const c1 = c0 + 1;
-  pos.push(points[n - 1].x, points[n - 1].y, points[n - 1].z);
+  pos.push(points[0].x, points[0].y, points[0].z, points[n - 1].x, points[n - 1].y, points[n - 1].z);
+  col.push(1, 1, 1, 1, 1, 1);
   for (let k = 0; k < seg; k++) {
-    idx.push(c0, (k + 1) % seg, k);
+    idx.push(c0, k, (k + 1) % seg);
     const l = (n - 1) * seg;
-    idx.push(c1, l + k, l + ((k + 1) % seg));
+    idx.push(c0 + 1, l + ((k + 1) % seg), l + k);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
 }
-
-interface LockSpec {
-  /** Départ et arrivée sur le crâne : angle θ et hauteur ySvg */
-  from: [number, number];
-  to: [number, number];
-  /** Largeur à la base (px du dessin 2D) */
-  w: number;
-  /** Bombé de la mèche au milieu (fraction du rayon) */
-  bulge?: number;
-  /** Épaisseur (unités) */
-  thick?: number;
-  /** Courbure latérale (θ ajouté au milieu) */
-  curve?: number;
-  /** Pointe relevée (pointes, mèches rebelles) : décollement au bout */
-  flick?: number;
-  /** Bout arrondi au lieu d'effilé */
-  blunt?: boolean;
+/** Mèche épaisse le long d'une courbe passant par `pts` : ronde au départ, effilée (ou arrondie) au bout. */
+function lock(pts: THREE.Vector3[], w: number, h: number, up: THREE.Vector3, tip = 0.15, N = 30): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const p = curve.getSpacedPoints(N - 1);
+  const shape = (t: number) => Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.95)))) * (1 - t * (1 - tip));
+  return tube(p, up, (t) => w * shape(t), (t) => h * shape(t));
 }
-
-/** Mèche posée sur le crâne, de `from` à `to`. */
-function lock(sc: Scalp, l: LockSpec, base = 0.07): THREE.BufferGeometry {
-  const N = 18;
-  const pts: THREE.Vector3[] = [];
-  const nrm: THREE.Vector3[] = [];
-  for (let i = 0; i < N; i++) {
-    const t = i / (N - 1);
-    const e = t * t * (3 - 2 * t);
-    const th = l.from[0] + (l.to[0] - l.from[0]) * e + (l.curve ?? 0) * Math.sin(Math.PI * t);
-    const y = l.from[1] + (l.to[1] - l.from[1]) * t;
-    const lift = base + (l.bulge ?? 0.03) * Math.sin(Math.PI * Math.min(1, t * 1.2)) + (l.flick ?? 0) * t ** 3;
-    pts.push(sc.point(th, y, lift));
-    nrm.push(sc.normal(th, y));
+/** Boule de cheveux (chignon, boucle, couette ronde), avec un relief de mèches en spirale. */
+function ball(c: THREE.Vector3, r: number, swirl = true): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(r, 40, 28);
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const col: number[] = [];
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const lon = Math.atan2(v.z, v.x);
+    const lat = Math.asin(Math.max(-1, Math.min(1, v.y / r)));
+    const u = swirl ? (lon / (2 * Math.PI)) * 5 + lat * 1.2 : 0;
+    const b = swirl ? Math.pow(round01(u), 0.55) : 1;
+    v.multiplyScalar(1 + 0.07 * b);
+    pos.setXYZ(i, v.x + c.x, v.y + c.y, v.z + c.z);
+    const s = 1 - 0.4 * Math.pow(1 - b, 2.2);
+    col.push(s, s, s);
   }
-  const w0 = l.w / S;
-  const h0 = l.thick ?? 0.07;
-  return tube(pts, nrm, (t) => w0 * (l.blunt ? 0.85 + 0.15 * Math.cos(t * Math.PI / 2) - (t > 0.9 ? (t - 0.9) * 6 : 0) : (1 - t ** 1.6)) * (0.75 + 0.25 * Math.sin(Math.PI * Math.min(1, t + 0.35))), (t) => h0 * (1 - 0.7 * t) + 0.005);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+/**
+ * Nuage de boucles (bouclés, afro) : des boules posées sur le crâne au-dessus de la lisière, fusionnées en une pièce.
+ * Chaque boule a son propre contour : la silhouette devient bosselée comme sur les planches.
+ * `lift(deg, y)` : décollement des centres ; `r(deg, y)` : rayon des boules.
+ */
+function curlCloud(sc: Scalp, edge: (deg: number) => number, lift: (deg: number, y: number) => number, r: (deg: number, y: number) => number, step = 15): THREE.BufferGeometry {
+  const balls: THREE.BufferGeometry[] = [];
+  let row = 0;
+  for (let y = TOP + 2; y < 240; y += step * 0.8, row++) {
+    const circ = 2 * Math.PI * sc.radius(y) * S;
+    const n = Math.max(1, Math.round(circ / (step * 1.05)));
+    for (let k = 0; k < n; k++) {
+      const deg = -180 + (360 * (k + (row % 2 ? 0.5 : 0))) / n;
+      if (y > edge(deg) - 2) continue;
+      const rr = r(deg, y);
+      const c = sc.point(deg * D, y, lift(deg, y));
+      const g = new THREE.SphereGeometry(rr * (0.92 + 0.16 * frac(Math.sin(k * 12.9898 + row * 78.233) * 43758.5)), 18, 12);
+      g.translate(c.x, c.y, c.z);
+      balls.push(withColor(g, 1));
+    }
+  }
+  const merged = mergeGeometries(balls, false)!;
+  balls.forEach((b) => b.dispose());
+  return merged;
 }
 
-/** Mèche libre (queue, couette, mèche qui tombe) le long de points 3D. */
-function strand(points: THREE.Vector3[], w: number, h: number, outward = new THREE.Vector3(0, 0, -1), taper = 1.3): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(points);
-  const N = 28;
-  const pts = curve.getSpacedPoints(N - 1);
-  const nrm = pts.map(() => outward.clone());
-  return tube(pts, nrm, (t) => w * (1 - t ** taper * 0.85) * (0.8 + 0.2 * Math.sin(Math.PI * Math.min(1, t + 0.2))), (t) => h * (1 - t ** taper * 0.8), 12);
+/** Élastique (queue, couettes) */
+function tie(at: THREE.Vector3, axis: THREE.Vector3, r: number): THREE.BufferGeometry {
+  const g = new THREE.TorusGeometry(r, r * 0.42, 12, 28);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis.clone().normalize()));
+  g.translate(at.x, at.y, at.z);
+  return withColor(g, 0.55);
 }
 
 // ---------- Coiffures ----------
 
-const D = Math.PI / 180;
-type Cap = 'bowl' | 'swept' | 'part' | 'curtain' | 'spiky' | 'slick' | 'fringe' | 'buzz' | 'mohawk' | 'curly' | null;
-type Back = 'bob' | 'long' | 'shoulder' | 'bun' | 'buns' | 'tails' | 'pony' | 'afro' | null;
+type Parts = THREE.BufferGeometry[];
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-const gauss = (x: number, w: number) => Math.exp(-(x * x) / (2 * w * w));
-/** Pointes de mèches : 0 au creux, 1 à la pointe (bout pointu, creux arrondis). */
-const tips = (x: number) => 1 - Math.abs(Math.sin(Math.PI * x)) ** 0.7;
-/** Mèches en relief : arêtes douces, sillons marqués entre les mèches. */
-const ridges = (x: number) => Math.abs(Math.sin(Math.PI * x)) ** 0.55;
-
-/** Ligne du front (ySvg) selon θ ; côtés vers les tempes ; dos jusqu'à la nuque ou plus bas. */
-function edgeFor(cap: Cap, back: Back): Edge {
-  const nape = back === 'bob' ? 160 : back === 'shoulder' ? 186 : back === 'long' ? 216 : 152;
-  const longHair = back === 'bob' || back === 'shoulder' || back === 'long';
-  return (th) => {
-    const deg = th / D;
-    const a = Math.abs(deg);
-    const front = (() => {
-      switch (cap) {
-        case 'bowl': return 72 + 3 * tips(deg / 13);
-        case 'swept': return 60 + 24 * smooth(-45, 55, deg) + 7 * tips((deg + 8) / 21);
-        case 'part': return 56 + a * 0.14 + 5 * tips(deg / 16);
-        case 'curtain': return 54 + a * 0.32 + 5 * tips(deg / 14);
-        case 'spiky': return 62 + 8 * tips(deg / 11);
-        case 'slick': return 48;
-        case 'fringe': return 79 + 7 * tips(deg / 11);
-        case 'buzz': case 'mohawk': return 50;
-        case 'curly': return 60 + 5 * tips(deg / 12);
-        default: return 46;
-      }
-    })();
-    // Tempes : la lisière descend devant les oreilles (pattes)
-    const temple = front + (106 - front) * smooth(55, 88, a);
-    // Dos : nuque, ou cheveux qui tombent (pointes découpées)
-    const back_ = longHair ? nape + 6 * tips(deg / 15) : nape + 3 * tips(deg / 18);
-    // Les cheveux longs passent derrière les oreilles puis tombent
-    const k = smooth(longHair ? 88 : 95, longHair ? 118 : 140, a);
-    return temple * (1 - k) + back_ * k;
-  };
+/** Cheveux longs qui tombent : lisière basse à l'arrière et sur les côtés, dégagée devant le visage. */
+function longEdge(front: (deg: number) => number, length: number, frontW = 40) {
+  return edgeOf(front, length - 8, length, frontW, 100, 16);
 }
 
-/** Relief propre à chaque frange (mèches, raie, volume). */
-function reliefFor(cap: Cap, back: Back): Relief {
-  const longHair = back === 'bob' || back === 'shoulder' || back === 'long';
-  return (th, y, t) => {
-    const deg = th / D;
-    const a = Math.abs(deg);
-    // Volume général : plus gonflé sur le dessus, rentré à la lisière
-    let r = 0.04 * gauss(y - 40, 22) - 0.02 * t * t;
-    // Mèches du dos / des cheveux longs : verticales
-    const backRidges = 0.026 * ridges(deg / 15) * smooth(60, 110, y);
-    switch (cap) {
-      case 'bowl':
-        r += 0.03 * ridges(deg / 13) * smooth(40, 70, y) * (1 - smooth(70, 150, a));
-        break;
-      case 'swept': {
-        // Mèches en diagonale qui partent de la raie
-        const u = (deg + (y - 30) * 0.9) / 20;
-        r += 0.04 * ridges(u) * smooth(32, 60, y) * (1 - smooth(70, 130, a));
-        r += 0.06 * gauss(deg - 25, 30) * gauss(y - 40, 12); // volume du côté de la raie
-        r -= 0.035 * gauss(deg - 38, 3) * (1 - smooth(30, 60, y)); // raie
-        break;
-      }
-      case 'part':
-      case 'curtain': {
-        r -= 0.05 * gauss(deg, 2.5) * (1 - smooth(25, 70, y)); // raie au milieu
-        const u = (a - (y - 30) * (cap === 'curtain' ? -0.8 : -0.3)) / 16;
-        r += 0.035 * ridges(u) * smooth(30, 60, y) * (1 - smooth(70, 130, a));
-        r += 0.04 * gauss(a - 25, 14) * gauss(y - 45, 14);
-        break;
-      }
-      case 'fringe':
-        r += 0.035 * ridges(deg / 11) * smooth(45, 78, y) * (1 - smooth(70, 120, a));
-        r += 0.03 * gauss(y - 60, 12) * (1 - smooth(60, 120, a));
-        break;
-      case 'slick': {
-        // Cheveux plaqués vers l'arrière : sillons fins dans le sens de la tête
-        const u = deg / 9;
-        r += 0.012 * ridges(u) * smooth(30, 60, y);
-        r += 0.05 * gauss(deg, 30) * gauss(y - 44, 8); // petite banane au-dessus du front
-        break;
-      }
-      case 'spiky':
-        r += 0.03 * ridges(deg / 11) * smooth(40, 62, y);
-        break;
-      case 'curly':
-        // Surface bouclée
-        r += 0.06 * (0.5 + 0.5 * Math.sin(deg / 8) * Math.sin(y / 5.5)) + 0.03;
-        break;
-      case 'buzz':
-      case 'mohawk':
-        r = 0;
-        break;
+/** Les coiffures, numérotées comme dans l'app (0 = chauve). */
+const STYLES: ((sc: Scalp) => Parts)[] = [
+  // 0 — chauve
+  () => [],
+  // 1 — rasé : fine couche, lisière nette
+  (sc) => [mass(sc, { edge: edgeOf((d) => 60 + 0.002 * d * d, 100, 150, 50, 105), vol: () => 0.035, inner: 0.01, rim: 0.3, skin: 0.45,
+    relief: () => ({ h: 0, g: 0 }) })],
+  // 2 — coupe au bol : frange droite en mèches rondes, côtés jusqu'aux oreilles
+  (sc) => [mass(sc, { edge: edgeOf((d) => 72 + lobes(d, 14, 6, 7), 108, 154, 55, 108), vol: puff(0.17, 0.07),
+    relief: clumps((d) => d / 14 + 0.5, 0.035, (y) => sm(30, 60, y)) })],
+  // 3 — mèche sur le côté : grosses mèches en diagonale, épi qui se relève
+  (sc) => [
+    mass(sc, { edge: edgeOf((d) => 62 + 18 * sm(-40, 50, d) + lobes(d, 18, 7, 4), 104, 152, 50, 108), vol: puff(0.16, 0.08),
+      relief: clumps((d, y) => (d + (y - 30) * 0.9) / 19, 0.045, (y) => sm(28, 55, y)) }),
+    lock([sc.point(-15 * D, 30, 0.12), sc.point(-25 * D, 22, 0.32), sc.point(-40 * D, 24, 0.5)], 0.17, 0.12, V(0, 1, 0.3), 0.2),
+  ],
+  // 4 — raie sur le côté : dessus bombé, cheveux peignés vers le côté
+  (sc) => [mass(sc, { edge: edgeOf((d) => 54 + 0.16 * Math.abs(d + 30) + lobes(d, 20, 4, 6), 104, 152, 52, 108), vol: (d, y) => 0.15 + 0.08 * gauss(y - 40, 18) * sm(-60, 0, d),
+    relief: add(clumps((d, y) => (Math.abs(d + 35) + (y - 30) * 0.25) / 22, 0.03, (y) => sm(30, 60, y)), (d, y) => ({ h: -0.06 * gauss(d + 35, 2.5) * (1 - sm(25, 60, y)), g: gauss(d + 35, 2.5) * (1 - sm(25, 60, y)) })) })],
+  // 5 — hérissé : base courte + grosses pointes
+  (sc) => {
+    const out: Parts = [mass(sc, { edge: edgeOf((d) => 62 + lobes(d, 13, 5), 102, 150, 50, 108), vol: puff(0.1, 0.04),
+      relief: clumps((d) => d / 13, 0.03, (y) => sm(30, 60, y)) })];
+    const spikes: [number, number, number, number][] = [
+      // [θ°, ySvg, longueur, inclinaison vers l'avant]
+      [-50, 50, 0.42, 0.5], [-25, 46, 0.5, 0.6], [0, 44, 0.52, 0.65], [25, 46, 0.5, 0.6], [50, 50, 0.42, 0.5],
+      [-75, 46, 0.5, 0.1], [75, 46, 0.5, 0.1], [-35, 30, 0.6, 0.25], [0, 26, 0.62, 0.15], [35, 30, 0.6, 0.25],
+      [-110, 34, 0.55, -0.2], [110, 34, 0.55, -0.2], [-150, 36, 0.55, -0.4], [150, 36, 0.55, -0.4], [180, 30, 0.55, -0.5],
+    ];
+    for (const [deg, y, len, fwd] of spikes) {
+      const base = sc.point(deg * D, y, 0.06);
+      const n = sc.normal(deg * D, y);
+      const dir = n.clone().add(V(0, 0.55, fwd * 0.4)).normalize();
+      const mid = base.clone().addScaledVector(dir, len * 0.45).add(V(0, 0.04, 0));
+      const end = base.clone().addScaledVector(dir, len * 0.85).add(V(0, -0.02, 0));
+      out.push(lock([base.clone().addScaledVector(dir, -0.1), mid, end], 0.3, 0.22, V(0, 0, 1), 0.02, 18));
     }
-    if (longHair || (cap && cap !== 'buzz' && cap !== 'mohawk' && cap !== 'curly' && cap !== 'slick')) r += backRidges * smooth(100, 140, a);
-    if (back === 'bob') r += 0.05 * smooth(120, 150, y); // pointes du carré qui se gonflent un peu
-    return r;
-  };
-}
-
-function sphereAt(p: THREE.Vector3, r: number, sy = 1): THREE.BufferGeometry {
-  const g = new THREE.SphereGeometry(r, 28, 20);
-  g.scale(1, sy, 1);
-  g.translate(p.x, p.y, p.z);
-  return g;
-}
-
-/** Construit les pièces de la coiffure (cap, back : voir HAIR_STYLES) pour la forme de visage `shape`. */
-export function buildHairGeometries(cap: Cap, back: Back, shape: number): THREE.BufferGeometry[] {
-  if (!cap && !back) return [];
-  const sc = new Scalp(shape);
-  const out: THREE.BufferGeometry[] = [];
-  const edge = edgeFor(cap, back);
-  const relief = reliefFor(cap, back);
-
-  // Coque principale sculptée
-  if (cap === 'buzz') out.push(shell(sc, edge, 0.028, 0.02));
-  else if (cap === 'mohawk') out.push(shell(sc, edge, 0.02, 0.015));
-  else if (cap === 'curly' && back === 'afro') {
-    // Afro : grand volume rond, dégagé devant le visage, surface bouclée
-    const afro: Relief = (th, y, t) => {
-      const a = Math.abs(th / D);
-      // Grand volume partout, sauf juste au-dessus du visage où il redescend vers le front
-      const face = (1 - smooth(35, 80, a)) * smooth(45, 70, y);
-      return 0.42 * (1 - face) * (1 - t * t * 0.5) + 0.07 * (0.5 + 0.5 * Math.sin(th / D / 9) * Math.sin(y / 6));
-    };
-    const afroEdge: Edge = (th) => {
-      const a = Math.abs(th / D);
-      const k = smooth(60, 110, a);
-      return (58 + 5 * tips(th / D / 12)) * (1 - k) + (150 + 6 * tips(th / D / 14)) * k;
-    };
-    out.push(shell(sc, afroEdge, 0.12, 0.08, afro));
-  } else if (cap) out.push(shell(sc, edge, cap === 'slick' ? 0.06 : 0.08, 0.06, relief));
-  else out.push(shell(sc, (th) => (Math.abs(th) > 100 * D ? 120 : 44), 0.07, 0.05, relief));
-
-  // Pièces en plus
-  switch (cap) {
-    case 'spiky': {
-      // Pointes larges, soudées à la calotte, plus longues au sommet et vers l'arrière
-      const rows: [number, number, number, number][] = [[44, 7, 0.3, 26], [32, 6, 0.38, 30], [52, 9, 0.3, 30]];
-      rows.forEach(([y, n, len, step], ri) => {
-        for (let k = 0; k < n; k++) {
-          const th = ri === 2 ? (180 + (k - (n - 1) / 2) * step) * D : ((k - (n - 1) / 2) * step + (ri === 1 ? 10 : 0)) * D;
-          const p = sc.point(th, y, 0.04);
-          const nrm = sc.normal(th, y);
-          const dir = nrm.clone().multiplyScalar(0.6).add(new THREE.Vector3(0, 0.55, ri === 2 ? -0.2 : 0)).normalize();
-          const cone = new THREE.ConeGeometry(0.17, len, 16, 1);
-          cone.translate(0, len / 2, 0);
-          cone.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
-          cone.translate(p.x, p.y, p.z);
-          out.push(cone);
-        }
-      });
-      break;
+    return out;
+  },
+  // 6 — plaqué en arrière : lisse, banane au-dessus du front, sillons dans le sens de la tête
+  (sc) => [mass(sc, { edge: edgeOf((d) => 50 + 0.05 * d * d / 10, 100, 150, 55, 108), vol: (d, y) => 0.14 + 0.1 * gauss(y - 44, 10) * gauss(d, 40),
+    relief: clumps((d, y) => d / 16 + (y - 30) * 0.012, 0.025, (y) => sm(36, 60, y)), rim: 0.12 })],
+  // 7 — rideau : raie au milieu, deux pans qui s'ouvrent
+  (sc) => [mass(sc, { edge: edgeOf((d) => 58 + 0.38 * Math.abs(d) + lobes(Math.abs(d), 16, 5, 8), 106, 152, 52, 108), vol: puff(0.16, 0.06),
+    relief: add(clumps((d, y) => (Math.abs(d) + (y - 30) * 0.7) / 16, 0.04, (y) => sm(28, 56, y)), (d, y) => ({ h: -0.07 * gauss(d, 3) * (1 - sm(30, 70, y)), g: gauss(d, 3) * (1 - sm(30, 70, y)) })) })],
+  // 8 — frange droite : frange épaisse au ras des sourcils
+  (sc) => [mass(sc, { edge: edgeOf((d) => 80 + lobes(d, 12, 3, 6), 110, 154, 58, 108), vol: puff(0.17, 0.06),
+    relief: clumps((d) => d / 12, 0.03, (y) => sm(40, 75, y)) })],
+  // 9 — iroquois : côtés rasés + crête de grosses mèches
+  (sc) => {
+    const out: Parts = [mass(sc, { edge: edgeOf(() => 52, 100, 150, 50, 105), vol: () => 0.03, inner: 0.01, rim: 0.3, skin: 0.5, relief: () => ({ h: 0, g: 0 }) })];
+    const crest: [number, number, number][] = [[0, 54, 0.62], [0, 40, 0.68], [0, 28, 0.66], [180, 30, 0.6], [180, 46, 0.52], [180, 62, 0.42]];
+    crest.forEach(([deg, y, len], i) => {
+      const base = sc.point(deg * D, y, 0.02);
+      const n = sc.normal(deg * D, y);
+      const back = V(0, 0.15, -1);
+      const tipPt = base.clone().addScaledVector(n, len).addScaledVector(back, i < 3 ? -0.12 + i * 0.1 : 0.25);
+      out.push(lock([base.clone().addScaledVector(n, -0.06), base.clone().addScaledVector(n, len * 0.55).addScaledVector(back, 0.04), tipPt], 0.34, 0.14, V(1, 0, 0), 0.05, 20));
+    });
+    return out;
+  },
+  // 10 — bouclé court
+  (sc) => {
+    const edge = edgeOf(() => 66, 106, 150, 50, 108);
+    return [mass(sc, { edge, vol: puff(0.12, 0.05), tint: 0.8 }), curlCloud(sc, edge, (d, y) => 0.13 + 0.06 * gauss(y - 36, 26), () => 0.2, 17)];
+  },
+  // 11 — bol + carré au menton
+  (sc) => [mass(sc, { edge: edgeOf((d) => 74 + lobes(d, 14, 5, 7), 168 + 0, 166, 52, 110, 12), vol: (d, y) => 0.17 + 0.06 * gauss(y - 38, 26) + 0.05 * sm(130, 165, y),
+    relief: clumps((d) => d / 14 + 0.5, 0.035, (y) => sm(30, 60, y)), rim: 0.1 })],
+  // 12 — carré avec raie sur le côté
+  (sc) => [mass(sc, { edge: edgeOf((d) => 56 + 22 * sm(-30, 40, d) + lobes(d, 20, 5), 172, 168, 50, 110, 14), vol: (d, y) => 0.16 + 0.07 * gauss(y - 40, 20) + 0.05 * sm(140, 170, y),
+    relief: clumps((d, y) => (Math.abs(d + 30) + (y - 30) * 0.3) / 20, 0.035, (y) => sm(30, 60, y)), rim: 0.1 })],
+  // 13 — mi-longs avec rideau
+  (sc) => [mass(sc, { edge: longEdge((d) => 58 + 0.4 * Math.abs(d) + lobes(Math.abs(d), 16, 5, 8), 196), vol: (d, y) => 0.16 + 0.05 * gauss(y - 40, 22) + 0.04 * sm(150, 195, y),
+    relief: add(clumps((d, y) => (Math.abs(d) + (y - 30) * 0.5) / 17, 0.04, (y) => sm(28, 56, y)), (d, y) => ({ h: -0.07 * gauss(d, 3) * (1 - sm(30, 70, y)), g: gauss(d, 3) * (1 - sm(30, 70, y)) })), rim: 0.08 })],
+  // 14 — longs raides, raie sur le côté
+  (sc) => [mass(sc, { edge: longEdge((d) => 54 + 0.32 * Math.abs(d + 25) + lobes(d, 22, 4), 226), vol: (d, y) => 0.14 + 0.06 * gauss(y - 40, 18) * sm(-50, 0, d),
+    relief: add(clumps((d, y) => (Math.abs(d + 25) + (y - 30) * 0.2) / 20, 0.03, (y) => sm(28, 60, y)), (d, y) => ({ h: -0.06 * gauss(d + 25, 2.5) * (1 - sm(25, 60, y)), g: gauss(d + 25, 2.5) * (1 - sm(25, 60, y)) })), rim: 0.06 })],
+  // 15 — longs raides avec frange droite
+  (sc) => [mass(sc, { edge: longEdge((d) => 80 + lobes(d, 12, 3, 6), 226, 44), vol: puff(0.15, 0.05),
+    relief: clumps((d) => d / 13, 0.03, (y) => sm(40, 76, y)), rim: 0.06 })],
+  // 16 — longs sur le côté : grosse mèche ondulée qui retombe d'un côté
+  (sc) => {
+    const out: Parts = [mass(sc, { edge: longEdge((d) => 58 + 26 * sm(-50, 30, d) + lobes(d, 20, 6), 214), vol: (d, y) => 0.16 + 0.08 * gauss(y - 40, 20) * sm(-40, 20, d),
+      relief: clumps((d, y) => (d + (y - 30) * 0.6) / 20, 0.045, (y) => sm(28, 56, y)), rim: 0.07 })];
+    out.push(lock([sc.point(30 * D, 50, 0.2), sc.point(62 * D, 100, 0.28), sc.point(55 * D, 150, 0.3), sc.point(70 * D, 200, 0.32)], 0.28, 0.16, V(1, 0, 0.6), 0.3));
+    return out;
+  },
+  // 17 — chignon sur le dessus
+  (sc) => {
+    const out: Parts = [mass(sc, { edge: edgeOf((d) => 52 + lobes(d, 20, 3), 102, 150, 55, 108), vol: puff(0.11, 0.03),
+      relief: clumps((d, y) => d / 14, 0.025, (y) => sm(30, 70, y)) })];
+    const base = sc.point(150 * D, 28, 0.08);
+    out.push(ball(base.clone().add(V(0, 0.2, -0.1)), 0.36));
+    return out;
+  },
+  // 18 — deux chignons
+  (sc) => {
+    const out: Parts = [mass(sc, { edge: edgeOf((d) => 54 + 0.2 * Math.abs(d + 20) + lobes(d, 18, 4), 104, 152, 52, 108), vol: puff(0.13, 0.04),
+      relief: clumps((d, y) => (Math.abs(d + 20) + (y - 30) * 0.3) / 18, 0.03, (y) => sm(30, 60, y)) })];
+    for (const s of [-1, 1]) {
+      const p = sc.point(s * 70 * D, 30, 0.1);
+      const n = sc.normal(s * 70 * D, 30);
+      out.push(ball(p.clone().addScaledVector(n, 0.2).add(V(0, 0.08, 0)), 0.3));
     }
-    case 'mohawk': {
-      // Crête : suite de lames arrondies le long du milieu du crâne
-      for (let i = 0; i < 15; i++) {
-        const th = i < 8 ? 0 : Math.PI;
-        const y = i < 8 ? 60 - i * 4.5 : 26 + (i - 7) * 13;
-        const p = sc.point(th, y, 0.02);
-        const nrm = sc.normal(th, y);
-        const len = 0.44 - Math.abs(i - 7) * 0.025;
-        const blade = new THREE.SphereGeometry(0.5, 20, 14);
-        blade.scale(0.09, len, 0.62);
-        blade.translate(0, len * 0.55, 0);
-        blade.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm));
-        blade.translate(p.x, p.y, p.z);
-        out.push(blade);
-      }
-      break;
+    return out;
+  },
+  // 19 — couettes avec frange droite
+  (sc) => {
+    const out: Parts = [mass(sc, { edge: edgeOf((d) => 78 + lobes(d, 12, 3, 6), 108, 152, 58, 108), vol: puff(0.15, 0.05),
+      relief: clumps((d) => d / 12, 0.03, (y) => sm(40, 76, y)) })];
+    for (const s of [-1, 1]) {
+      const root = sc.point(s * 100 * D, 100, 0.14);
+      out.push(tie(root.clone().add(V(s * 0.04, 0, 0)), V(s, 0, 0), 0.11));
+      out.push(lock([root, root.clone().add(V(s * 0.3, -0.06, -0.02)), root.clone().add(V(s * 0.48, -0.5, 0)), root.clone().add(V(s * 0.4, -1.05, 0.04))], 0.27, 0.24, V(s, 0, 0.3), 0.5));
     }
-  }
+    return out;
+  },
+  // 20 — queue de cheval haute, mèche sur le côté
+  (sc) => {
+    const out: Parts = [mass(sc, { edge: edgeOf((d) => 60 + 20 * sm(-40, 40, d) + lobes(d, 18, 6), 104, 146, 50, 108), vol: puff(0.14, 0.05),
+      relief: clumps((d, y) => (d + (y - 30) * 0.7) / 18, 0.04, (y) => sm(28, 60, y)) })];
+    const root = sc.point(140 * D, 30, 0.14);
+    out.push(tie(root.clone().add(V(0.02, 0.02, -0.04)), V(0.5, 0.4, -1), 0.13));
+    out.push(lock([root.clone().add(V(-0.04, 0, 0.06)), root.clone().add(V(0.25, 0.14, -0.3)), root.clone().add(V(0.55, -0.4, -0.38)), root.clone().add(V(0.5, -1.2, -0.25))], 0.32, 0.28, V(1, 0.2, -0.6), 0.45));
+    return out;
+  },
+  // 21 — afro
+  (sc) => {
+    const edge = edgeOf((d) => 62 + 0.012 * d * d, 150, 156, 62, 110, 30);
+    // Grande boule : très décollé partout, moins juste au-dessus du visage
+    const lift = (d: number, y: number) => 0.5 * (1 - 0.6 * (1 - sm(28, 70, Math.abs(d))) * sm(40, 64, y)) * (1 - 0.35 * sm(120, 156, y)) + 0.1;
+    return [mass(sc, { edge, vol: (d, y) => lift(d, y) * 0.9, tint: 0.75, rim: 0.24 }), curlCloud(sc, edge, lift, () => 0.26, 19)];
+  },
+  // 22 — longs bouclés
+  (sc) => {
+    const edge = longEdge(() => 62, 214, 40);
+    return [mass(sc, { edge, vol: (d, y) => 0.14 + 0.06 * sm(120, 200, y), tint: 0.8, rim: 0.1 }), curlCloud(sc, edge, (d, y) => 0.16 + 0.1 * sm(110, 200, y), (d, y) => 0.19 + 0.03 * sm(120, 200, y), 16)];
+  },
+  // 23 — carré avec rideau
+  (sc) => [mass(sc, { edge: edgeOf((d) => 58 + 0.4 * Math.abs(d) + lobes(Math.abs(d), 16, 5, 8), 170, 166, 46, 110, 14), vol: (d, y) => 0.16 + 0.06 * gauss(y - 40, 22) + 0.05 * sm(140, 170, y),
+    relief: add(clumps((d, y) => (Math.abs(d) + (y - 30) * 0.6) / 17, 0.04, (y) => sm(28, 56, y)), (d, y) => ({ h: -0.07 * gauss(d, 3) * (1 - sm(30, 70, y)), g: gauss(d, 3) * (1 - sm(30, 70, y)) })), rim: 0.1 })],
+];
 
-  switch (back) {
-    case 'bun':
-    case 'buns': {
-      // Chignons posés contre le crâne (à moitié enfoncés), avec un petit bourrelet à la base
-      const spots: [number, number][] = back === 'bun' ? [[180 * D, 24]] : [[-62 * D, 30], [62 * D, 30]];
-      for (const [th, y] of spots) {
-        const r = back === 'bun' ? 0.34 : 0.27;
-        const base = sc.point(th, y, 0.08);
-        const nrm = sc.normal(th, y);
-        const c = base.clone().addScaledVector(nrm, r * 0.5);
-        out.push(sphereAt(c, r, 1));
-        const tor = new THREE.TorusGeometry(r * 0.82, r * 0.17, 12, 36);
-        tor.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm));
-        tor.translate(base.x + nrm.x * r * 0.12, base.y + nrm.y * r * 0.12, base.z + nrm.z * r * 0.12);
-        out.push(tor);
-      }
-      break;
-    }
-    case 'tails':
-      for (const s of [-1, 1]) {
-        const root = sc.point(s * 104 * D, 72, 0.1);
-        const tie = new THREE.TorusGeometry(0.13, 0.055, 12, 24);
-        tie.rotateY(Math.PI / 2);
-        tie.translate(root.x + s * 0.06, root.y, root.z);
-        out.push(tie);
-        out.push(strand([root.clone().add(new THREE.Vector3(-s * 0.05, 0, 0)), root.clone().add(new THREE.Vector3(s * 0.3, -0.15, -0.05)), root.clone().add(new THREE.Vector3(s * 0.48, -0.8, -0.08)), root.clone().add(new THREE.Vector3(s * 0.38, -1.6, 0))], 0.3, 0.26, new THREE.Vector3(s, 0.2, 0).normalize(), 1.6));
-      }
-      break;
-    case 'pony': {
-      const root = sc.point(Math.PI, 44, 0.1);
-      const tie = new THREE.TorusGeometry(0.15, 0.06, 12, 24);
-      tie.rotateX(0.5);
-      tie.translate(root.x, root.y, root.z - 0.08);
-      out.push(tie);
-      out.push(strand([root.clone().add(new THREE.Vector3(0, 0, 0.08)), root.clone().add(new THREE.Vector3(0, 0.12, -0.42)), root.clone().add(new THREE.Vector3(0.04, -0.5, -0.66)), root.clone().add(new THREE.Vector3(-0.02, -1.4, -0.55))], 0.32, 0.28, new THREE.Vector3(0, 0.3, -1).normalize(), 1.6));
-      break;
-    }
-  }
-  return out;
+export const HAIR_COUNT = STYLES.length;
+
+/** Pièces de la coiffure n° `style` pour la forme de visage `shape`. Toutes ont des couleurs de sommets (ombres des sillons). */
+export function buildHairGeometries(style: number, shape: number): THREE.BufferGeometry[] {
+  const make = STYLES[style] ?? STYLES[0];
+  return make(new Scalp(shape));
 }

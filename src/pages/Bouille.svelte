@@ -15,6 +15,7 @@
   import FacePaint from '../ui/bouille/FacePaint.svelte';
   import Bouille3DView from '../ui/bouille/Bouille3DView.svelte';
   import { bouilleStill } from '../bouille/stills';
+  import BouilleImg from '../components/BouilleImg.svelte';
   import { PAINT_SHEETS, type PaintSheet } from '../bouille/model';
   import type { Bouille3D, Brush } from '../bouille/three3d';
   import { EXPRESSIONS, type Expression } from '../bouille/render';
@@ -169,6 +170,18 @@
   }
   const icon = (c: Category) =>
     c === 'body' ? renderBouille(b, { view: 'full' }) : OPTIONAL.has(c) && partOf(c).s === 0 ? thumb(c, 1) : renderBouille(b, { only: c });
+  /**
+   * Vignettes 3D des coiffures (la 3D a ses propres coiffures) : tête neutre avec ma forme de visage, ma peau et
+   * ma couleur de cheveux, pour que le cache serve tant qu'on ne change que les yeux, la bouche…
+   */
+  function hairThumb(s: number): BouilleData {
+    const n = defaultBouille();
+    n.face = { ...n.face, s: b.face.s, c: b.face.c };
+    n.hair = { ...n.hair, s, c: b.hair.c, f: b.hair.f };
+    n.brows = { ...n.brows, c: b.hair.c };
+    return n;
+  }
+  const hair3d = $derived(cat === 'hair' && mode3d);
   const thumbs = $derived(cat === 'body' ? [] : Array.from({ length: COUNT[cat] }, (_, s) => (OPTIONAL.has(cat) && s === 0 ? '' : thumb(cat, s))));
 
   // Glisser l'aperçu pour tourner la tête
@@ -330,7 +343,8 @@
           {#each thumbs as svg, s (s)}
             <button class="opt" class:on={partOf(cat).s === s} aria-pressed={partOf(cat).s === s} aria-label="{t(`bou.cat.${cat}` as Key)} {s + 1}"
               onclick={() => edit(() => (partOf(cat).s = s))}>
-              {#if svg}{@html svg}{:else}<span class="none">{t('bou.none')}</span>{/if}
+              {#if hair3d && s > 0}<span class="t3d"><BouilleImg bouille={hairThumb(s)} view="head" yaw={-0.35} w={72} h={72} /></span>
+              {:else if svg}{@html svg}{:else}<span class="none">{t('bou.none')}</span>{/if}
             </button>
           {/each}
         </div>
@@ -420,6 +434,7 @@
   .seg [aria-pressed='true'] { background: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); color: #a14f00; }
   .grow { flex: 1; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .t3d { display: block; width: 100%; aspect-ratio: 1; }
   .finish { display: flex; align-items: center; gap: 6px; }
   .pill { border: 0; border-radius: 14px; padding: 6px 22px; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); min-width: 150px; }
   /* Blanc sur orange foncé : lisible (texte gras) */
