@@ -8,6 +8,7 @@ Ce sont des **références à reproduire en 3D**, pas des images à mettre dans 
 | `01-planche-boucles-REFERENCE.webp` | **Référence retenue** : rendu, matière, cheveux en grosses masses arrondies, visage, proportions. |
 | `02-planche-meches.webp` | Secondaire : netteté du contour et des yeux. |
 | `03-coiffures-courtes-a.webp`, `04-coiffures-courtes-b.webp` | Coiffures courtes (planche A), deux variantes. Ordre de lecture = coiffures de l'app : rasé, bol, mèche sur le côté, raie sur le côté, hérissé, plaqué en arrière, rideau, frange droite, iroquois, bouclé court, bol + carré, carré avec raie. |
+| `05-coiffures-longues.webp` | Coiffures longues et attachées (planche B, générée avec Gemini) : mi-longs rideau, longs raie, longs frange, longs sur le côté, chignon, deux chignons, couettes, queue de cheval, afro, longs bouclés, carré rideau, courts ondulés. |
 
 ## Ce qu'on garde de la référence
 - Tête ronde ≈ 40 % de la hauteur, petit corps, jambes courtes, mains arrondies avec un pouce.
