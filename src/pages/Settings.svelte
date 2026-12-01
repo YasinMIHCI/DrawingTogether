@@ -10,6 +10,14 @@
   const options: UiPreference[] = ['auto', 'krita', 'paint', 'mobile'];
   const themes: ThemePreference[] = ['auto', 'light', 'dark'];
   const motions: MotionPreference[] = ['auto', 'full', 'reduce'];
+  /** Petits schémas de chaque disposition (toile blanche, outils en gris) */
+  const T = 'fill="currentColor" opacity=".45"';
+  const LAYOUTS: Record<UiPreference, string> = {
+    auto: `<rect x="1" y="1" width="46" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="2" opacity=".45"/><path d="M14 16h20M28 10l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    krita: `<rect x="1" y="1" width="46" height="30" rx="4" ${T}/><rect x="1" y="1" width="46" height="4" ${T}/><rect x="7" y="7" width="26" height="22" rx="1" fill="#fff"/><rect x="35" y="7" width="10" height="22" rx="1" fill="#fff" opacity=".6"/>`,
+    paint: `<rect x="1" y="1" width="46" height="30" rx="4" ${T}/><rect x="4" y="10" width="40" height="19" rx="1" fill="#fff"/>`,
+    mobile: `<rect x="14" y="1" width="20" height="30" rx="4" ${T}/><rect x="16" y="4" width="16" height="19" rx="1" fill="#fff"/><circle cx="19" cy="27" r="1.6" fill="#fff"/><circle cx="24" cy="27" r="1.6" fill="#fff"/><circle cx="29" cy="27" r="1.6" fill="#fff"/>`,
+  };
   const detected = $derived(resolveUi('auto', screen.info));
 </script>
 
@@ -29,7 +37,9 @@
     <h2>{t('settings.ui')}</h2>
     <div class="choices">
       {#each options as o (o)}
-        <label class="choice"><input type="radio" name="ui" value={o} bind:group={settings.ui} /> {t(`settings.ui.${o}`)}</label>
+        <label class="choice ui"><input type="radio" name="ui" value={o} bind:group={settings.ui} />
+          <svg class="layout" viewBox="0 0 48 32" aria-hidden="true">{@html LAYOUTS[o]}</svg>
+          <span><b>{t(`settings.ui.${o}`)}</b><small>{t(`settings.ui.${o}.desc`)}</small></span></label>
       {/each}
     </div>
     <p class="hint">{t('settings.ui.detected', { style: t(`settings.ui.${detected}`) })}</p>
@@ -73,5 +83,8 @@
   h2 { margin: 0 0 10px; font-size: 1rem; }
   .choices { display: grid; gap: 8px; }
   .choice { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); cursor: pointer; }
+  .choice.ui span { display: grid; gap: 1px; min-width: 0; }
+  .choice.ui small { color: var(--ink-soft); font-size: 0.82rem; }
+  .layout { flex: none; width: 48px; height: 32px; color: var(--ink-soft); }
   .hint { margin: 10px 0 0; color: var(--ink-soft); font-size: 0.9rem; }
 </style>

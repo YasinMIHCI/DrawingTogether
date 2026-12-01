@@ -48,6 +48,15 @@ Priorités : **P1** gêne réelle ou bloquante · **P2** friction fréquente · 
 
 ## P2 — frictions fréquentes
 
+> **Appliqué (décembre 2026)** :
+> 6. Astuce à la première visite de la place (toucher, puis rester appuyé), rangée avec « Compris » ou au premier appui long.
+> 7. Rangée d'onglets de l'éditeur de Bouille estompée du côté où il en reste ; l'onglet choisi défile dans la vue.
+> 8. Titre de l'onglet du navigateur : « Page · DrawingTogether ».
+> 9. « Retour » (ordinateur) remonte d'un niveau : publication → fil, salon → salons, profil → amis, conversation → messages.
+> 10. Réglages : « Complète / Simple / Tactile », avec une phrase et un petit schéma de chaque disposition.
+> 11. Grand écran (≥ 1100 px) : colonne de droite sur Fil, Salons et Notifications (défi de la semaine, amis, raccourcis).
+> 12. Dessin sur téléphone : le nom de l'outil s'affiche un instant au-dessus de la barre à chaque toucher.
+
 6. **Gestes de la place invisibles.** Toucher une Bouille (geste) et appui long (fiche) ne sont signalés nulle part.
    → Une bulle d'astuce la première fois (« Touche une Bouille… reste appuyé pour voir sa fiche »), rangée ensuite.
 7. **Onglets de l'éditeur de Bouille coupés sans indice** sur téléphone (« Visage, Peinture, Cheveux, Sourcils, Yeu… »).
@@ -66,6 +75,14 @@ Priorités : **P1** gêne réelle ou bloquante · **P2** friction fréquente · 
     au premier lancement. → Libellé sous l'outil actif, ou appui long = nom de l'outil.
 
 ## P3 — accessibilité et finitions (axe-core)
+
+> **Appliqué (décembre 2026)** : axe ne signale plus rien sur aucune page (téléphone et ordinateur).
+> 13. Éditeur de Bouille : groupe de boutons « pressés » au lieu d'un faux `tablist`, vue 3D avec texte alternatif,
+>     page dans un `main` avec un `h1`.
+> 14. `h1` sur Messages (sans compte) et sur Dessin (masqué visuellement).
+> 15. « Rejoindre » désactivé en gris neutre, avec « Entre le code à 6 caractères donné par l'hôte ».
+> 16. Liste « Sur la place » des Bouilles qui ont un profil, invisible à la souris et visible dès qu'on y arrive au
+>     clavier ; elle ouvre la même fiche, et le focus revient à sa place à la fermeture.
 
 13. **Éditeur de Bouille** — 1 erreur critique et 3 sérieuses : la rangée `.tabs` a `role="tablist"` sans enfants
     `role="tab"` ; `aria-label` interdit sur l'aperçu `.preview` (div sans rôle) ; la vue 3D `.b3d` a `role="img"` sans

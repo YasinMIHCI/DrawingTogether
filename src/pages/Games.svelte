@@ -107,7 +107,8 @@
         <h2>{t('shared.join')}</h2>
         <label class="field"><span>{t('shared.code')}</span>
           <input class="code" type="text" value={code} maxlength="7" autocomplete="off" spellcheck="false" placeholder={t('shared.codePlaceholder')}
-            oninput={(e) => (code = normalizeCode(e.currentTarget.value))} /></label>
+            oninput={(e) => (code = normalizeCode(e.currentTarget.value))} />
+          {#if !isValidCode(code)}<small class="codehint">{t('shared.codeHint')}</small>{/if}</label>
         {#if needPassword}
           <label class="field"><span>{t('shared.password')}</span><input type="password" bind:value={password} /></label>
         {/if}
@@ -138,5 +139,7 @@
   .code { font-size: 1.4rem; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 700; }
   .btn { font: inherit; min-height: 44px; border-radius: 12px; border: 2px solid var(--line); cursor: pointer; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
-  .btn:disabled { opacity: 0.45; cursor: default; }
+  /* Désactivé : gris neutre (pas un vert pâle qu'on prend pour un bouton actif) */
+  .btn:disabled, .btn.primary:disabled { opacity: 1; background: var(--surface-2); border-color: var(--line); color: var(--ink-soft); cursor: default; }
+  .codehint { color: var(--ink-soft); font-size: 0.8rem; }
 </style>

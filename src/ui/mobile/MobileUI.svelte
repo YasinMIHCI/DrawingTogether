@@ -79,6 +79,17 @@
     { id: 'layers', icon: 'layers', label: 'm.layers' },
   ];
   const isActive = (id: string) => (id === 'layers' ? layersOpen : panel === id);
+  // Nom de l'outil touché, affiché un instant au-dessus de la barre (les boutons n'ont que des icônes)
+  let tip = $state<{ i: number; label: string; n: number } | null>(null);
+  let tipTimer: ReturnType<typeof setTimeout> | undefined;
+  function showTip(id: string) {
+    const i = bar.findIndex((b) => b.id === id);
+    if (i < 0) return;
+    clearTimeout(tipTimer);
+    tip = { i, label: t(bar[i].label), n: (tip?.n ?? 0) + 1 };
+    tipTimer = setTimeout(() => (tip = null), 1300);
+  }
+
   function barTap(id: Panel | 'swap' | 'layers') {
     if (id === 'swap') brushOrEraser();
     else if (id === 'layers') {
@@ -146,7 +157,7 @@
       {/if}
       <nav class="bar">
         {#each bar as b (b.id)}
-          <button class="m-icon-btn" class:active={isActive(b.id)} onclick={() => barTap(b.id)} aria-label={t(b.label)} aria-pressed={isActive(b.id)}>
+          <button class="m-icon-btn" class:active={isActive(b.id)} onclick={() => (barTap(b.id), showTip(b.id))} aria-label={t(b.label)} aria-pressed={isActive(b.id)}>
             {#if b.id === 'color'}
               <span class="swatch" style:background={s.color}></span>
             {:else if b.id === 'swap'}
@@ -156,6 +167,9 @@
             {/if}
           </button>
         {/each}
+        {#if tip}
+          {#key tip.n}<span class="tip" aria-hidden="true" style:left="{((tip.i + 0.5) * 100) / bar.length}%">{tip.label}</span>{/key}
+        {/if}
         <span class="indicator" style:left="{(Math.max(0, bar.findIndex((b) => isActive(b.id))) * 100) / bar.length}%"
           style:opacity={bar.some((b) => isActive(b.id)) ? 1 : 0}></span>
       </nav>
@@ -191,6 +205,12 @@
   .bar { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); justify-items: center; height: var(--m-dock); align-items: center; border-top: 1px solid transparent; }
   .card:has(.panel) .bar { border-top-color: var(--m-line); }
   .bar .active { color: var(--m-accent); }
+  .tip {
+    position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 4px 10px; border-radius: 10px; white-space: nowrap;
+    background: var(--m-float, #fff); color: inherit; font-size: 0.8rem; font-weight: 700; box-shadow: var(--m-shadow); pointer-events: none;
+    animation: tip 1.3s ease-out forwards;
+  }
+  @keyframes tip { 0% { opacity: 0; translate: 0 4px; } 12%, 80% { opacity: 1; translate: 0 0; } 100% { opacity: 0; } }
   .indicator { position: absolute; top: -1px; width: 20%; height: 3px; display: flex; justify-content: center; transition: left 0.15s; }
   .indicator::after { content: ''; width: 44px; height: 3px; border-radius: 2px; background: var(--m-accent); margin: 0 auto; }
   .swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--m-card); box-shadow: 0 0 0 1px var(--m-line); }

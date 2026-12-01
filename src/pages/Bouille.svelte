@@ -208,11 +208,30 @@
     leave();
   }
 
+  // Rangée d'onglets : estompée du côté où il en reste à voir
+  let tabsEl = $state<HTMLElement>();
+  let tabsLeft = $state(false);
+  let tabsRight = $state(false);
+  function tabsEdges() {
+    const el = tabsEl;
+    if (!el) return;
+    tabsLeft = el.scrollLeft > 4;
+    tabsRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+  }
+  $effect(() => {
+    if (!tabsEl) return;
+    tabsEdges();
+    const ro = new ResizeObserver(tabsEdges);
+    ro.observe(tabsEl);
+    return () => ro.disconnect();
+  });
+
   const adjKey = (k: 'z' | 'y' | 'x' | 'r') => `bou.${k}` as Key;
   const range = (k: 'z' | 'y' | 'x' | 'r') => RANGE[k];
 </script>
 
-<div class="maker" class:paint3d={painting3d}>
+<main class="maker" class:paint3d={painting3d}>
+  <h1 class="sr-only">{t('bou.title')}</h1>
   <header class="bar">
     <button class="tool" onclick={undo} disabled={!past.length} title={t('bou.undo')} aria-label={t('bou.undo')}>
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -242,8 +261,8 @@
 
   <section class="stage">
     {#if mode3d}
-      <div class="preview" aria-label={t('bou.title')}>
-        <Bouille3DView bouille={b} {view} {expr} bind:yaw bind:engine brush={brush3d} onstroke={snapshot3d}>{@html preview}</Bouille3DView>
+      <div class="preview">
+        <Bouille3DView label="{t('bou.title')} — {t('bou.hint')}" bouille={b} {view} {expr} bind:yaw bind:engine brush={brush3d} onstroke={snapshot3d}>{@html preview}</Bouille3DView>
         {#if brush3d}
           <div class="p3d" role="toolbar" aria-label={t('paint.title')}>
             <div class="p3d-row">
@@ -288,9 +307,10 @@
   </section>
 
   <section class="panel-side">
-    <div class="tabs" role="tablist">
+    <div class="tabs" role="group" aria-label={t('bou.parts')} bind:this={tabsEl} onscroll={tabsEdges}
+      class:fade-l={tabsLeft} class:fade-r={tabsRight}>
       {#each CATS as c (c)}
-        <button role="tab" aria-selected={cat === c} onclick={() => (cat = c)} title={t(`bou.cat.${c}` as Key)}>
+        <button aria-pressed={cat === c} onclick={(e) => ((cat = c), e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }))} title={t(`bou.cat.${c}` as Key)}>
           <span class="ti">{@html icon(c)}</span>
           <span>{t(`bou.cat.${c}` as Key)}</span>
         </button>
@@ -368,7 +388,7 @@
       {/if}
     </div>
   </section>
-</div>
+</main>
 
 <style>
   .maker {
@@ -399,6 +419,7 @@
   .seg button { border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 800; background: none; color: var(--ink-b); cursor: pointer; }
   .seg [aria-pressed='true'] { background: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); color: #a14f00; }
   .grow { flex: 1; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .finish { display: flex; align-items: center; gap: 6px; }
   .pill { border: 0; border-radius: 14px; padding: 6px 22px; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); min-width: 150px; }
   /* Blanc sur orange foncé : lisible (texte gras) */
@@ -465,7 +486,11 @@
     flex: none; width: 74px; display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border: 0; border-radius: 16px;
     background: #fff; color: var(--ink-b); font: inherit; font-size: 0.72rem; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
   }
-  .tabs [aria-selected='true'] { background: var(--orange); color: #2c2a33; }
+  .tabs [aria-pressed='true'] { background: var(--orange); color: #2c2a33; }
+  /* Bords estompés tant qu'il reste des onglets à faire défiler */
+  .tabs.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+  .tabs.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+  .tabs.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
   .paint-tab .ti { font-size: 1.6rem; background: linear-gradient(#fff, #fde7c4); }
   .ti { width: 46px; height: 40px; display: grid; place-items: center; background: #fff; border-radius: 10px; }
   .ti :global(svg) { width: 100%; height: 100%; }

@@ -143,6 +143,7 @@
     if (longPressed) return void (longPressed = false);
     if (reducedMotion() || w.gesture) return;
     halt(w, e.currentTarget);
+    setTimeout(() => hint && (hintStep = 2), 1600);
     w.gesture = { name: GESTURE_NAMES[Math.floor(Math.random() * GESTURE_NAMES.length)], id: ++gestureId };
   }
   // Appui long : la Bouille grossit un peu sous le doigt, puis sa fiche s'ouvre
@@ -168,6 +169,7 @@
         w.gesture = null;
         w.next = Infinity;
         peek = { w, from: target.getBoundingClientRect() };
+        hideHint();
       }, LONG_PRESS),
     };
   }
@@ -179,10 +181,46 @@
     press = null;
     pressing = null;
   }
+  /** Ouvre la fiche sans appui long (clavier, lecteur d'écran) */
+  function openPeek(w: Walker) {
+    const node = el?.querySelector(`[data-walker="${CSS.escape(w.key)}"] .body`) as HTMLElement | null;
+    if (!node) return;
+    opener = document.activeElement as HTMLElement | null;
+    halt(w, node);
+    w.gesture = null;
+    w.next = Infinity;
+    peek = { w, from: node.getBoundingClientRect() };
+    hideHint();
+  }
+  let opener: HTMLElement | null = null;
+
+  // Astuce de la première visite : on peut toucher les Bouilles
+  const HINT_KEY = 'dt.plazaHint';
+  let hint = $state(false);
+  /** 1 : toucher une Bouille ; 2 (après un toucher) : rester appuyé */
+  let hintStep = $state(1);
+  try {
+    hint = localStorage.getItem(HINT_KEY) !== '1';
+  } catch {
+    hint = true;
+  }
+  function hideHint() {
+    if (!hint) return;
+    hint = false;
+    try {
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      /* stockage indisponible : l'astuce reviendra */
+    }
+  }
+  const named = $derived(walkers.filter((w) => w.me || w.username));
+
   function closePeek() {
     if (!peek) return;
     peek.w.next = Date.now() + rand(1500, 4000);
     peek = null;
+    opener?.focus();
+    opener = null;
   }
 
   function gestureDone(w: Walker) {
@@ -237,7 +275,7 @@
     </a>
   {/each}
   {#each walkers as w (w.key)}
-    <div class="walker" class:moving={w.moving} class:me={w.me}
+    <div class="walker" data-walker={w.key} class:moving={w.moving} class:me={w.me}
       style:left="{w.x}%" style:top="{w.y}%" style:z-index={w.bubble ? 5000 : Math.round(w.y * 10)}
       style:transition-duration="{w.dur}s" ontransitionend={(e) => e.target === e.currentTarget && arrive(w, w.move)} style:--k={0.55 + w.y / 220}>
       {#if w.bubble}
@@ -255,6 +293,22 @@
       </button>
     </div>
   {/each}
+  {#if named.length}
+    <!-- Clavier et lecteurs d'écran : les Bouilles qui ont un profil, sans appui long -->
+    <nav class="onplaza" aria-label={t('plaza.here')}>
+      <h2>{t('plaza.here')}</h2>
+      <ul>
+        {#each named as w (w.key)}<li><button type="button" onclick={() => openPeek(w)}>{w.name}</button></li>{/each}
+      </ul>
+    </nav>
+  {/if}
+  {#if hint && !peek && !reducedMotion()}
+    <div class="hint" role="note">
+      <span class="hand" aria-hidden="true">👆</span>
+      <span>{hintStep === 1 ? t('plaza.hint.tap') : t('plaza.hint.hold')}</span>
+      <button type="button" onclick={hideHint} aria-label={t('plaza.hint.ok')}>{t('plaza.hint.ok')}</button>
+    </div>
+  {/if}
   {#if peek}
     <ProfilePeek bouille={peek.w.b} name={peek.w.name} id={peek.w.me || !peek.w.username ? undefined : peek.w.key} username={peek.w.username}
       me={peek.w.me} from={peek.from} {narrow} onclose={closePeek} />
@@ -325,6 +379,23 @@
   .bubble img { width: 100%; max-height: 90px; object-fit: contain; border-radius: 8px; background: #fff; }
   .bubble span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   @keyframes pop { from { opacity: 0; transform: translateX(-50%) scale(0.6); } }
+
+  /* Liste cachée, visible dès qu'on y arrive au clavier */
+  .onplaza { position: absolute; left: 12px; top: 12px; z-index: 8000; padding: 10px 12px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); clip-path: inset(50%); opacity: 0; }
+  .onplaza:focus-within { clip-path: none; opacity: 1; }
+  .onplaza h2 { margin: 0 0 6px; font-size: 0.85rem; color: var(--ink-soft); }
+  .onplaza ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .onplaza button { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 6px 10px; background: var(--surface-2); color: var(--ink); cursor: pointer; width: 100%; text-align: left; }
+  .hint {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8000; width: max-content; max-width: calc(100% - 24px);
+    display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 16px;
+    background: var(--surface); color: var(--ink); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16); font-size: 0.9rem; font-weight: 600;
+    animation: hint-in 0.4s 1.2s ease-out both;
+  }
+  .hint .hand { font-size: 1.3rem; animation: tap 1.6s ease-in-out infinite; }
+  .hint button { font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 6px 12px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  @keyframes hint-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+  @keyframes tap { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(4px) scale(0.92); } }
 
   :global(:root[data-theme='dark']) .plaza { background: radial-gradient(ellipse at 50% 30%, #3a403b 0%, #2a2f2b 50%, #1e221f 100%); }
   @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .plaza { background: radial-gradient(ellipse at 50% 30%, #3a403b 0%, #2a2f2b 50%, #1e221f 100%); } }

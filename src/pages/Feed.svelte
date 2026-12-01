@@ -3,6 +3,7 @@
   import { auth } from '../social/auth.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
+  import SocialAside from '../ui/social/SocialAside.svelte';
   import PostCard from '../ui/social/PostCard.svelte';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -38,9 +39,10 @@
   });
 </script>
 
+<div class="withside">
 <main class="soc">
   <h1 class="band">{t('feed.title')}</h1>
-  <a class="challenge" href="#/c/defis">🏆 {t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
+  <a class="challenge narrow-only" href="#/c/defis">🏆 {t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
   <RequireAccount topic="feed">
     {#if error}<p class="error">{error}</p>{/if}
     {#if posts && !posts.length}<EmptyState text={t('feed.empty')} />{/if}
@@ -52,6 +54,8 @@
     {#if more}<button class="btn" style="justify-self: center" onclick={loadMore}>{t('feed.more')}</button>{/if}
   </RequireAccount>
 </main>
+<SocialAside />
+</div>
 
 {#if auth.userId}
   <button class="publish" onclick={() => (sharing = true)}>

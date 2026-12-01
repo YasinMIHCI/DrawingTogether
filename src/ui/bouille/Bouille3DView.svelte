@@ -6,8 +6,10 @@
 
   /** Bouille en 3D : glisser pour la faire tourner ; en mode peinture, glisser peint sur le modèle. */
   let {
-    bouille, view = 'bust', expr = 'neutral', yaw = $bindable(0), engine = $bindable(null), brush = null, onstroke, children,
+    bouille, view = 'bust', expr = 'neutral', yaw = $bindable(0), engine = $bindable(null), brush = null, onstroke, children, label = '',
   }: {
+    /** Texte alternatif de la vue */
+    label?: string;
     bouille: BouilleData; view?: View; expr?: Expression; yaw?: number; engine?: Bouille3D | null;
     /** Pinceau actif : la vue passe en mode peinture */
     brush?: Brush | null;
@@ -87,7 +89,7 @@
   }
 </script>
 
-<div class="b3d" class:paint={!!brush} bind:this={box} role="img" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+<div class="b3d" class:paint={!!brush} bind:this={box} role="img" aria-label={label} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
   {#if failed}{@render children?.()}{/if}
   <canvas bind:this={canvas} class:hidden={failed}></canvas>
 </div>

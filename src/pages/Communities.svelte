@@ -4,6 +4,7 @@
   import { settings } from '../lib/settings.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
+  import SocialAside from '../ui/social/SocialAside.svelte';
   import CommunityIcon from '../ui/social/CommunityIcon.svelte';
   import EmptyState from '../components/EmptyState.svelte';
 
@@ -18,6 +19,7 @@
   const shown = $derived((list ?? []).filter((c) => tab === 'all' || c.favorite));
 </script>
 
+<div class="withside">
 <main class="soc wide">
   <h1 class="band">{t('com.title')}
     <span class="seg" role="tablist">
@@ -51,6 +53,8 @@
     {/if}
   </RequireAccount>
 </main>
+<SocialAside />
+</div>
 
 <style>
   .wide { max-width: 980px; }

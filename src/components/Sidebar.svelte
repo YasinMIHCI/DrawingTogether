@@ -51,9 +51,21 @@
     return () => removeEventListener('keydown', key);
   });
 
+  /**
+   * « Retour » remonte d'un niveau dans le site (publication → fil, salon → salons, conversation → messages…)
+   * au lieu de rejouer l'historique du navigateur, qui pouvait faire sortir du site.
+   */
+  function parent(): string {
+    const r = router.route;
+    if (r === 'post') return href('feed');
+    if (r === 'c') return href('communities');
+    if (r === 'u') return href('friends');
+    if (r === 'pen-test') return href('settings');
+    if (r === 'messages' && router.param) return href('messages');
+    return href('home');
+  }
   function back() {
-    if (history.length > 1) history.back();
-    else location.hash = href('home');
+    location.hash = parent();
   }
 </script>
 

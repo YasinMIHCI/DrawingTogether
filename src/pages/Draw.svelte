@@ -155,7 +155,8 @@
 
 <svelte:window onpaste={onPaste} />
 
-<div class="draw" role="application" ondragover={(e) => e.preventDefault()} ondrop={onDrop}>
+<div class="draw" role="application" aria-labelledby="draw-title" ondragover={(e) => e.preventDefault()} ondrop={onDrop}>
+  <h1 id="draw-title" class="sr-only">{t('home.draw.title')}</h1>
   {#if editor}
     {#key editor}
       <EditorView {editor} {files} {status} />
@@ -171,4 +172,5 @@
 
 <style>
   .draw { position: fixed; inset: 0; overflow: hidden; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
