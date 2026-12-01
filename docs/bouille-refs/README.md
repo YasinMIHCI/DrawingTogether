@@ -35,3 +35,6 @@ Format 16:9.
 ## Images pour Meshy (`meshy/`)
 Les trois vues de `01-planche-boucles-REFERENCE.webp`, découpées sur fond blanc uni (sans ligne de sol, ombre ni filigrane), 1024 × 1024 :
 `bouille-face.png`, `bouille-profil.png`, `bouille-dos.png`. À importer dans Meshy « Multi-Image to 3D », **la face en premier**.
+
+Les 23 coiffures découpées une par une (et leurs variantes) ne sont pas dans le dépôt (trop lourdes) :
+les refaire avec `python tools/meshy/decouper.py <dossier>`.
