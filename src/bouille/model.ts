@@ -70,7 +70,7 @@ export const EYE = ['#2a2420', '#6b4325', '#8a6a2e', '#3e8a4f', '#3b7fc4', '#7c8
 export const LIP = ['#d9776f', '#c75b5b', '#b04a5e', '#e39a8a', '#8d4a3d', '#e2607f'];
 export const GLASS = ['#2b2b2b', '#7a4a2a', '#c23b3b', '#2f6fd0', '#3c9a3c', '#d4a12a', '#9a9aa2', '#e07aa8'];
 export const CLOTH = ['#e2483d', '#f08a2c', '#f2c933', '#9bd33f', '#3c9a3c', '#2f6fd0', '#5cb8e6', '#ef8fb7', '#8a5ad0', '#8a5a3a', '#f4f4f4', '#3a3a3a'];
-export const PANTS = ['#3b4a6b', '#2b2b2b', '#6b5a48', '#8b8f96', '#c8b08a', '#5a3d6b'];
+export const PANTS = ['#3b4a6b', '#2b2b2b', '#6b5a48', '#8b8f96', '#c8b08a', '#5a3d6b', '#4271b8'];
 
 /** Nombre de modèles par partie (le 0 vaut « aucun » pour les parties facultatives). */
 export const COUNT: Record<Exclude<Category, 'body'>, number> = {

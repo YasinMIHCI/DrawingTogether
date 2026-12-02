@@ -35,11 +35,26 @@ function headHalfWidth(ySvg: number, shape: number): number {
   return 62 + (cw - 62) * t * t * (3 - 2 * t);
 }
 
+/** Demi-largeur de la tête jusqu'au menton (même forme que la coque de three3d.ts). */
+function fullHalfWidth(ySvg: number, shape: number): number {
+  const [cw, jw, cy, round] = FACE_SHAPES[shape] ?? FACE_SHAPES[0];
+  if (ySvg <= 128) return headHalfWidth(ySvg, shape);
+  const s = Math.min(1, (ySvg - 128) / (cy - 128));
+  const base = cw + (jw - cw) * s ** 1.3;
+  const close = Math.max(0, 1 - s ** (2 + round * 4)) ** (0.5 + 0.3 * round);
+  return base * close;
+}
+
 /** Surface du crâne : le suit puis tombe droit (légèrement évasée) sous HANG. */
 export class Scalp {
-  constructor(private shape: number) {}
+  /** `hug` : suit l'arrondi de la tête jusqu'à la nuque (cheveux courts) au lieu de tomber droit sous l'oreille */
+  constructor(private shape: number, private hug = false) {}
+  hugging(): Scalp {
+    return new Scalp(this.shape, true);
+  }
   radius(ySvg: number): number {
     const y = Math.max(TOP + 0.6, ySvg);
+    if (this.hug && y > HANG) return Math.max(0.15, fullHalfWidth(y, this.shape) / S);
     if (y <= HANG) return headHalfWidth(y, this.shape) / S;
     return (headHalfWidth(HANG, this.shape) / S) * (1 + (y - HANG) / 700);
   }
@@ -291,6 +306,86 @@ function curlCloud(sc: Scalp, edge: (deg: number) => number, lift: (deg: number,
   return merged;
 }
 
+interface PetalSpec {
+  /** Lisière (ySvg) : les pointes des pétales s'arrêtent là */
+  edge: (deg: number) => number;
+  /** Rangées : hauteur ySvg du centre, nombre de pétales sur le tour */
+  rows: [number, number][];
+  /** Longueur, largeur, épaisseur (unités) des pétales */
+  len: number;
+  wid: number;
+  thick: number;
+  /** Décollement du crâne (fraction du rayon) et inclinaison des pointes vers l'extérieur (radians) */
+  lift?: number;
+  tilt?: number;
+  /** Désordre : rotation et décalage aléatoires (0..1) */
+  mess?: number;
+  /** Décalage angulaire de chaque rangée (degrés) */
+  twist?: number;
+}
+
+/**
+ * Pétales (comme la sculpture Meshy de la Bouille de référence) : des mèches ovales posées en couronnes,
+ * du sommet vers la lisière, qui se chevauchent comme des tuiles. Chaque pétale s'ombre comme une petite boule
+ * (clair dessus, foncé dessous) et a son propre contour.
+ */
+function petals(sc: Scalp, spec: PetalSpec): THREE.BufferGeometry {
+  const unit = new THREE.SphereGeometry(1, 20, 14);
+  const up = unit.getAttribute('position') as THREE.BufferAttribute;
+  const idx = unit.getIndex()!;
+  const pos: number[] = [];
+  const index: number[] = [];
+  let seed = 1;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const v = new THREE.Vector3();
+  spec.rows.forEach(([y, n], ri) => {
+    for (let k = 0; k < n; k++) {
+      const mess = spec.mess ?? 0.5;
+      const deg = -180 + (360 * (k + (ri % 2 ? 0.5 : 0))) / n + (spec.twist ?? 0) * ri + rnd() * 6 * mess;
+      const th = deg * D;
+      const L = spec.len * (1 + 0.12 * rnd() * mess);
+      // Le pétale descend vers la lisière ; on le raccourcit pour que sa pointe s'arrête au bord
+      const tipY = y + (L * 0.5 * S) / 1.1;
+      const e = spec.edge(deg);
+      if (y > e - 4) continue;
+      const scaleL = tipY > e ? Math.max(0.45, (e - y) / (tipY - y)) : 1;
+      const c = sc.point(th, y, spec.lift ?? 0.1);
+      const t = sc.point(th, y + 1.5, 0).sub(sc.point(th, y - 1.5, 0)).normalize();
+      const nrm = sc.normal(th, y);
+      // Rotation (désordre) autour de la normale, puis pointe un peu relevée vers l'extérieur
+      const twist = rnd() * 0.35 * mess;
+      const b0 = new THREE.Vector3().crossVectors(nrm, t).normalize();
+      const T = t.clone().multiplyScalar(Math.cos(twist)).addScaledVector(b0, Math.sin(twist));
+      // Moins relevées vers la nuque : elles épousent l'arrière de la tête
+      const tilt = (spec.tilt ?? 0.2) * (0.8 + 0.4 * Math.max(0, rnd())) * (1 - 0.8 * sm(96, 136, y));
+      const Tt = T.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(nrm, Math.sin(tilt)).normalize();
+      const Nn = nrm.clone().sub(Tt.clone().multiplyScalar(nrm.dot(Tt))).normalize();
+      const B = new THREE.Vector3().crossVectors(Nn, Tt).normalize();
+      const half = (L * scaleL) / 2;
+      const center = c.clone().addScaledVector(Tt, half * 0.55);
+      const base = pos.length / 3;
+      for (let i = 0; i < up.count; i++) {
+        v.fromBufferAttribute(up, i);
+        // Goutte : étroite à la racine (sous la rangée du dessus), ronde et pleine à la pointe
+        const along = -v.y; // +1 = pointe
+        const fat = 0.72 + 0.3 * (along + 1) / 2;
+        const p = center.clone()
+          .addScaledVector(Tt, along * half)
+          .addScaledVector(B, v.x * spec.wid * 0.5 * fat)
+          .addScaledVector(Nn, v.z * spec.thick * 0.5 * fat);
+        pos.push(p.x, p.y, p.z);
+      }
+      for (let i = 0; i < idx.count; i++) index.push(base + idx.getX(i));
+    }
+  });
+  unit.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return withColor(g, 1);
+}
+
 /** Élastique (queue, couettes) */
 function tie(at: THREE.Vector3, axis: THREE.Vector3, r: number): THREE.BufferGeometry {
   const g = new THREE.TorusGeometry(r, r * 0.42, 12, 28);
@@ -370,10 +465,14 @@ const STYLES: ((sc: Scalp) => Parts)[] = [
     });
     return out;
   },
-  // 10 — bouclé court
+  // 10 — bouclé court : la Bouille de référence (pétales en couronnes, comme la sculpture Meshy)
   (sc) => {
-    const edge = edgeOf(() => 66, 106, 150, 50, 108);
-    return [mass(sc, { edge, vol: puff(0.12, 0.05), tint: 0.8 }), curlCloud(sc, edge, (d, y) => 0.13 + 0.06 * gauss(y - 36, 26), () => 0.2, 17)];
+    const hs = sc.hugging();
+    const edge = edgeOf(() => 86, 100, 150, 46, 100, 40);
+    return [
+      mass(hs, { edge: (d) => edge(d) - 10, vol: () => 0.12, tint: 0.65 }),
+      petals(hs, { edge, rows: [[30, 4], [43, 8], [58, 10], [73, 12], [88, 13], [103, 12], [118, 10], [133, 8]], len: 0.7, wid: 0.44, thick: 0.28, lift: 0.12, tilt: 0.24, mess: 0.7, twist: 9 }),
+    ];
   },
   // 11 — bol + carré au menton
   (sc) => [mass(sc, { edge: edgeOf((d) => 74 + lobes(d, 14, 5, 7), 168 + 0, 166, 52, 110, 12), vol: (d, y) => 0.17 + 0.06 * gauss(y - 38, 26) + 0.05 * sm(130, 165, y),

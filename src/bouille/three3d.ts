@@ -269,9 +269,12 @@ interface PoseUniforms {
 
 /**
  * Poses sans squelette (marche, gestes : voir poses.ts) : jambes et bras pivotent (hanches, genoux, épaules) dans le shader.
- * Les poids viennent de la pose de base (squelette de tools/blender/build_body.py : hanches y = -1.28,
- * genoux y = -1.82, épaules y = -0.36, mains au-delà de |x| = 0.62). Angles par côté : x = gauche (x < 0), y = droite.
+ * Les poids viennent de la pose de base : repères hipY, kneeY, shX, shY de body-meta.json (squelette de
+ * tools/blender/build_body.py). Angles par côté : x = gauche (x < 0), y = droite.
  */
+/** Repères des poses dans le corps de base (tools/blender/build_body.py) */
+const Z = META.zones;
+const f3 = (v: number) => v.toFixed(3);
 const POSE_GLSL = `
 uniform float uPose; uniform vec2 uLeg; uniform vec2 uKneeA; uniform vec2 uArmX; uniform vec2 uArmZ;
 uniform float uHip; uniform float uKnee; uniform vec2 uSh;
@@ -292,11 +295,11 @@ vec3 bodyPose(vec3 v, vec3 b, float n) {
   float ax = abs(b.x);
   float side = b.x < 0.0 ? -1.0 : 1.0;
   float r = step(0.0, b.x);
-  float leg = smoothstep(-1.26, -1.5, b.y) * smoothstep(0.02, 0.16, ax) * (1.0 - smoothstep(0.52, 0.6, ax));
-  float shin = smoothstep(-1.72, -1.9, b.y) * leg;
+  float leg = smoothstep(${f3(Z.hipY + 0.06)}, ${f3(Z.hipY - 0.2)}, b.y) * smoothstep(0.02, 0.16, ax) * (1.0 - smoothstep(0.6, 0.68, ax));
+  float shin = smoothstep(${f3(Z.kneeY + 0.08)}, ${f3(Z.kneeY - 0.1)}, b.y) * leg;
   v = rotX(v, uKnee, mix(uKneeA.x, uKneeA.y, r) * shin, n);
   v = rotX(v, uHip, -mix(uLeg.x, uLeg.y, r) * leg, n);
-  float arm = smoothstep(0.5, 0.64, ax) * smoothstep(-0.3, -0.6, b.y);
+  float arm = smoothstep(${f3(Z.shX - 0.06)}, ${f3(Z.shX + 0.08)}, ax) * smoothstep(${f3(Z.shY + 0.06)}, ${f3(Z.shY - 0.24)}, b.y);
   v = rotX(v, uSh.y, mix(uArmX.x, uArmX.y, r) * arm, n);
   v = rotZ(v, vec2(side * uSh.x, uSh.y), side * mix(uArmZ.x, uArmZ.y, r) * arm, n);
   return v;
@@ -310,7 +313,7 @@ function bodyMaterial(skin: string, shirt: string, pants: string, paint: THREE.T
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uSkin: { value: col(skin) }, uNeck: { value: col(shade(skin, -0.06)) }, uShirt: { value: col(shirt) },
-      uPants: { value: col(pants) }, uShoes: { value: col('#4a3b33') }, uPaint: { value: paint }, ...pose,
+      uPants: { value: col(pants) }, uShoes: { value: col('#7a4528') }, uPaint: { value: paint }, ...pose,
     });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vBase;\n${POSE_GLSL}`)
@@ -419,7 +422,7 @@ export class Bouille3D {
   private shownYaw = 0;
   private poseU: PoseUniforms = {
     uPose: { value: 0 }, uLeg: { value: new THREE.Vector2() }, uKneeA: { value: new THREE.Vector2() }, uArmX: { value: new THREE.Vector2() },
-    uArmZ: { value: new THREE.Vector2() }, uHip: { value: -1.28 }, uKnee: { value: -1.82 }, uSh: { value: new THREE.Vector2(0.56, -0.36) },
+    uArmZ: { value: new THREE.Vector2() }, uHip: { value: META.zones.hipY }, uKnee: { value: META.zones.kneeY }, uSh: { value: new THREE.Vector2(META.zones.shX, META.zones.shY) },
   };
   private t0 = performance.now();
   /** Contour : épaisseur en pixels (rendu), taille du rendu */
@@ -613,9 +616,9 @@ export class Bouille3D {
     // Pivots de la marche, déplacés comme le corps par Grandeur / Carrure
     const kh = 1 + 0.48 * hk;
     const stretch = (y: number) => -META.neck + (y + META.neck) * kh;
-    this.poseU.uHip.value = stretch(-1.28);
-    this.poseU.uKnee.value = stretch(-1.82);
-    this.poseU.uSh.value.set(0.56 * (1 + 0.4 * wk), stretch(-0.36));
+    this.poseU.uHip.value = stretch(META.zones.hipY);
+    this.poseU.uKnee.value = stretch(META.zones.kneeY);
+    this.poseU.uSh.value.set(META.zones.shX * (1 + 0.4 * wk), stretch(META.zones.shY));
     const chinY = toY(FACE_SHAPES[b.face.s]?.[2] ?? 174);
     this.body.position.y = chinY + 0.28;
     const bottomAt = (v: number, plus: number, minus: number) => (v >= 0 ? META.bottom + (plus - META.bottom) * v : META.bottom + (minus - META.bottom) * -v);

@@ -299,7 +299,7 @@ function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: 
     const x = 100 + side * ww * 0.5;
     const w = ww * 0.82;
     return `<rect x="${x - w / 2}" y="${tb - 6}" width="${w}" height="${legL}" rx="6" fill="${pants}" stroke="${pl}" stroke-width="1.4"/>` +
-      `<ellipse cx="${x + side * 2}" cy="${tb - 6 + legL}" rx="${w / 2 + 3}" ry="6.5" fill="#4a3b33"/>`;
+      `<ellipse cx="${x + side * 2}" cy="${tb - 6 + legL}" rx="${w / 2 + 3}" ry="6.5" fill="#7a4528" stroke="${OUT}" stroke-width="1.4"/>`;
   };
   const svg = neck + arm(-1) + arm(1) + leg(-1) + leg(1) +
     `<path d="M${100 - sw} ${top + 10}Q${100 - sw} ${top} ${100 - sw + 14} ${top}H${100 + sw - 14}Q${100 + sw} ${top} ${100 + sw} ${top + 10}L${100 + ww} ${tb}H${100 - ww}Z" fill="${shirt}" stroke="${sl}" stroke-width="1.6" stroke-linejoin="round"/>` +
