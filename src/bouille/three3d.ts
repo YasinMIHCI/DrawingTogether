@@ -6,6 +6,7 @@ import { buildHairGeometries } from './hair3d';
 import { FACE_SHAPES, eyeLayout, faceOutline, renderBouille, shade, toDataUrl, type Expression, type View } from './render';
 import META from './body-meta.json';
 import type { Pose } from './poses';
+import { BouilleV2, V2_BOTTOM, V2_TOP } from './v2';
 
 /**
  * Bouille en 3D (three.js). Tête et cheveux sont calculés ici (leur forme suit le dessin 2D) ;
@@ -418,13 +419,26 @@ export class Bouille3D {
   /** Rotation (radians) autour de l'axe vertical. */
   yaw = 0;
   /** Balancement automatique (désactivé pendant la peinture). */
-  idle = true;
+  get idle() {
+    return this.idleOn;
+  }
+  set idle(v: boolean) {
+    if (v === this.idleOn) return;
+    this.idleOn = v;
+    this.frameCamera();
+  }
+  private idleOn = true;
   private shownYaw = 0;
   private poseU: PoseUniforms = {
     uPose: { value: 0 }, uLeg: { value: new THREE.Vector2() }, uKneeA: { value: new THREE.Vector2() }, uArmX: { value: new THREE.Vector2() },
     uArmZ: { value: new THREE.Vector2() }, uHip: { value: META.zones.hipY }, uKnee: { value: META.zones.kneeY }, uSh: { value: new THREE.Vector2(META.zones.shX, META.zones.shY) },
   };
   private t0 = performance.now();
+  /** Personnage v2 (copie de la référence, voir v2.ts) : affiché partout sauf pendant la peinture sur le modèle */
+  private v2 = new BouilleV2();
+  private get v2On() {
+    return this.idle;
+  }
   /** Contour : épaisseur en pixels (rendu), taille du rendu */
   private outlineU: OutlineUniforms = { uOutPx: { value: 1.5 }, uRes: { value: new THREE.Vector2(1, 1) } };
   private outlineHead = outlineMaterial(this.outlineU);
@@ -457,6 +471,7 @@ export class Bouille3D {
     this.bodyTex.magFilter = THREE.NearestFilter;
     this.bodyTex.flipY = false; // les UV glTF ont l'origine en haut
     this.scene.add(this.char);
+    this.scene.add(this.v2.root);
     this.char.add(this.headGroup);
     // Calques : plans transparents (pixels nets), dessin visible seulement côté extérieur
     const fh = FLAT_HEAD_BOX;
@@ -501,8 +516,10 @@ export class Bouille3D {
   private frameCamera() {
     const full = this.view === 'full';
     const headOnly = this.view === 'head';
-    const top = headOnly ? Math.min(this.topY, 1.6) : this.topY;
-    const bottom = full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
+    const v2 = this.v2On;
+    const topY = v2 ? V2_TOP + 0.04 : this.topY;
+    const top = headOnly ? Math.min(topY, 1.6) : topY;
+    const bottom = v2 ? (full ? V2_BOTTOM - 0.05 : headOnly ? -1.12 : -1.95) : full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
     const h = top - bottom;
     const mid = (top + bottom) / 2;
     const fov = (this.camera.fov * Math.PI) / 180;
@@ -517,6 +534,12 @@ export class Bouille3D {
   /** Rendu d'une image : le contour garde la même épaisseur à l'écran quelle que soit la taille. */
   private draw(cam: THREE.Camera = this.camera, outline = true) {
     const size = this.renderer.getDrawingBufferSize(this.outlineU.uRes.value);
+    const v2 = this.v2On && cam === this.camera;
+    this.char.visible = !v2;
+    this.v2.root.visible = v2;
+    this.v2.setOutline(size.x, size.y);
+    this.v2.root.rotation.y = this.char.rotation.y;
+    this.v2.root.position.y = this.char.position.y;
     this.outlineU.uOutPx.value = outline ? Math.max(1.2, Math.min(size.x, size.y) / 150) : 0;
     this.renderer.render(this.scene, cam);
   }
@@ -577,7 +600,7 @@ export class Bouille3D {
   async set(b: BouilleData, opt: Options3D, keepSheets = false): Promise<void> {
     const seq = ++this.seq;
     this.view = opt.view;
-    const [img, body] = await Promise.all([this.features(b, opt.expr), loadBody(), keepSheets ? null : this.sheets.load(b)]);
+    const [img, body] = await Promise.all([this.features(b, opt.expr), loadBody(), keepSheets ? null : this.sheets.load(b), this.v2.ready.then(() => this.v2.setHair(b.hair.s))]);
     if (seq !== this.seq) return;
     this.bouille = b;
     this.featuresImg = img;
@@ -633,6 +656,7 @@ export class Bouille3D {
       m.position.y = this.body.position.y + 0.25 - (hgt * sy) / 2;
     }
     this.composite();
+    this.v2.set(b, opt.expr);
     this.frameCamera();
   }
 
@@ -780,6 +804,7 @@ export class Bouille3D {
     this.char.rotation.y = yaw + (p?.rotY ?? 0);
     this.char.position.y = p?.y ?? 0;
     this.headGroup.rotation.set(p?.headX ?? 0, 0, p?.headZ ?? 0);
+    this.v2.pose(p);
   }
 
   /**
