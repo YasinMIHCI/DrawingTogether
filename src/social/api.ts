@@ -118,6 +118,9 @@ export interface ConversationSummary {
   unread: number;
   other_id: string | null;
   other?: PublicProfile;
+  /** Dernier message : photo, ou supprimé (social-7.sql) */
+  last_image?: string | null;
+  last_deleted?: boolean | null;
 }
 
 export async function myConversations(): Promise<ConversationSummary[]> {
@@ -144,14 +147,18 @@ export async function renameGroup(conv: string, name: string): Promise<void> {
 
 export interface Member extends PublicProfile {
   role: 'owner' | 'member';
+  /** Lu jusqu'à (pour « Vu ») */
+  last_read_at?: string;
 }
 
 export async function conversationInfo(conv: string): Promise<{ kind: 'direct' | 'group'; name: string; members: Member[] }> {
   const client = await sb();
   const c = check(await client.from('conversations').select('kind, name').eq('id', conv).single()) as { kind: 'direct' | 'group'; name: string };
-  const rows = check(await client.from('conversation_members').select('user_id, role').eq('conversation_id', conv)) as { user_id: string; role: 'owner' | 'member' }[];
+  const rows = check(await client.from('conversation_members').select('user_id, role, last_read_at').eq('conversation_id', conv)) as {
+    user_id: string; role: 'owner' | 'member'; last_read_at: string;
+  }[];
   const profiles = await profilesByIds(rows.map((r) => r.user_id));
-  const members = rows.map((r) => ({ ...(profiles.get(r.user_id) as PublicProfile), role: r.role })).filter((m) => m.id);
+  const members = rows.map((r) => ({ ...(profiles.get(r.user_id) as PublicProfile), role: r.role, last_read_at: r.last_read_at })).filter((m) => m.id);
   return { ...c, members };
 }
 
@@ -167,6 +174,10 @@ export interface Message {
   body: string;
   post_id: string | null;
   created_at: string;
+  /** social-7.sql : modifié le…, supprimé, photo */
+  edited_at?: string | null;
+  deleted?: boolean;
+  image_path?: string | null;
 }
 
 export async function listMessages(conv: string, before?: string): Promise<Message[]> {
@@ -180,16 +191,138 @@ export async function sendMessage(conv: string, body: string, postId: string | n
   return check(r) as Message;
 }
 
-export async function markRead(conv: string): Promise<void> {
-  await (await sb()).from('conversation_members').update({ last_read_at: new Date().toISOString() }).eq('conversation_id', conv).eq('user_id', me());
+/** Réactions possibles sur un message (même liste que la base) */
+export const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🎨'] as const;
+export interface Reaction {
+  message_id: number;
+  user_id: string;
+  emoji: string;
+}
+
+/** Message avec photo : réduite (1600 px au plus) et envoyée dans le stockage privé de la discussion. */
+export async function sendPhoto(conv: string, file: Blob, body = ''): Promise<Message> {
+  const client = await sb();
+  const jpeg = await shrinkImage(file);
+  const path = `${conv}/${me()}/${crypto.randomUUID()}.jpg`;
+  const up = await client.storage.from('messages').upload(path, jpeg, { contentType: 'image/jpeg' });
+  if (up.error) throw new Error(up.error.message);
+  const r = await client.from('messages').insert({ conversation_id: conv, body: body.trim().slice(0, 2000), image_path: path }).select().single();
+  if (r.error) {
+    await client.storage.from('messages').remove([path]);
+    throw new Error(r.error.message);
+  }
+  return r.data as Message;
+}
+
+/** Réduit une photo (JPEG, 1600 px de côté au plus) ; l'orientation de l'appareil photo est respectée. */
+export async function shrinkImage(file: Blob, max = 1600): Promise<Blob> {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d')!;
+  // Fond blanc : les PNG transparents ne deviennent pas noirs en JPEG
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('jpeg'))), 'image/jpeg', 0.85));
+}
+
+const photoCache = new Map<string, Promise<string>>();
+/** Photo d'un message (URL locale, mise en cache). */
+export function messagePhoto(path: string): Promise<string> {
+  let p = photoCache.get(path);
+  if (!p) {
+    p = sb().then(async (client) => {
+      const r = await client.storage.from('messages').download(path);
+      if (r.error || !r.data) throw new Error(r.error?.message ?? 'download');
+      return URL.createObjectURL(r.data);
+    });
+    p.catch(() => photoCache.delete(path));
+    photoCache.set(path, p);
+  }
+  return p;
+}
+
+export async function editMessage(id: number, body: string): Promise<void> {
+  check(await (await sb()).rpc('edit_message', { mid: id, new_body: body.trim().slice(0, 2000) }));
+}
+
+/** Supprime son message (et sa photo). */
+export async function deleteMessage(m: Message): Promise<void> {
+  const client = await sb();
+  if (m.image_path) await client.storage.from('messages').remove([m.image_path]);
+  check(await client.rpc('delete_message', { mid: m.id }));
+}
+
+export async function listReactions(ids: number[]): Promise<Reaction[]> {
+  if (!ids.length) return [];
+  const r = await (await sb()).from('message_reactions').select('message_id, user_id, emoji').in('message_id', ids);
+  return check(r) as Reaction[];
+}
+
+export async function setReaction(id: number, emoji: string, on: boolean): Promise<void> {
+  const client = await sb();
+  if (on) {
+    const r = await client.from('message_reactions').insert({ message_id: id, emoji });
+    if (r.error && !/duplicate/i.test(r.error.message)) throw new Error(r.error.message);
+  } else {
+    check(await client.from('message_reactions').delete().eq('message_id', id).eq('user_id', me()).eq('emoji', emoji));
+  }
+}
+
+/**
+ * Canal éphémère d'une discussion ouverte (rien n'est enregistré) : « … écrit », « vu »,
+ * et un signal quand les réactions d'un message changent.
+ */
+export interface ConversationLive {
+  typing(): void;
+  read(at: string): void;
+  reacted(id: number): void;
+  leave(): void;
+}
+export async function joinConversation(
+  conv: string,
+  on: { typing: (user: string) => void; read: (user: string, at: string) => void; reacted: (id: number) => void },
+): Promise<ConversationLive> {
+  const client = await sb();
+  const ch: RealtimeChannel = client.channel(`conv:${conv}`, { config: { broadcast: { self: false } } });
+  ch.on('broadcast', { event: 'typing' }, (p) => typeof p.payload?.user === 'string' && on.typing(p.payload.user))
+    .on('broadcast', { event: 'read' }, (p) => typeof p.payload?.user === 'string' && on.read(p.payload.user, String(p.payload.at)))
+    .on('broadcast', { event: 'reacted' }, (p) => typeof p.payload?.id === 'number' && on.reacted(p.payload.id))
+    .subscribe();
+  const send = (event: string, payload: Record<string, unknown>) => void ch.send({ type: 'broadcast', event, payload });
+  return {
+    typing: () => send('typing', { user: me() }),
+    read: (at) => send('read', { user: me(), at }),
+    reacted: (id) => send('reacted', { id }),
+    leave: () => void client.removeChannel(ch),
+  };
+}
+
+/**
+ * Marque la discussion comme lue ; renvoie l'heure enregistrée (pour prévenir les autres : « Vu »).
+ * `seenUpTo` : heure du dernier message affiché ; on ne note jamais moins (horloge de l'appareil en retard).
+ */
+export async function markRead(conv: string, seenUpTo?: string): Promise<string> {
+  const now = new Date().toISOString();
+  const at = seenUpTo && Date.parse(seenUpTo) > Date.parse(now) ? seenUpTo : now;
+  await (await sb()).from('conversation_members').update({ last_read_at: at }).eq('conversation_id', conv).eq('user_id', me());
+  return at;
 }
 
 /** Nouveaux messages (de toutes mes discussions) et changements d'amitié, en direct. */
-export async function subscribeSocial(onMessage: (m: Message) => void, onFriends: () => void, onNotify?: () => void): Promise<() => void> {
+export async function subscribeSocial(
+  onMessage: (m: Message) => void, onFriends: () => void, onNotify?: () => void, onMessageChange?: (m: Message) => void,
+): Promise<() => void> {
   const client = await sb();
   const ch: RealtimeChannel = client
     .channel(`social:${me()}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => onMessage(p.new as Message))
+    // Message modifié ou supprimé (social-7.sql)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, (p) => onMessageChange?.(p.new as Message))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => onFriends())
     .subscribe();
   // Canal à part : si la table des notifications n'existe pas encore, les messages restent en direct

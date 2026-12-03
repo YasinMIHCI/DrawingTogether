@@ -45,6 +45,7 @@ Les comptes sont **facultatifs** (pseudo + mot de passe, sans e-mail ; question 
 | [`social-4.sql`](supabase/social-4.sql) | salons publics, favoris, signalements, modération |
 | [`social-5.sql`](supabase/social-5.sql) | défis de la semaine, humeur des publications |
 | [`social-6.sql`](supabase/social-6.sql) | dessins envoyés en message privé : hors du fil |
+| [`social-7.sql`](supabase/social-7.sql) | messages : modifier, supprimer, réactions, photos (stockage privé `messages`) |
 
 Pour nommer un modérateur (page « Modération » dans la barre de gauche) :
 
@@ -54,6 +55,12 @@ insert into public.moderators (user_id) select id from public.profiles where use
 
 Une publication signalée 3 fois est masquée automatiquement en attendant la modération.
 Le site reste utilisable si un script manque : seules les fonctions concernées affichent un message d'installation.
+
+Les scripts se testent sur une base PostgreSQL vide (jamais la vraie) : `supabase/tests/run.sh "postgresql://…"`
+les lance tous avec une imitation minimale de Supabase, puis vérifie les droits (`supabase/tests/*.test.sql`).
+
+« … écrit » et « Vu » passent par un canal Realtime *broadcast* par discussion (rien n'est enregistré) ;
+« Vu » s'appuie sur `last_read_at`, déjà présent depuis `social.sql`.
 
 ## Hors ligne / application
 

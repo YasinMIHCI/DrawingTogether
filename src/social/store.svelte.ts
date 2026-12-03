@@ -11,6 +11,13 @@ export const social = $state({ unread: 0, requests: 0, notifications: 0 });
 
 const messageListeners = new Set<(m: Message) => void>();
 const friendListeners = new Set<() => void>();
+const changeListeners = new Set<(m: Message) => void>();
+
+/** Message modifié ou supprimé (en direct). */
+export function onMessageChange(fn: (m: Message) => void): () => void {
+  changeListeners.add(fn);
+  return () => changeListeners.delete(fn);
+}
 
 export function onNewMessage(fn: (m: Message) => void): () => void {
   messageListeners.add(fn);
@@ -54,7 +61,7 @@ async function describe(m: Message): Promise<Omit<MessageBubble, 'key'>> {
   const who = senders.get(m.sender_id);
   const name = who?.display_name || who?.username || '?';
   const conv = knownConvs.find((c) => c.id === m.conversation_id);
-  const text = m.body?.trim() || (m.post_id ? t('msg.drawing') : '');
+  const text = m.body?.trim() || (m.image_path ? t('msg.photo') : m.post_id ? t('msg.drawing') : '');
   return {
     conversation: m.conversation_id,
     title: conv?.kind === 'group' && conv.name ? `${name} · ${conv.name}` : name,
@@ -132,6 +139,9 @@ export async function startSocial(): Promise<void> {
         social.notifications++;
         play('message');
       }
+    },
+    (m) => {
+      for (const fn of changeListeners) fn(m);
     },
   );
 }

@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import {
-    addGroupMembers, conversationInfo, createGroup, feed, friendState, listMessages, markRead, myConversations, profilesByIds,
-    removeMember, renameGroup, sendMessage, type ConversationSummary, type Member, type Message, type Post, type PublicProfile,
+    REACTIONS, addGroupMembers, conversationInfo, createGroup, deleteMessage, editMessage, feed, friendState, joinConversation, listMessages,
+    listReactions, markRead, messagePhoto, myConversations, profilesByIds, removeMember, renameGroup, sendMessage, sendPhoto, setReaction,
+    type ConversationLive, type ConversationSummary, type Member, type Message, type Post, type PublicProfile, type Reaction,
   } from '../social/api';
   import { auth } from '../social/auth.svelte';
-  import { onNewMessage, refreshCounts, viewing } from '../social/store.svelte';
+  import { onMessageChange, onNewMessage, refreshCounts, viewing } from '../social/store.svelte';
+  import { pickFile } from '../lib/download';
+  import { saveFile } from '../lib/platform';
   import { router, href } from '../lib/router.svelte';
   import { settings } from '../lib/settings.svelte';
   import { t } from '../lib/i18n/t.svelte';
@@ -38,6 +41,30 @@
   // Heure du dernier message dans la liste (« il y a 5 min ») : rafraîchie chaque demi-minute
   let now = $state(Date.now());
 
+  // Réactions, « vu », « … écrit », photos, modification
+  let reactions = $state<Record<number, Reaction[]>>({});
+  let readAt = $state<Record<string, string>>({});
+  let typers = $state<Record<string, number>>({});
+  let photos = $state<Record<string, string>>({});
+  let menu = $state<Message | null>(null);
+  let editing = $state<Message | null>(null);
+  let draftBeforeEdit = '';
+  let uploading = $state(false);
+  let viewer = $state<string | null>(null);
+  let live: ConversationLive | null = null;
+  let lastTyping = 0;
+  // Collé en bas : une photo qui finit de charger ne doit pas cacher les derniers messages
+  let atBottom = true;
+  let inner = $state<HTMLElement>();
+  // Le contenu grandit (photos, réactions, « Vu ») : on reste en bas si on y était
+  $effect(() => {
+    if (!inner) return;
+    const ro = new ResizeObserver(() => atBottom && scroller?.scrollTo(0, scroller.scrollHeight));
+    ro.observe(inner);
+    return () => ro.disconnect();
+  });
+  const nearBottom = () => !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+
   // Nouveau groupe / ajout de membres
   let picking = $state<'new' | 'add' | null>(null);
   let friends = $state<PublicProfile[]>([]);
@@ -65,6 +92,13 @@
     emojis = false;
     info = null;
     messages = [];
+    reactions = {};
+    atBottom = true;
+    readAt = {};
+    typers = {};
+    menu = null;
+    editing = null;
+    connect(id);
     // Brouillon de cette discussion (gardé en changeant de page, perdu à la fermeture de l'onglet)
     draft = getDraft(id);
     // Sur ordinateur, on peut écrire tout de suite ; sur téléphone, on n'ouvre pas le clavier sans qu'on le demande
@@ -75,12 +109,17 @@
       error = t('acc.err.network');
       return;
     }
-    for (const m of info.members) people[m.id] = m;
+    for (const m of info.members) {
+      people[m.id] = m;
+      if (m.id !== auth.userId && m.last_read_at) readAt[m.id] = m.last_read_at;
+    }
     const list = await listMessages(id);
+    if (current !== id) return;
     messages = list;
     hasOlder = list.length === 50;
+    loadExtras(list);
     await loadPosts(list);
-    await markRead(id);
+    await read(id);
     refreshCounts();
     refreshList();
     await tick();
@@ -92,6 +131,43 @@
     hasOlder = list.length === 50;
     messages = [...list, ...messages];
     loadPosts(list);
+    loadExtras(list);
+  }
+
+  /** Canal en direct de la discussion ouverte : « … écrit », « vu », réactions. */
+  function connect(id: string) {
+    live?.leave();
+    live = null;
+    joinConversation(id, {
+      typing: (u) => (typers[u] = Date.now() + 4000),
+      read: (u, at) => (readAt[u] = at),
+      reacted: (mid) => reloadReactions([mid]),
+    }).then((l) => {
+      if (current === id) live = l;
+      else l.leave();
+    }).catch(() => {});
+  }
+
+  /** Marque lu et prévient les autres (« Vu »). */
+  async function read(id: string) {
+    const at = await markRead(id, messages[messages.length - 1]?.created_at).catch(() => null);
+    if (at) live?.read(at);
+  }
+
+  async function reloadReactions(ids: number[]) {
+    const rows = await listReactions(ids).catch(() => null);
+    if (!rows) return;
+    for (const id of ids) reactions[id] = rows.filter((r) => r.message_id === id);
+  }
+
+  /** Réactions et photos d'une liste de messages. */
+  function loadExtras(list: Message[]) {
+    reloadReactions(list.filter((m) => !m.deleted).map((m) => m.id));
+    for (const m of list) if (m.image_path) loadPhoto(m.image_path);
+  }
+  function loadPhoto(path: string) {
+    if (photos[path]) return;
+    messagePhoto(path).then((u) => (photos[path] = u)).catch(() => {});
   }
 
   $effect(() => {
@@ -101,6 +177,8 @@
     else {
       viewing.conversation = null;
       info = null;
+      live?.leave();
+      live = null;
       refreshList();
     }
   });
@@ -113,17 +191,41 @@
           const stick = !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
           if (!people[m.sender_id]) Object.assign(people, Object.fromEntries(await profilesByIds([m.sender_id])));
           messages = [...messages, m];
+          delete typers[m.sender_id];
+          if (m.image_path) loadPhoto(m.image_path);
           await loadPosts([m]);
-          markRead(m.conversation_id);
+          read(m.conversation_id);
           await tick();
           if (stick) scroller?.scrollTo(0, scroller.scrollHeight);
         }
       }
       refreshList();
     });
+    // Message modifié ou supprimé par son auteur
+    const offChange = onMessageChange((m) => {
+      if (m.conversation_id !== current) return;
+      const i = messages.findIndex((x) => x.id === m.id);
+      if (i < 0) return;
+      messages[i] = m;
+      if (m.deleted) {
+        delete reactions[m.id];
+        if (menu?.id === m.id) menu = null;
+      }
+      if (m.image_path) loadPhoto(m.image_path);
+      if (i === messages.length - 1) refreshList();
+    });
+    // « … écrit » s'efface au bout de quelques secondes
+    const typingClock = setInterval(() => {
+      const t0 = Date.now();
+      for (const [u, until] of Object.entries(typers)) if (until < t0) delete typers[u];
+    }, 1000);
     return () => {
       off();
+      offChange();
       clearInterval(clock);
+      clearInterval(typingClock);
+      live?.leave();
+      live = null;
       viewing.conversation = null;
     };
   });
@@ -132,6 +234,7 @@
     e.preventDefault();
     const body = draft.trim();
     if (!body || !current) return;
+    if (editing) return saveEdit(body);
     const conv = current;
     draft = '';
     setDraft(conv, '');
@@ -147,6 +250,150 @@
       error = t('msg.notFriends');
     }
   }
+
+  /** Pendant la frappe : prévenir les autres (au plus toutes les 2,5 s). */
+  function typed() {
+    if (current) setDraft(current, draft);
+    if (editing || !draft.trim() || Date.now() - lastTyping < 2500) return;
+    lastTyping = Date.now();
+    live?.typing();
+  }
+
+  // ---------- Actions sur un message ----------
+  const mineMsg = (m: Message) => m.sender_id === auth.userId;
+  const featureError = () => (error = t('msg.err.feature'));
+
+  function startEdit(m: Message) {
+    menu = null;
+    if (!editing) draftBeforeEdit = draft;
+    editing = m;
+    draft = m.body;
+    tick().then(() => input?.focus());
+  }
+  function cancelEdit() {
+    editing = null;
+    draft = draftBeforeEdit;
+    draftBeforeEdit = '';
+  }
+  async function saveEdit(body: string) {
+    const m = editing!;
+    if (body === m.body) return cancelEdit();
+    try {
+      await editMessage(m.id, body);
+      const i = messages.findIndex((x) => x.id === m.id);
+      if (i >= 0) messages[i] = { ...messages[i], body, edited_at: new Date().toISOString() };
+      cancelEdit();
+    } catch {
+      featureError();
+    }
+  }
+  async function remove(m: Message) {
+    menu = null;
+    if (!confirm(t('msg.deleteConfirm'))) return;
+    try {
+      await deleteMessage(m);
+      const i = messages.findIndex((x) => x.id === m.id);
+      if (i >= 0) messages[i] = { ...messages[i], deleted: true, body: '', post_id: null, image_path: null, edited_at: null };
+      delete reactions[m.id];
+      if (editing?.id === m.id) cancelEdit();
+      refreshList();
+    } catch {
+      featureError();
+    }
+  }
+  async function copy(m: Message) {
+    menu = null;
+    await navigator.clipboard?.writeText(m.body).catch(() => {});
+  }
+  async function react(m: Message, emoji: string) {
+    menu = null;
+    const me = auth.userId!;
+    const list = reactions[m.id] ?? [];
+    const on = !list.some((r) => r.user_id === me && r.emoji === emoji);
+    // Tout de suite à l'écran, puis enregistré
+    reactions[m.id] = on ? [...list, { message_id: m.id, user_id: me, emoji }] : list.filter((r) => !(r.user_id === me && r.emoji === emoji));
+    try {
+      await setReaction(m.id, emoji, on);
+      live?.reacted(m.id);
+    } catch {
+      reactions[m.id] = list;
+      featureError();
+    }
+  }
+  /** Réactions groupées : emoji, nombre, si j'en fais partie, et qui. */
+  function grouped(m: Message) {
+    const out: { emoji: string; count: number; mine: boolean; names: string }[] = [];
+    for (const e of REACTIONS) {
+      const rs = (reactions[m.id] ?? []).filter((r) => r.emoji === e);
+      if (rs.length) out.push({ emoji: e, count: rs.length, mine: rs.some((r) => r.user_id === auth.userId), names: rs.map((r) => nameOf(r.user_id)).join(', ') });
+    }
+    return out;
+  }
+  const nameOf = (id: string) => (id === auth.userId ? t('msg.you') : people[id]?.display_name || people[id]?.username || '?');
+
+  // Appui long (téléphone) ou clic droit : menu du message
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  function pressStart(e: PointerEvent, m: Message) {
+    if (e.pointerType === 'mouse' || m.deleted) return;
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      navigator.vibrate?.(15);
+      menu = m;
+    }, 450);
+  }
+  function pressEnd() {
+    if (pressTimer) clearTimeout(pressTimer);
+    pressTimer = null;
+  }
+
+  // ---------- Photos ----------
+  async function sendImage(file: File | Blob | null) {
+    if (!file || !current) return;
+    if (!file.type.startsWith('image/')) return;
+    const conv = current;
+    uploading = true;
+    try {
+      const m = await sendPhoto(conv, file);
+      if (current === conv && !messages.some((x) => x.id === m.id)) {
+        messages = [...messages, m];
+        loadPhoto(m.image_path!);
+        await tick();
+        scroller?.scrollTo(0, scroller.scrollHeight);
+      }
+    } catch {
+      featureError();
+    } finally {
+      uploading = false;
+    }
+  }
+  /** Coller une image dans la zone de texte : elle est envoyée */
+  function paste(e: ClipboardEvent) {
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+    if (!file || editing) return;
+    e.preventDefault();
+    sendImage(file);
+  }
+  async function savePhoto(url: string) {
+    const blob = await (await fetch(url)).blob();
+    await saveFile(blob, `photo-${Date.now()}.jpg`);
+  }
+
+  // « Vu » sous mon dernier message ; « … écrit » au-dessus de la saisie
+  const lastMine = $derived([...messages].reverse().find((m) => mineMsg(m) && !m.deleted));
+  const seenBy = $derived(lastMine ? Object.entries(readAt).filter(([u, at]) => u !== auth.userId && Date.parse(at) >= Date.parse(lastMine.created_at)).map(([u]) => u) : []);
+  const seenText = $derived.by(() => {
+    if (!seenBy.length) return '';
+    if (info?.kind !== 'group') return t('msg.seen');
+    const names = seenBy.slice(0, 3).map(nameOf).join(', ');
+    return t('msg.seenBy', { names: seenBy.length > 3 ? `${names} +${seenBy.length - 3}` : names });
+  });
+  const typingText = $derived.by(() => {
+    const who = Object.keys(typers).filter((u) => u !== auth.userId);
+    if (!who.length) return '';
+    if (who.length === 1) return t('msg.typing1', { name: nameOf(who[0]) });
+    if (who.length === 2) return t('msg.typing2', { a: nameOf(who[0]), b: nameOf(who[1]) });
+    return t('msg.typingMany');
+  });
 
   async function startPicking(kind: 'new' | 'add') {
     picking = kind;
@@ -185,7 +432,8 @@
   }
 
   const title = (c: ConversationSummary) => (c.kind === 'direct' ? c.other?.display_name || c.other?.username || '?' : c.name);
-  const preview = (c: ConversationSummary) => (c.last_post && !c.last_body ? t('msg.drawing') : c.last_body ?? '');
+  const preview = (c: ConversationSummary) =>
+    c.last_deleted ? t('msg.deleted') : c.last_body ? c.last_body : c.last_image ? t('msg.photo') : c.last_post ? t('msg.drawing') : '';
   const time = (d: string) => new Date(d).toLocaleTimeString(settings.locale, { hour: '2-digit', minute: '2-digit' });
   const day = (d: string) => new Date(d).toLocaleDateString(settings.locale, { dateStyle: 'medium' });
   const curConv = $derived(convs.find((c) => c.id === current));
@@ -250,7 +498,8 @@
             </div>
           {/if}
 
-          <div class="scroll" bind:this={scroller}>
+          <div class="scroll" bind:this={scroller} onscroll={() => (atBottom = nearBottom())}>
+           <div class="inner" bind:this={inner}>
             {#if hasOlder}<button class="btn small older" onclick={older}>{t('msg.older')}</button>{/if}
             {#each messages as m, i (m.id)}
               {@const mine = m.sender_id === auth.userId}
@@ -259,40 +508,80 @@
                 {#if !mine && (i === 0 || messages[i - 1].sender_id !== m.sender_id)}
                   <span class="from">{people[m.sender_id]?.display_name || people[m.sender_id]?.username || ''}</span>
                 {/if}
-                {#if m.post_id}
-                  {#if posts[m.post_id]}<div class="shared"><PostCard post={posts[m.post_id]} compact /></div>{:else}<p class="bubble">{t('msg.drawing')}</p>{/if}
-                {/if}
-                {#if m.body}
-                  {@const parts = linkify(m.body)}
-                  <p class="bubble">{#each parts as p, j (j)}{#if 'url' in p}{#if p.internal}<a href={p.internal}>{p.label}</a>{:else}<a href={p.url} target="_blank" rel="noopener noreferrer">{p.label}</a>{/if}{:else}{p.text}{/if}{/each}<time>{time(m.created_at)}</time></p>
-                  {#each parts as p, j (j)}
-                    {#if 'url' in p}
-                      {@const shared = bouilleInHash(p.internal)}
-                      {#if shared}
-                        <div class="bcard">
-                          <span class="bhead"><BouilleImg bouille={shared} view="head" w={96} h={96} /></span>
-                          <span class="bside"><b>{t('msg.sharedBouille')}</b><a class="btn small primary" href={p.internal}>{t('msg.openInCreator')}</a></span>
-                        </div>
+                <div class="line">
+                  <div class="body" role="presentation" oncontextmenu={(e) => { if (!m.deleted) { e.preventDefault(); menu = m; } }}
+                    onpointerdown={(e) => pressStart(e, m)} onpointerup={pressEnd} onpointercancel={pressEnd} onpointerleave={pressEnd}>
+                    {#if m.deleted}
+                      <p class="bubble deleted">🚫 {t('msg.deleted')}<time>{time(m.created_at)}</time></p>
+                    {:else}
+                      {#if m.image_path}
+                        <button class="photo" onclick={() => photos[m.image_path!] && (viewer = photos[m.image_path!])} aria-label={t('msg.photoOpen')}>
+                          {#if photos[m.image_path]}<img src={photos[m.image_path]} alt={t('msg.photo')} />{:else}<span class="ph">{t('msg.photo')}</span>{/if}
+                        </button>
+                      {/if}
+                      {#if m.post_id}
+                        {#if posts[m.post_id]}<div class="shared"><PostCard post={posts[m.post_id]} compact /></div>{:else}<p class="bubble">{t('msg.drawing')}</p>{/if}
+                      {/if}
+                      {#if m.body}
+                        {@const parts = linkify(m.body)}
+                        <p class="bubble">{#each parts as p, j (j)}{#if 'url' in p}{#if p.internal}<a href={p.internal}>{p.label}</a>{:else}<a href={p.url} target="_blank" rel="noopener noreferrer">{p.label}</a>{/if}{:else}{p.text}{/if}{/each}<time>{m.edited_at ? `${t('msg.edited')} · ` : ''}{time(m.created_at)}</time></p>
+                        {#each parts as p, j (j)}
+                          {#if 'url' in p}
+                            {@const shared = bouilleInHash(p.internal)}
+                            {#if shared}
+                              <div class="bcard">
+                                <span class="bhead"><BouilleImg bouille={shared} view="head" w={96} h={96} /></span>
+                                <span class="bside"><b>{t('msg.sharedBouille')}</b><a class="btn small primary" href={p.internal}>{t('msg.openInCreator')}</a></span>
+                              </div>
+                            {/if}
+                          {/if}
+                        {/each}
                       {/if}
                     {/if}
-                  {/each}
+                  </div>
+                  {#if !m.deleted}
+                    <button class="more" aria-label={t('msg.actions')} title={t('msg.actions')} onclick={() => (menu = m)}>⋯</button>
+                  {/if}
+                </div>
+                {#if grouped(m).length}
+                  <div class="reacts">
+                    {#each grouped(m) as g (g.emoji)}
+                      <button class="react" class:on={g.mine} aria-pressed={g.mine} title={g.names} aria-label="{g.emoji} {g.count} : {g.names}" onclick={() => react(m, g.emoji)}>{g.emoji} {g.count}</button>
+                    {/each}
+                  </div>
                 {/if}
+                {#if lastMine?.id === m.id && seenText}<span class="seen">{seenText}</span>{/if}
               </div>
             {/each}
+           </div>
           </div>
 
+          {#if typingText}<p class="typing" aria-live="polite">{typingText}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>{/if}
+          {#if editing}
+            <p class="editing">✏️ {t('msg.editing')} <button type="button" class="btn small" onclick={cancelEdit}>{t('acc.cancel')}</button></p>
+          {/if}
+          {#if uploading}<p class="typing" role="status">{t('msg.uploading')}</p>{/if}
           {#if emojis}
             <div class="emojis" role="group" aria-label={t('msg.emojis')}>
               {#each EMOJIS as e (e)}<button type="button" onclick={() => addEmoji(e)} aria-label={e}>{e}</button>{/each}
             </div>
           {/if}
           <form class="compose" onsubmit={send}>
-            <button type="button" class="btn small" title={t('msg.shareDrawing')} aria-label={t('msg.shareDrawing')} onclick={() => (sharing = true)}>🖼</button>
+            <button type="button" class="btn small" title={t('msg.shareDrawing')} aria-label={t('msg.shareDrawing')} onclick={() => (sharing = true)} disabled={!!editing}>🖼</button>
+            <button type="button" class="btn small" title={t('msg.sendPhoto')} aria-label={t('msg.sendPhoto')} disabled={uploading || !!editing} onclick={async () => sendImage(await pickFile('image/*'))}>📷</button>
             <button type="button" class="btn small" title={t('msg.emojis')} aria-label={t('msg.emojis')} aria-expanded={emojis} onclick={() => (emojis = !emojis)}>😊</button>
-            <input type="text" bind:this={input} bind:value={draft} oninput={() => current && setDraft(current, draft)}
-              onkeydown={(e) => e.key === 'Escape' && emojis && ((emojis = false), e.stopPropagation())}
+            <input type="text" bind:this={input} bind:value={draft} oninput={typed} onpaste={paste}
+              onkeydown={(e) => {
+                if (e.key !== 'Escape') return;
+                if (emojis) emojis = false;
+                else if (editing) cancelEdit();
+                else return;
+                e.stopPropagation();
+              }}
               maxlength="2000" placeholder={t('msg.placeholder')} aria-label={t('msg.placeholder')} />
-            <button class="btn primary" disabled={!draft.trim()}>{t('msg.send')}</button>
+            <button class="btn primary sendb" disabled={!draft.trim()} aria-label={editing ? t('msg.save') : t('msg.send')}>
+              <span class="lbl">{editing ? t('msg.save') : t('msg.send')}</span><span class="arrow" aria-hidden="true">{editing ? '✓' : '➤'}</span>
+            </button>
           </form>
         </section>
       {:else}
@@ -322,6 +611,37 @@
   </div>
 {/if}
 
+{#if menu}
+  {@const m = menu}
+  <div class="backdrop sheet" role="presentation" onclick={(e) => e.target === e.currentTarget && (menu = null)} onkeydown={(e) => e.key === 'Escape' && (menu = null)}>
+    <div class="dialog soc actions" role="dialog" aria-modal="true" aria-label={t('msg.actions')}>
+      <div class="pick" role="group" aria-label={t('msg.react')}>
+        {#each REACTIONS as e (e)}
+          {@const on = (reactions[m.id] ?? []).some((r) => r.user_id === auth.userId && r.emoji === e)}
+          <button class:on aria-pressed={on} aria-label={e} onclick={() => react(m, e)}>{e}</button>
+        {/each}
+      </div>
+      {#if m.body}<button class="act" onclick={() => copy(m)}>📋 {t('msg.copy')}</button>{/if}
+      {#if mineMsg(m) && m.body}<button class="act" onclick={() => startEdit(m)}>✏️ {t('msg.edit')}</button>{/if}
+      {#if mineMsg(m)}<button class="act danger" onclick={() => remove(m)}>🗑 {t('msg.delete')}</button>{/if}
+      <button class="act" onclick={() => (menu = null)}>{t('acc.cancel')}</button>
+    </div>
+  </div>
+{/if}
+
+{#if viewer}
+  {@const url = viewer}
+  <div class="backdrop viewer" role="presentation" onclick={(e) => e.target === e.currentTarget && (viewer = null)} onkeydown={(e) => e.key === 'Escape' && (viewer = null)}>
+    <div class="vbox" role="dialog" aria-modal="true" aria-label={t('msg.photo')}>
+      <img src={url} alt={t('msg.photo')} />
+      <div class="soc tools">
+        <button class="btn" onclick={() => savePhoto(url)}>⬇ {t('msg.savePhoto')}</button>
+        <button class="btn primary" onclick={() => (viewer = null)}>{t('msg.close')}</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 {#if sharing && current}<ShareDialog conversation={current} onclose={() => (sharing = false)} />{/if}
 
 <style>
@@ -334,7 +654,7 @@
   .conv.active { background: var(--surface-2); outline: 2px solid var(--accent); }
   .group-ico { width: 42px; height: 42px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-size: 1.3rem; flex: none; }
   /* Colonne : en-tête, infos (facultatives), messages (prennent la place), emojis (facultatifs), saisie */
-  .thread { display: flex; flex-direction: column; min-height: 0; padding: 10px; }
+  .thread { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 10px; }
   .thread > :global(*) { flex: none; }
   .thread > .scroll { flex: 1; }
   .ago { flex: none; align-self: flex-start; margin-top: 4px; font-size: 0.72rem; color: var(--ink-soft); white-space: nowrap; }
@@ -351,7 +671,8 @@
   .placeholder { align-self: center; }
   .info { border-bottom: 2px solid var(--line); padding-bottom: 10px; display: grid; gap: 8px; max-height: 40vh; overflow: auto; }
   .info h3 { font-size: 0.95rem; }
-  .scroll { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px; }
+  .scroll { overflow: auto; min-height: 0; }
+  .inner { display: flex; flex-direction: column; gap: 4px; padding: 4px; }
   .older { align-self: center; }
   .day { align-self: center; margin: 8px 0 2px; font-size: 0.78rem; color: var(--ink-soft); }
   .msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 80%; }
@@ -361,15 +682,64 @@
   .mine .bubble { background: var(--accent); color: var(--accent-ink); }
   .bubble time { margin-left: 8px; font-size: 0.7rem; opacity: 0.7; }
   .shared { width: min(340px, 70vw); }
+  .msg.mine .line { flex-direction: row-reverse; }
+  .line { display: flex; align-items: center; gap: 2px; max-width: 100%; }
+  .body { min-width: 0; display: flex; flex-direction: column; align-items: inherit; gap: 4px; }
+  .msg .body { align-items: flex-start; }
+  .msg.mine .body { align-items: flex-end; }
+  .more { flex: none; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); font-size: 1.1rem; cursor: pointer; opacity: 0; }
+  .line:hover .more, .more:focus-visible { opacity: 1; }
+  .more:hover { background: var(--surface-2); }
+  .bubble.deleted { background: none; border: 2px dashed var(--line); color: var(--ink-soft); font-style: italic; }
+  .mine .bubble.deleted { background: none; color: var(--ink-soft); }
+  .photo { padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--surface-2); cursor: zoom-in; display: block; }
+  .photo img { display: block; max-width: min(300px, 62vw); max-height: 320px; object-fit: cover; }
+  .photo .ph { display: grid; place-items: center; width: 200px; height: 150px; color: var(--ink-soft); }
+  .reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .react { font: inherit; font-size: 0.85rem; padding: 2px 8px; border-radius: 999px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .react.on { border-color: var(--accent); background: var(--surface-2); }
+  .seen { font-size: 0.72rem; color: var(--ink-soft); margin: 2px 6px 0; }
+  .typing, .editing { margin: 0; font-size: 0.85rem; color: var(--ink-soft); display: flex; align-items: center; gap: 8px; }
+  .editing { padding: 6px 10px; border-radius: 10px; background: var(--surface-2); color: var(--ink); }
+  .editing .btn { margin-left: auto; }
+  .dots { display: inline-flex; gap: 3px; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: blink 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: 0.2s; }
+  .dots i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+  :global([data-motion='reduce']) .dots i { animation: none; opacity: 0.6; }
+  .actions { display: grid; gap: 6px; width: min(360px, 100%); }
+  .pick { display: flex; justify-content: space-between; gap: 4px; padding-bottom: 8px; border-bottom: 2px solid var(--line); }
+  .pick button { font-size: 1.5rem; width: 46px; height: 46px; border-radius: 50%; border: 2px solid transparent; background: var(--surface-2); cursor: pointer; }
+  .pick button.on { border-color: var(--accent); }
+  .act { font: inherit; text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--ink); cursor: pointer; }
+  .act:hover, .act:focus-visible { background: var(--surface-2); }
+  .act.danger { color: #c0392b; }
+  .viewer { background: rgba(0, 0, 0, 0.85); }
+  .vbox { display: grid; gap: 10px; justify-items: center; max-width: 100%; max-height: 100%; }
+  .tools { padding: 0; margin: 0; max-width: none; display: flex; gap: 8px; }
+  .vbox img { max-width: 100%; max-height: calc(100dvh - 90px); object-fit: contain; border-radius: 8px; }
+  @media (pointer: coarse) {
+    /* L'appui long ouvre le menu du message (au lieu de sélectionner le texte) */
+    .body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .more { opacity: 0.55; }
+  }
   .compose { display: flex; gap: 6px; }
-  .compose input { flex: 1; }
+  .compose input { flex: 1; min-width: 0; }
+  .sendb .arrow { display: none; }
+  @media (max-width: 420px) {
+    .sendb .lbl { display: none; }
+    .sendb .arrow { display: inline; }
+  }
   .backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 12px; }
   .dialog { background: var(--surface); border-radius: 16px; padding: 16px; width: min(440px, 100%); max-height: 100%; overflow: auto; }
   label.person { cursor: pointer; }
   @media (max-width: 760px) {
-    .layout { grid-template-columns: 1fr; height: calc(100dvh - 40px - var(--tab-h)); }
+    .layout { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 40px - var(--tab-h)); }
     .thread-open .list { display: none; }
     .back { display: inline-flex; }
     .placeholder { display: none; }
+    .sheet { place-items: end center; padding: 0; }
+    .sheet .dialog { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   }
 </style>
