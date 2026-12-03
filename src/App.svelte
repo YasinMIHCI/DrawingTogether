@@ -10,7 +10,8 @@
   import { appChrome } from './lib/appChrome.svelte';
   import { reducedMotion } from './lib/motion.svelte';
   import { auth, initAuth } from './social/auth.svelte';
-  import { startSocial } from './social/store.svelte';
+  import { social, startSocial } from './social/store.svelte';
+  import MessagePopups from './ui/social/MessagePopups.svelte';
 
   initAuth();
   // Compteurs et messages en direct une fois connecté (Supabase n'est chargé que si un compte existe)
@@ -52,7 +53,9 @@
   $effect(() => {
     const key = TITLES[router.route];
     const page = router.route === 'u' && router.param ? `@${router.param}` : key ? t(key) : '';
-    document.title = page ? `${page} · ${t('app.name')}` : t('app.name');
+    // Non lus (messages + notifications) devant le titre, comme sur Discord : visible depuis les autres onglets
+    const n = auth.userId ? social.unread + social.notifications : 0;
+    document.title = (n ? `(${n > 99 ? '99+' : n}) ` : '') + (page ? `${page} · ${t('app.name')}` : t('app.name'));
   });
 
   $effect(() => {
@@ -66,6 +69,7 @@
 </script>
 
 {#if chrome}<Sidebar />{/if}
+{#if auth.userId}<MessagePopups />{/if}
 {#key router.route === 'draw' || router.route === 'u' || router.route === 'post' || router.route === 'c' ? `${router.route}/${router.param}` : router.route}
   <div class="page" class:chrome class:tiled-bg={chrome} in:fade={{ duration: reducedMotion() ? 0 : 160 }}>
     {#if loader}

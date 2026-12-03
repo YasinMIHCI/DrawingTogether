@@ -1,11 +1,14 @@
 <script lang="ts">
   import { settings, type MotionPreference, type ThemePreference } from '../lib/settings.svelte';
   import { play } from '../lib/sound';
+  import { setDesktopNotif } from '../social/popups.svelte';
   import { LOCALES } from '../lib/i18n/i18n.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import { href } from '../lib/router.svelte';
   import { screen } from '../lib/screen.svelte';
   import { resolveUi, type UiPreference } from '../lib/device';
+  const notifSupported = typeof Notification !== 'undefined';
+  let notifDenied = $state(notifSupported && Notification.permission === 'denied');
 
   const options: UiPreference[] = ['auto', 'krita', 'paint', 'mobile'];
   const themes: ThemePreference[] = ['auto', 'light', 'dark'];
@@ -66,6 +69,15 @@
   <section>
     <h2>{t('settings.sound')}</h2>
     <label class="choice"><input type="checkbox" bind:checked={settings.sound} onchange={() => play('pop')} /> {t('settings.soundOn')}</label>
+  </section>
+
+  <section>
+    <h2>{t('settings.msgs')}</h2>
+    <label class="choice"><input type="checkbox" checked={settings.msgPopups !== false} onchange={(e) => (settings.msgPopups = e.currentTarget.checked)} /> {t('settings.msgPopups')}</label>
+    {#if notifSupported}
+      <label class="choice"><input type="checkbox" checked={!!settings.desktopNotif} onchange={async (e) => { const el = e.currentTarget; el.checked = await setDesktopNotif(el.checked); notifDenied = el.checked ? false : Notification.permission === 'denied'; }} /> {t('settings.desktopNotif')}</label>
+      {#if notifDenied}<p class="hint">{t('settings.notifDenied')}</p>{/if}
+    {/if}
     <p class="hint">{t('settings.offline')}</p>
   </section>
 
