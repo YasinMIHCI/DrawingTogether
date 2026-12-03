@@ -4,6 +4,7 @@ import { play } from '../lib/sound';
 import { settings } from '../lib/settings.svelte';
 import { router } from '../lib/router.svelte';
 import { t } from '../lib/i18n/t.svelte';
+import { showNotification } from '../lib/notify';
 
 /** Compteurs du compte (badges) et événements en direct, actifs tant qu'on est connecté. */
 export const social = $state({ unread: 0, requests: 0, notifications: 0 });
@@ -65,40 +66,19 @@ async function describe(m: Message): Promise<Omit<MessageBubble, 'key'>> {
 /** Message reçu ailleurs que dans la discussion ouverte : notification du système (onglet caché) ou bulle. */
 async function announce(m: Message): Promise<void> {
   const hidden = typeof document !== 'undefined' && document.hidden;
-  const notify = hidden && settings.notify && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  const notify = hidden && settings.notify;
   // Sur la page Messages, la liste des discussions montre déjà le nouveau message
   const bubble = !hidden && settings.bubbles && router.route !== 'messages';
   if (!notify && !bubble) return;
   const d = await describe(m);
   if (notify) {
-    try {
-      const n = new Notification(d.title, { body: d.text, tag: `dt-msg-${d.conversation}`, icon: d.avatar ?? undefined });
-      n.onclick = () => {
-        window.focus();
-        location.hash = `#/messages/${d.conversation}`;
-        n.close();
-      };
-    } catch {
-      /* certains navigateurs (Android) n'acceptent les notifications que depuis un service worker */
-    }
+    await showNotification({ title: d.title, body: d.text, tag: `dt-msg-${d.conversation}`, icon: d.avatar, hash: `#/messages/${d.conversation}` });
     return;
   }
   const key = ++bubbleKey;
   // Une seule bulle par discussion : la plus récente remplace l'ancienne ; trois au plus à l'écran
   bubbles.list = [...bubbles.list.filter((b) => b.conversation !== d.conversation), { key, ...d }].slice(-3);
   setTimeout(() => dismissBubble(key), BUBBLE_MS);
-}
-
-/** Demande l'autorisation d'afficher des notifications ; renvoie true si elle est accordée. */
-export async function askNotifyPermission(): Promise<boolean> {
-  if (typeof Notification === 'undefined') return false;
-  if (Notification.permission === 'granted') return true;
-  if (Notification.permission === 'denied') return false;
-  try {
-    return (await Notification.requestPermission()) === 'granted';
-  } catch {
-    return false;
-  }
 }
 
 export async function refreshCounts(): Promise<void> {

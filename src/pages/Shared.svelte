@@ -23,7 +23,8 @@
   import { appChrome } from '../lib/appChrome.svelte';
   import { forgetRoom, recentRooms, rememberRoom, type RecentRoom } from '../lib/recentRooms';
   import { screen, uiStyle } from '../lib/screen.svelte';
-  import { downloadBlob, pickFile, timestampedName } from '../lib/download';
+  import { pickFile, timestampedName } from '../lib/download';
+  import { saveFile } from '../lib/platform';
 
   type View = 'home' | 'busy' | 'lobby' | 'canvas';
   let view = $state<View>('home');
@@ -196,7 +197,7 @@
     newDoc() {},
     open() {},
     async save() {
-      if (editor) downloadBlob(await projectToFile(await saveProject(editor.doc)), timestampedName('toile', '.dtproj'));
+      if (editor) await saveFile(await projectToFile(await saveProject(editor.doc)), timestampedName('toile', '.dtproj'));
     },
     async importImage() {
       const f = await pickFile('image/*');
@@ -206,7 +207,7 @@
       }
     },
     async exportImage(type) {
-      if (editor) downloadBlob(await exportImage(editor.doc, type), timestampedName('toile', type === 'png' ? '.png' : '.jpg'));
+      if (editor) await saveFile(await exportImage(editor.doc, type), timestampedName('toile', type === 'png' ? '.png' : '.jpg'));
     },
   };
 

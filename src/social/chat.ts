@@ -1,4 +1,5 @@
 import { PAINT_SHEETS, parseBouille, stringifyBouille, type BouilleData } from '../bouille/model';
+import { PUBLIC_URL, appBase } from '../lib/platform';
 
 /** Petits outils de la discussion : liens cliquables, Bouilles partagées, brouillons, emojis. */
 
@@ -32,15 +33,13 @@ const URL_RE = /\bhttps?:\/\/[^\s<>"']+/gi;
 /** Ponctuation collée à la fin d'un lien (« voir https://x.fr. ») : elle n'en fait pas partie. */
 const TRAIL = /[.,;:!?)\]}»]+$/;
 
-/** Adresse de l'appli (sans le #) : les liens qui commencent par elle s'ouvrent dans l'appli. */
-export function appBase(loc: { origin: string; pathname: string } = location): string {
-  return loc.origin + loc.pathname;
-}
+export { appBase };
 
-/** Le #/… d'un lien vers l'appli, sinon null (lien externe). */
+/** Le #/… d'un lien vers l'appli (cette adresse ou le site public), sinon null (lien externe). */
 export function internalHash(url: string, base = appBase()): string | null {
-  if (!url.startsWith(base)) return null;
-  const rest = url.slice(base.length);
+  const root = [base, PUBLIC_URL].find((b) => url.startsWith(b));
+  if (!root) return null;
+  const rest = url.slice(root.length);
   if (rest === '' || rest === '#' || rest === '#/') return '#/';
   return rest.startsWith('#/') ? rest : null;
 }

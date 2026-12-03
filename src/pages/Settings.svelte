@@ -6,7 +6,9 @@
   import { href } from '../lib/router.svelte';
   import { screen } from '../lib/screen.svelte';
   import { resolveUi, type UiPreference } from '../lib/device';
-  import { askNotifyPermission } from '../social/store.svelte';
+  import { notifyPermission, notifySupported, requestNotify } from '../lib/notify';
+  import { native } from '../lib/platform';
+  import InstallApp from '../ui/InstallApp.svelte';
 
   const options: UiPreference[] = ['auto', 'krita', 'paint', 'mobile'];
   const themes: ThemePreference[] = ['auto', 'light', 'dark'];
@@ -22,22 +24,29 @@
   const detected = $derived(resolveUi('auto', screen.info));
 
   // Notifications du navigateur : on demande l'autorisation au moment où on les active
-  const canNotify = typeof Notification !== 'undefined';
-  let notifyNote = $state<string | null>(canNotify && settings.notify && Notification.permission === 'denied' ? t('settings.notifyDenied') : null);
+  const canNotify = notifySupported;
+  let notifyNote = $state<string | null>(null);
+  // Autorisation retirée depuis (réglages du navigateur ou du téléphone) : on le signale
+  if (canNotify && settings.notify) notifyPermission().then((p) => p === 'denied' && (notifyNote = t(native ? 'settings.notifyDeniedApp' : 'settings.notifyDenied')));
   async function toggleNotify(e: Event & { currentTarget: HTMLInputElement }) {
     notifyNote = null;
     if (!e.currentTarget.checked) {
       settings.notify = false;
       return;
     }
-    const ok = await askNotifyPermission();
+    const ok = await requestNotify();
     settings.notify = ok;
-    if (!ok) notifyNote = t('settings.notifyDenied');
+    if (!ok) notifyNote = t(native ? 'settings.notifyDeniedApp' : 'settings.notifyDenied');
   }
 </script>
 
 <main>
   <h1 class="band">{t('settings.title')}</h1>
+
+  <section>
+    <h2>{t('settings.app')}</h2>
+    <InstallApp />
+  </section>
 
   <section>
     <h2>{t('settings.language')}</h2>
@@ -87,7 +96,7 @@
   <section>
     <h2>{t('settings.messages')}</h2>
     <div class="choices">
-      <label class="choice"><input type="checkbox" checked={settings.notify} disabled={!canNotify} onchange={toggleNotify} /> {t('settings.notify')}</label>
+      <label class="choice"><input type="checkbox" checked={settings.notify} disabled={!canNotify} onchange={toggleNotify} /> {t(native ? 'settings.notifyApp' : 'settings.notify')}</label>
       <label class="choice"><input type="checkbox" bind:checked={settings.bubbles} /> {t('settings.bubbles')}</label>
     </div>
     <p class="hint" role={notifyNote ? 'alert' : undefined}>{!canNotify ? t('settings.notifyUnsupported') : (notifyNote ?? t('settings.notifyHint'))}</p>

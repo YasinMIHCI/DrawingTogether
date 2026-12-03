@@ -14,6 +14,22 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Clic sur une notification de message : on revient dans l'onglet ouvert (ou on en ouvre un) sur la discussion
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const hash = event.notification.data?.hash ?? '#/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const tab = list.find((c) => c.url.startsWith(self.registration.scope));
+      if (tab) {
+        tab.postMessage({ type: 'dt-open', hash });
+        return tab.focus();
+      }
+      return self.clients.openWindow(self.registration.scope + hash);
+    }),
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);

@@ -60,3 +60,43 @@ Le site reste utilisable si un script manque : seules les fonctions concernées 
 La version publiée enregistre un *service worker* (généré à la construction depuis `src/sw-template.js`) :
 le dessin libre et la galerie fonctionnent sans connexion, et le site peut être installé
 (« Ajouter à l'écran d'accueil » sur téléphone). La toile partagée et les jeux ont besoin d'Internet.
+
+## Applis Android et iOS
+
+Trois façons d'avoir DrawingTogether sur un téléphone :
+
+| | Android | iPhone / iPad |
+|---|---|---|
+| **Depuis le site** (rien à payer) | Chrome → menu ⋮ → « Installer l'appli », ou le bouton **Réglages → Application** | Safari → Partager → « Sur l'écran d'accueil » (marche à suivre dans **Réglages → Application**) |
+| **Fichier à installer** | APK publié à chaque push sur `main` : [dernière version](https://github.com/YasinMIHCI/DrawingTogether/releases/latest/download/DrawingTogether.apk) | — (Apple n'autorise pas l'installation hors App Store / TestFlight) |
+| **Boutiques** | Google Play (compte développeur, 25 $ une fois) | App Store (compte Apple Developer, 99 $/an, et un Mac avec Xcode) |
+
+Les applis sont faites avec [Capacitor](https://capacitorjs.com) : le site construit (`dist/`) est embarqué dans
+les projets natifs `android/` et `ios/`. Dans les applis, les exports (PNG, GIF, `.dtproj`) passent par la feuille
+de partage du téléphone, les notifications de messages sont des notifications locales, et les liens partagés
+pointent vers le site public (`PUBLIC_URL` dans `src/lib/platform.ts`).
+
+```bash
+npm run app:sync   # construit le site et le copie dans android/ et ios/
+npm run android    # ouvre Android Studio
+npm run ios        # ouvre Xcode (Mac uniquement)
+npm run app:icons  # régénère icônes et écrans de démarrage depuis le logo
+```
+
+Le workflow `.github/workflows/apps.yml` construit l'APK (et vérifie que l'appli iOS compile) à chaque pull request,
+et publie l'APK dans les *Releases* à chaque push sur `main`.
+
+### Signer l'APK (recommandé)
+
+Sans clé, l'APK est signé avec une clé de test qui change à chaque construction : il faut alors désinstaller
+l'ancienne version avant d'installer la nouvelle. Avec une clé à soi, les mises à jour s'installent par-dessus,
+et le même workflow produit aussi le fichier `.aab` demandé par Google Play. À faire une seule fois :
+
+```bash
+keytool -genkeypair -v -keystore drawingtogether.jks -alias drawingtogether -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 drawingtogether.jks
+```
+
+Puis, dans **Settings → Secrets and variables → Actions** du dépôt, créer : `ANDROID_KEYSTORE_BASE64` (le texte
+affiché par `base64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`drawingtogether`) et `ANDROID_KEY_PASSWORD`.
+Garder `drawingtogether.jks` et ses mots de passe en lieu sûr (hors du dépôt) : sans eux, impossible de publier une mise à jour.

@@ -21,6 +21,7 @@
   import type { Bouille3D, Brush } from '../bouille/three3d';
   import { EXPRESSIONS, type Expression } from '../bouille/render';
   import { bouilleFromParam, bouilleLink } from '../social/chat';
+  import { canShare, native, shareLink } from '../lib/platform';
 
   /** Créateur de Bouille : aperçu à gauche, parties et réglages à droite. */
   const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'body'];
@@ -37,13 +38,9 @@
   /** Lien de partage de la Bouille affichée : feuille de partage du téléphone, sinon copié. */
   async function share() {
     const url = bouilleLink($state.snapshot(b) as BouilleData);
-    if (navigator.share && screen.info.coarse) {
-      try {
-        await navigator.share({ title: t('bou.title'), url });
-        return;
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return;
-      }
+    if (canShare && (native || screen.info.coarse)) {
+      await shareLink({ title: t('bou.title'), url });
+      return;
     }
     try {
       await navigator.clipboard.writeText(url);
