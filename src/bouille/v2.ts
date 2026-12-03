@@ -79,6 +79,8 @@ void main() {
   k *= smoothstep(0.35, 0.85, ao);
   vec3 col = mix(sh, lit, k);
   col *= mix(0.72, 1.0, smoothstep(0.15, 0.7, ao));
+  // Sillons entre les mèches (canal bleu) : traits sombres comme sur les planches
+  col = mix(col, sh * 0.62, (1.0 - vC.b) * step(1.5, float(z)) * step(float(z), 2.5));
   if (uUseFace > 0.5) {
     // Cuir chevelu au-dessus de la lisière : couleur sombre des cheveux (rien ne transparaît entre les mèches)
     vec3 q = normalize(vP);
@@ -270,7 +272,7 @@ export class BouilleV2 {
   private faceCanvas = document.createElement('canvas');
   private faceTex: THREE.CanvasTexture;
   u: V2Uniforms;
-  outlineU = { uOutPx: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: new THREE.Color('#2a1a14') } };
+  outlineU = { uOutPx: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: new THREE.Color('#1e120d') } };
   private mat: THREE.ShaderMaterial;
   private faceMat: THREE.ShaderMaterial;
   private outMat: THREE.ShaderMaterial;
@@ -384,7 +386,7 @@ export class BouilleV2 {
   /** Épaisseur du contour pour une image de cette taille (pixels). */
   setOutline(w: number, h: number) {
     this.outlineU.uRes.value.set(w, h);
-    this.outlineU.uOutPx.value = Math.max(1.2, Math.min(w, h) / 220);
+    this.outlineU.uOutPx.value = Math.max(1.4, Math.min(w, h) / 170);
   }
 }
 

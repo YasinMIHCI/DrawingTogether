@@ -285,49 +285,359 @@ def teardrop(bm, center, q, w, t, l, fat=0.3):
         bm.faces.new([vs[i] for i in f])
 
 
-# Réglages des coiffures (numéros de l'app). hl : lisière (F, S, B en degrés) ; clump : (largeur, longueur, épaisseur) ;
-# twist : désordre ; bias : mèches couchées d'un côté ; tilt : mèches relevées ; fringe : (theta, [phi...], taille, twist) ;
-# curtain : cheveux qui tombent (z de fin, phi minimal devant) ; curly : boucles ; shaved : rasé (pas de mèches) ;
-# spikes : pointes ; crest : crête ; buns / tails / pony : volumes.
+# ---------------------------------------------------------------- Coiffures (mèches sculptées)
+#
+# Chaque coiffure = de longues mèches effilées posées sur le crâne (du sommet, de la raie ou de l'avant vers la
+# lisière), éventuellement prolongées vers le bas (cheveux longs), puis fusionnées en une seule masse lisse
+# (remaillage voxel + lissage) : les sillons naissent entre les mèches, les pointes restent arrondies.
+
+def unit_dir(theta, phi):
+    return Vector((math.sin(theta) * math.sin(phi), -math.sin(theta) * math.cos(phi), math.cos(theta)))
+
+
+def angles_of(d):
+    d = d.normalized()
+    theta = math.acos(max(-1.0, min(1.0, d.z)))
+    phi = math.atan2(d.x, -d.y)
+    return theta, phi
+
+
+def slerp(a, b, t):
+    a, b = a.normalized(), b.normalized()
+    om = math.acos(max(-1.0, min(1.0, a.dot(b))))
+    if om < 1e-4:
+        return a.copy()
+    return (a * math.sin((1 - t) * om) + b * math.sin(t * om)) / math.sin(om)
+
+
+LOCKS = []  # axes des mèches de la coiffure en cours : (points, largeurs) -> sillons après la fusion
+
+
+def sweep_tube(bm, pts, ups, wfun, tfun, seg=14):
+    """Tube à section elliptique le long de pts (normale « up » donnée à chaque point), bouts fermés."""
+    n = len(pts)
+    LOCKS.append(([p.copy() for p in pts], [wfun(i / (n - 1)) for i in range(n)]))
+    rings = []
+    for i in range(n):
+        s = i / (n - 1)
+        T = (pts[min(n - 1, i + 1)] - pts[max(0, i - 1)]).normalized()
+        N = (ups[i] - T * ups[i].dot(T)).normalized()
+        B = T.cross(N).normalized()
+        w, t = wfun(s), tfun(s)
+        ring = []
+        for k in range(seg):
+            a = 2 * math.pi * k / seg
+            ring.append(bm.verts.new(pts[i] + B * math.cos(a) * w + N * math.sin(a) * t))
+        rings.append(ring)
+    for i in range(n - 1):
+        for k in range(seg):
+            bm.faces.new((rings[i][k], rings[i][(k + 1) % seg], rings[i + 1][(k + 1) % seg], rings[i + 1][k]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+
+
+def lock(bm, start, end, w, t, lift=0.07, bulge=0.05, curl=0.0, tip='round', drop=None, splay=0.0, arc=0.0, n=26):
+    """Mèche du point `start` au point `end` du crâne (directions unitaires), sur le chemin le plus court,
+    décollée de `lift` + un bombé ; `curl` relève (> 0) ou rentre (< 0) la pointe ; `drop` : z de fin si la mèche
+    continue en tombant (cheveux longs) ; `arc` : courbe la mèche sur le côté."""
+    pts, ups = [], []
+    side_axis = start.cross(end).normalized() if start.cross(end).length > 1e-4 else Vector((0, 0, 1))
+    for i in range(n):
+        s = i / (n - 1)
+        d = slerp(start, end, s)
+        if arc:
+            d = (d + side_axis * arc * math.sin(math.pi * s)).normalized()
+        th, ph = angles_of(d)
+        lf = lift + bulge * math.sin(math.pi * min(1.0, s * 1.15)) ** 0.8
+        if drop is None and curl:
+            lf += curl * smooth01((s - 0.7) / 0.3) ** 2
+        p, nrm = surface_point(th, ph, lf)
+        pts.append(p)
+        ups.append(nrm)
+    if drop is not None:
+        # Cheveux longs : la mèche quitte le crâne et tombe, un peu écartée, la pointe rentre vers l'intérieur
+        last = pts[-1]
+        out = Vector((last.x, last.y, 0))
+        out = out.normalized() if out.length > 1e-4 else Vector((0, 1, 0))
+        z0 = last.z
+        m = max(6, int((z0 - drop) / 0.08))
+        for i in range(1, m + 1):
+            s = i / m
+            z = z0 + (drop - z0) * s
+            r = splay * s + 0.04 * math.sin(math.pi * s)
+            tuck = -0.08 * smooth01((s - 0.8) / 0.2)
+            pts.append(Vector((last.x, last.y, z)) + out * (r + tuck))
+            ups.append(out.copy())
+    N = len(pts)
+    pointy = tip == 'point'
+    blunt = tip == 'blunt'
+
+    def taper(s):
+        if pointy:
+            return max(0.04, 1 - s ** 1.4)
+        if blunt:
+            return 1 - 0.45 * smooth01((s - 0.9) / 0.1)
+        return 1 - 0.7 * smooth01((s - 0.78) / 0.22)
+    wf = lambda s: w * (0.7 + 0.3 * math.sin(math.pi * min(1.0, 0.25 + s))) * taper(s)
+    tf = lambda s: t * (0.75 + 0.25 * math.sin(math.pi * min(1.0, 0.25 + s))) * taper(s)
+    sweep_tube(bm, pts, ups, wf, tf)
+
+
+def grooves(ob, strength=1.0):
+    """Sillons entre les mèches (canal bleu) : 1 au milieu d'une mèche, ~0 au bord où deux mèches se touchent."""
+    import numpy as np
+    if not LOCKS:
+        return
+    P = np.array([[p.x, p.y, p.z] for pts, _ in LOCKS for p in pts])
+    W = np.array([w for _, ws in LOCKS for w in ws])
+    ID = np.array([i for i, (pts, _) in enumerate(LOCKS) for _ in pts])
+    me = ob.data
+    V = np.array([v.co[:] for v in me.vertices])
+    out = np.ones(len(V))
+    for a in range(0, len(V), 2000):
+        v = V[a:a + 2000]
+        d = np.linalg.norm(v[:, None, :] - P[None, :, :], axis=2) / np.maximum(W[None, :], 0.03)
+        # Meilleure distance relative par mèche, puis les deux mèches les plus proches
+        best = np.full((len(v), len(LOCKS)), 9.0)
+        np.minimum.at(best.T, ID, d.T)
+        best.sort(axis=1)
+        d1, d2 = best[:, 0], best[:, 1] if best.shape[1] > 1 else np.full(len(v), 9.0)
+        # Sillon là où deux mèches sont presque aussi proches l'une que l'autre
+        g = np.clip((d2 - d1) / 0.16, 0, 1)
+        out[a:a + 2000] = 1 - strength * (1 - g) ** 3
+    attr = me.color_attributes['col']
+    for i, c in enumerate(attr.data):
+        col = c.color
+        c.color = (col[0], col[1], float(out[i]), 1.0)
+
+
+def fuse(name, bm, voxel=0.017, ratio=0.35, smooth_iter=6):
+    """Fusionne les mèches en une masse : remaillage voxel, lissage, allègement."""
+    ob = mesh_from_bm(name, bm)
+    bpy.context.view_layer.objects.active = ob
+    r = ob.modifiers.new('remesh', 'REMESH')
+    r.mode = 'VOXEL'
+    r.voxel_size = voxel
+    r.adaptivity = 0.0
+    sm = ob.modifiers.new('smooth', 'CORRECTIVE_SMOOTH')
+    sm.iterations = smooth_iter
+    sm.use_only_smooth = True
+    d = ob.modifiers.new('dec', 'DECIMATE')
+    d.ratio = ratio
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    ob.modifiers.clear()
+    old = ob.data
+    ob.data = me
+    bpy.data.meshes.remove(old)
+    smooth(ob)
+    return ob
+
+
+# Réglages des coiffures (numéros de l'app). hl : lisière (F, S, B en degrés, pointes des mèches) ;
+# flow : d'où partent les mèches ('crown' sommet arrière, 'part' raie, 'front' avant vers l'arrière) ;
+# fringe : frange ('blunt' droite, 'curtain' rideau, 'swept' sur le côté, 'bowl' bol) ; long : z de fin des longueurs.
 HAIRSTYLES = {
     1: dict(hl=(58, 92, 140), shaved=True),
-    2: dict(hl=(84, 98, 132), clump=(0.2, 0.32, 0.13), twist=0.08, fringe=(66, list(range(-70, 71, 20)), 0.95, 0.05)),
-    3: dict(hl=(72, 96, 132), clump=(0.21, 0.36, 0.14), twist=0.15, bias=0.45, fringe=(60, [-58, -38, -18, 2, 22], 1.0, 0.55), cowlick=True),
-    4: dict(hl=(66, 95, 132), clump=(0.22, 0.4, 0.12), twist=0.05, bias=0.6, part=-30),
-    5: dict(hl=(70, 95, 128), clump=(0.15, 0.34, 0.12), twist=0.2, spikes=True),
-    6: dict(hl=(58, 95, 134), clump=(0.24, 0.44, 0.09), twist=0.02, tilt=0.0, quiff=True),
-    7: dict(hl=(72, 96, 132), clump=(0.21, 0.36, 0.13), twist=0.1, fringe=(58, [-62, -44, -26, 26, 44, 62], 1.0, 0.5), part=0),
-    8: dict(hl=(86, 100, 132), clump=(0.2, 0.34, 0.13), twist=0.06, fringe=(68, list(range(-72, 73, 16)), 0.85, 0.0)),
+    2: dict(hl=(80, 98, 130), flow='crown', fringe='bowl', w=0.17, t=0.1),
+    3: dict(hl=(70, 95, 130), flow='crown', fringe='swept', w=0.17, t=0.1, sweep=28, cowlick=True),
+    4: dict(hl=(64, 95, 130), flow='part', part=-34, w=0.18, t=0.1),
+    5: dict(hl=(66, 95, 128), flow='crown', spikes=True, w=0.15, t=0.1),
+    6: dict(hl=(54, 95, 132), flow='front', w=0.18, t=0.08, quiff=True),
+    7: dict(hl=(70, 96, 130), flow='part', part=0, fringe='curtain', w=0.17, t=0.1),
+    8: dict(hl=(84, 100, 130), flow='crown', fringe='blunt', w=0.17, t=0.1),
     9: dict(hl=(58, 92, 140), shaved=True, crest=True),
-    10: dict(hl=(70, 100, 139), clump=(0.2, 0.36, 0.15), twist=0.3, curly=True, fringe=(62, [-56, -34, -12, 10, 32, 54], 1.0, 0.4)),
-    11: dict(hl=(84, 100, 120), clump=(0.2, 0.32, 0.13), twist=0.08, fringe=(66, list(range(-70, 71, 20)), 0.95, 0.05), curtain=(-0.8, 60)),
-    12: dict(hl=(66, 100, 120), clump=(0.22, 0.4, 0.12), twist=0.05, bias=0.6, part=-30, curtain=(-0.85, 55)),
-    13: dict(hl=(72, 100, 120), clump=(0.21, 0.36, 0.13), twist=0.1, fringe=(58, [-62, -44, -26, 26, 44, 62], 1.0, 0.5), part=0, curtain=(-1.35, 58)),
-    14: dict(hl=(66, 100, 120), clump=(0.22, 0.4, 0.12), twist=0.05, bias=0.6, part=-30, curtain=(-1.75, 55)),
-    15: dict(hl=(86, 100, 120), clump=(0.2, 0.34, 0.13), twist=0.06, fringe=(68, list(range(-72, 73, 16)), 0.85, 0.0), curtain=(-1.75, 64)),
-    16: dict(hl=(72, 100, 120), clump=(0.21, 0.38, 0.13), twist=0.15, bias=0.5, fringe=(60, [-58, -38, -18, 2, 22], 1.0, 0.55), curtain=(-1.6, 50), sidelock=True),
-    17: dict(hl=(58, 95, 134), clump=(0.24, 0.44, 0.09), twist=0.02, buns=[(150, 28, 0.4)]),
-    18: dict(hl=(64, 95, 132), clump=(0.22, 0.4, 0.11), twist=0.05, bias=0.5, part=-20, buns=[(72, 34, 0.32), (-72, 34, 0.32)]),
-    19: dict(hl=(86, 98, 132), clump=(0.2, 0.34, 0.13), twist=0.06, fringe=(68, list(range(-72, 73, 16)), 0.85, 0.0), tails=True),
-    20: dict(hl=(72, 96, 132), clump=(0.22, 0.4, 0.11), twist=0.1, bias=0.5, fringe=(60, [-58, -38, -18, 2, 22], 1.0, 0.55), pony=True),
-    21: dict(hl=(66, 110, 150), clump=(0.24, 0.36, 0.2), twist=0.4, curly=True, afro=True, fringe=(60, [-50, -30, -10, 10, 30, 50], 1.1, 0.4)),
-    22: dict(hl=(70, 100, 120), clump=(0.2, 0.34, 0.15), twist=0.35, curly=True, fringe=(62, [-56, -34, -12, 10, 32, 54], 1.0, 0.4), curtain=(-1.6, 55)),
-    23: dict(hl=(72, 100, 120), clump=(0.21, 0.36, 0.13), twist=0.1, fringe=(58, [-62, -44, -26, 26, 44, 62], 1.0, 0.5), part=0, curtain=(-0.85, 58)),
+    10: dict(hl=(70, 100, 139), curly=True),
+    11: dict(hl=(82, 104, 104), flow='crown', fringe='bowl', w=0.17, t=0.1, long=-0.78),
+    12: dict(hl=(64, 104, 104), flow='part', part=-34, w=0.18, t=0.1, long=-0.82),
+    13: dict(hl=(70, 104, 104), flow='part', part=0, fringe='curtain', w=0.17, t=0.1, long=-1.3),
+    14: dict(hl=(64, 104, 104), flow='part', part=-34, w=0.18, t=0.1, long=-1.75),
+    15: dict(hl=(84, 104, 104), flow='crown', fringe='blunt', w=0.17, t=0.1, long=-1.75),
+    16: dict(hl=(68, 104, 104), flow='part', part=-40, fringe='swept', sweep=30, w=0.18, t=0.1, long=-1.6, sidelock=True),
+    17: dict(hl=(56, 95, 132), flow='bun', bun=(160, 22), w=0.18, t=0.08),
+    18: dict(hl=(62, 95, 130), flow='part', part=0, w=0.17, t=0.09, buns=True),
+    19: dict(hl=(84, 98, 130), flow='crown', fringe='blunt', w=0.17, t=0.1, tails=True),
+    20: dict(hl=(68, 96, 130), flow='pony', fringe='swept', sweep=30, w=0.17, t=0.09),
+    21: dict(hl=(64, 110, 150), curly=True, afro=True),
+    22: dict(hl=(70, 104, 104), curly=True, long=-1.6),
+    23: dict(hl=(70, 104, 104), flow='part', part=0, fringe='curtain', w=0.17, t=0.1, long=-0.82),
 }
 
 
+def wrap(a):
+    return (a + 180) % 360 - 180
+
+
 def build_hair(num, spec):
-    """Coiffure en grosses mèches séparées (chacune garde son contour), comme la sculpture Meshy de la référence."""
+    name = f'hair_{num}'
+    rnd = random.Random(num * 11 + 5)
+    bm = bmesh.new()
+    F, S_, B = spec['hl']
+    hl = hairline_of(F, S_, B)
+    w, t = spec.get('w', 0.17), spec.get('t', 0.1)
+    longz = spec.get('long')
+    fringe = spec.get('fringe')
+    flow = spec.get('flow', 'crown')
+    part = spec.get('part', 0)
+
+    if spec.get('curly'):
+        return build_curly(num, spec)
+
+    def end_of(ph, inset=2.0):
+        """Pointe de la mèche sur la lisière (ou un peu au-dessus). Avec une raie de côté, le grand côté
+        balaie le front en diagonale (la lisière descend en s'éloignant de la raie)."""
+        th = hl(math.radians(ph)) - math.radians(inset)
+        if flow == 'part' and part and abs(wrap(ph)) < 70:
+            away = wrap(ph - part) * (1 if part < 0 else -1)
+            if away > 0:
+                th += math.radians(min(20.0, away * 0.28)) * smooth01((70 - abs(wrap(ph))) / 30)
+        return unit_dir(th, math.radians(ph))
+
+    # 1) Couche principale : des mèches tout autour de la tête
+    step = 11 if longz is not None else 13
+    front_open = 40 if fringe else 0  # la frange a ses propres mèches
+    for k in range(int(360 / step)):
+        ph = -180 + step * (k + 0.5) + rnd.uniform(-2, 2)
+        if abs(wrap(ph)) < front_open:
+            continue
+        is_long = longz is not None and abs(wrap(ph)) > 62
+        end = end_of(ph, 0 if is_long else 3)
+        if is_long:
+            end = unit_dir(math.radians(100), math.radians(ph))
+        if flow == 'crown' or (flow == 'part' and False):
+            start = unit_dir(math.radians(14), math.radians(178))
+            start = slerp(start, end, 0.08)
+        elif flow == 'part':
+            # La raie : du front (theta 45) au sommet (theta 8), sur l'azimut `part` ; les mèches partent de là
+            u = abs(wrap(ph - part)) / 180
+            start = unit_dir(math.radians(45 - 37 * u), math.radians(part + (3 if wrap(ph - part) > 0 else -3)))
+        elif flow == 'front':
+            start = unit_dir(math.radians(F + 6), math.radians(ph * 0.25))
+            end = end_of(ph if abs(wrap(ph)) > 60 else 180 - (0 if abs(ph) < 1 else 0) + ph * 0.6, 3)
+        elif flow in ('bun', 'pony'):
+            tie = spec.get('bun', (165, 26)) if flow == 'bun' else (168, 30)
+            start = unit_dir(math.radians(tie[1]), math.radians(tie[0]))
+        else:
+            start = unit_dir(math.radians(14), math.radians(178))
+        if flow in ('bun', 'pony'):
+            start, end = end, start  # de la lisière vers l'attache
+        sw = spec.get('sweep', 0) if flow == 'crown' else 0
+        lock(bm, start, end, w * (1.15 + rnd.uniform(-0.1, 0.1)) * (1.5 if is_long else 1), t * (1.4 if is_long else 1), lift=0.08, bulge=0.1 + (0.04 if flow == 'crown' else 0.02),
+             curl=0.03 if not is_long else 0.0, drop=(longz if is_long else None), splay=0.1, arc=math.radians(sw) * 0.3, tip='blunt' if is_long else 'round')
+        # Deuxième couche décalée et un peu plus courte : du volume, des sillons entre les mèches
+        ph2 = ph + step / 2
+        if abs(wrap(ph2)) < front_open:
+            continue
+        end2 = end_of(ph2, 6)
+        if flow in ('bun', 'pony'):
+            lock(bm, end2, start, w * 0.9, t * 0.9, lift=0.09, bulge=0.05)
+        else:
+            s2 = start if flow != 'part' else unit_dir(math.radians(30), math.radians(part + (3 if wrap(ph2 - part) > 0 else -3)))
+            lock(bm, slerp(s2, end2, 0.35), end2, w * 1.1, t * 0.9, lift=0.12, bulge=0.1, curl=0.04)
+
+    # 2) Frange
+    if fringe:
+        if fringe in ('blunt', 'bowl'):
+            phs = list(range(-48, 49, 12)) if fringe == 'blunt' else list(range(-50, 51, 14))
+            for ph in phs:
+                s0 = unit_dir(math.radians(22), math.radians(ph * 0.5))
+                e = unit_dir(math.radians(F), math.radians(ph))
+                lock(bm, s0, e, w * (1.35 if fringe == 'blunt' else 1.45), t * 1.2, lift=0.09, bulge=0.1, curl=0.0, tip='blunt')
+        elif fringe == 'curtain':
+            for side in (-1, 1):
+                for i, ph in enumerate((8, 22, 36)):
+                    s0 = unit_dir(math.radians(36 - 6 * i), math.radians(side * 3))
+                    e = unit_dir(math.radians(F - 4 + 6 * i), math.radians(side * (ph + 16)))
+                    lock(bm, s0, e, w * 1.4, t * 1.2, lift=0.09, bulge=0.1, curl=0.04)
+        elif fringe == 'swept':
+            sw = spec.get('sweep', 28)
+            for i, ph in enumerate(range(-44, 45, 14)):
+                s0 = unit_dir(math.radians(28), math.radians(ph - sw - 10))
+                e = unit_dir(math.radians(F - 8 + 0.1 * (ph + 44)), math.radians(ph + sw))
+                lock(bm, s0, e, w * 1.4, t * 1.2, lift=0.09, bulge=0.1, curl=0.05, arc=0.15)
+
+    # 3) Volumes particuliers
+    if spec.get('spikes'):
+        for i in range(24):
+            ph = -180 + 15 * i + rnd.uniform(-4, 4)
+            th = rnd.uniform(18, 62) if abs(wrap(ph)) > 40 else rnd.uniform(30, 58)
+            base = unit_dir(math.radians(th), math.radians(ph))
+            p, nrm = surface_point(math.radians(th), math.radians(ph), 0.06)
+            up = (nrm + Vector((0, 0, 0.7)) + (Vector((0, -0.5, 0)) if abs(wrap(ph)) < 60 else Vector())).normalized()
+            pts = [p - nrm * 0.05 + up * (0.34 * s) for s in (0, 0.25, 0.5, 0.75, 1.0)]
+            sweep_tube(bm, pts, [nrm] * len(pts), lambda s: 0.13 * (1 - s ** 1.3) + 0.01, lambda s: 0.09 * (1 - s ** 1.3) + 0.01)
+    if spec.get('cowlick'):
+        p, nrm = surface_point(math.radians(18), math.radians(170), 0.08)
+        pts = [p, p + Vector((0.02, 0.05, 0.12)), p + Vector((0.08, 0.02, 0.24)), p + Vector((0.16, -0.06, 0.28))]
+        sweep_tube(bm, pts, [Vector((0, 0, 1))] * 4, lambda s: 0.08 * (1 - s) + 0.01, lambda s: 0.05 * (1 - s) + 0.01)
+    if spec.get('quiff'):
+        for ph in (-30, -10, 10, 30):
+            s0 = unit_dir(math.radians(F - 2), math.radians(ph))
+            e = unit_dir(math.radians(24), math.radians(ph * 0.6))
+            lock(bm, s0, e, 0.2, 0.12, lift=0.12, bulge=0.12, tip='round')
+    if spec.get('sidelock'):
+        s0 = unit_dir(math.radians(40), math.radians(-10))
+        lock(bm, s0, unit_dir(math.radians(95), math.radians(55)), 0.22, 0.12, lift=0.08, bulge=0.08, drop=-1.5, splay=0.15)
+    if flow == 'bun' or spec.get('buns'):
+        spots = [spec.get('bun', (160, 22))] if flow == 'bun' else [(70, 34), (-70, 34)]
+        r = 0.36 if flow == 'bun' else 0.3
+        for (ph, th) in spots:
+            p, nrm = surface_point(math.radians(th), math.radians(ph), 0.05)
+            c = p + nrm * r * 0.8
+            # Boule + mèches enroulées en spirale autour
+            teardrop(bm, c, Quaternion(), r * 0.82, r * 0.82, r * 0.82, 0.0)
+            ref = Vector((0, 0, 1)) if abs(nrm.z) < 0.9 else Vector((1, 0, 0))
+            u = nrm.cross(ref).normalized()
+            v = nrm.cross(u).normalized()
+            for j in range(3):
+                pts, ups = [], []
+                for i in range(22):
+                    a = 2 * math.pi * (i / 21) * 0.9 + j * 2.1
+                    h = -0.5 + i / 21
+                    d = (u * math.cos(a) + v * math.sin(a)) * math.sqrt(1 - h * h * 0.6) + nrm * h * 0.7
+                    pts.append(c + d.normalized() * r * 0.9)
+                    ups.append(d.normalized())
+                sweep_tube(bm, pts, ups, lambda s: 0.12 * (1 - 0.6 * smooth01((s - 0.8) / 0.2)), lambda s: 0.08)
+    if spec.get('tails') or flow == 'pony':
+        ties = [(Vector((-1.03, 0.12, -0.05)), -1), (Vector((1.03, 0.12, -0.05)), 1)] if spec.get('tails') else [(None, 0)]
+        for tie_p, sd in ties:
+            if flow == 'pony':
+                tie_p = surface_point(math.radians(30), math.radians(168), 0.12)[0]
+                path = [tie_p, tie_p + Vector((0.08, 0.32, 0.06)), tie_p + Vector((0.2, 0.55, -0.35)), tie_p + Vector((0.18, 0.5, -0.95)), tie_p + Vector((0.08, 0.4, -1.3))]
+            else:
+                path = [tie_p, tie_p + Vector((sd * 0.2, 0.0, -0.05)), tie_p + Vector((sd * 0.38, 0.02, -0.4)), tie_p + Vector((sd * 0.36, 0.06, -0.8)), tie_p + Vector((sd * 0.26, 0.1, -1.05))]
+            for j, off in enumerate((-0.07, 0.0, 0.07)):
+                pts = [pp + Vector((0, off, 0)) if sd else pp + Vector((off, 0, 0)) for pp in path]
+                ups = [Vector((sd, 0, 0)) if sd else Vector((0, 1, 0))] * len(pts)
+                sweep_tube(bm, pts, ups, lambda s: 0.12 * (1 - 0.7 * s ** 1.5) + 0.01, lambda s: 0.1 * (1 - 0.7 * s ** 1.5) + 0.01)
+            # Élastique
+            ax = Vector((sd, 0, 0)) if sd else Vector((0, 0.6, 0.3)).normalized()
+            q = Vector((0, 0, 1)).rotation_difference(ax)
+            teardrop(bm, tie_p + ax * 0.03, q, 0.1, 0.1, 0.05, 0.0)
+    if spec.get('crest'):
+        for i, th in enumerate((-58, -44, -30, -16, -2, 12, 26, 40)):
+            ph = 0 if th < 0 else 180
+            tt = abs(th) + 4
+            p, nrm = surface_point(math.radians(tt), math.radians(ph), 0.02)
+            up = (nrm + Vector((0, 0.35, 0.6))).normalized()
+            pts = [p - nrm * 0.04 + up * (0.38 * s) for s in (0, 0.33, 0.66, 1.0)]
+            sweep_tube(bm, pts, [Vector((1, 0, 0))] * 4, lambda s: 0.06 * (1 - s ** 1.3) + 0.01, lambda s: 0.14 * (1 - s ** 1.3) + 0.01)
+
+    hair = fuse(name, bm, smooth_iter=10)
+    set_zone_colors(hair, lambda co: ZONES['hair'])
+    grooves(hair)
+    LOCKS.clear()
+    return hair, (F, S_, B)
+
+
+def build_curly(num, spec):
+    """Boucles (10, 21, 22) : grosses boucles fusionnées en une masse bosselée (comme la sculpture Meshy)."""
     name = f'hair_{num}'
     rnd = random.Random(num * 7 + 3)
     bm = bmesh.new()
     F, S_, B = spec['hl']
     hl = hairline_of(F, S_, B)
-    w0, l0, t0 = spec.get('clump', (0.2, 0.36, 0.14))
-    tw = spec.get('twist', 0.2)
-    bias = spec.get('bias', 0.0)
-    curly = spec.get('curly', False)
-    base_tilt = spec.get('tilt', 0.12)
+    afro = spec.get('afro')
 
     def blob(theta, phi, w, l, t, lift=0.08, tilt=0.12, twist=0.0, hang=0.5, fat=0.35):
         p, n = surface_point(theta, phi, lift)
@@ -335,112 +645,52 @@ def build_hair(num, spec):
         down = q @ Vector((0, 0, -1))
         teardrop(bm, p + down * l * hang, q, w, t, l, fat)
 
-    def hang_blob(c, w, l, t, out, fat=0.35, twist=0.0):
-        """Mèche qui pend à la verticale (cheveux longs, queues)."""
-        down = Vector((0, 0, -1))
-        side = out.cross(down).normalized()
-        side = (side * math.cos(twist) + down.cross(side) * 0 + out * math.sin(twist) * 0.3).normalized()
-        nn = side.cross(down).normalized()
-        q = Matrix((side, nn, -down)).transposed().to_quaternion()
-        teardrop(bm, c, q, w, t, l, fat)
-
-    if not spec.get('shaved'):
-        # Couronnes du sommet vers la lisière
-        rows = [(6, 3), (24, 7), (44, 10), (64, 12), (84, 13), (104, 13), (122, 12)]
-        tip = 0.4 * l0 / 0.36
-        for ri, (tdeg, n) in enumerate(rows):
-            th = math.radians(tdeg)
+    rows = [(6, 3), (24, 7), (44, 10), (64, 12), (84, 13), (104, 13), (122, 12)]
+    for ri, (tdeg, n) in enumerate(rows):
+        th = math.radians(tdeg)
+        for k in range(n):
+            phi = 2 * math.pi * (k + (0.5 if ri % 2 else 0) + rnd.uniform(-0.12, 0.12)) / n
+            if th + 0.4 > hl(phi):
+                continue
+            sc = 1 + rnd.uniform(-0.12, 0.12)
+            lift = (0.34 - 0.14 * tdeg / 120) if afro else 0.07
+            # Boucle : une goutte courte qui s'enroule (deux gouttes décalées)
+            blob(th, phi, 0.21 * sc, 0.3 * sc, 0.17 * sc, lift=lift + 0.02 * rnd.random(), tilt=0.25, twist=rnd.uniform(-0.5, 0.5), fat=0.3)
+            blob(th + 0.05, phi + 0.06, 0.15 * sc, 0.2 * sc, 0.13 * sc, lift=lift + 0.08, tilt=0.6, twist=rnd.uniform(-0.6, 0.6), hang=0.9, fat=0.2)
+    for ph in [-56, -34, -12, 10, 32, 54]:
+        phi = math.radians(ph + rnd.uniform(-4, 4))
+        sc = 1 + rnd.uniform(-0.1, 0.12)
+        blob(math.radians(62 + rnd.uniform(-3, 3)), phi, 0.19 * sc, 0.28 * sc, 0.15 * sc, lift=0.08 + (0.1 if afro else 0), tilt=0.15,
+             twist=rnd.uniform(-0.4, 0.4), hang=0.6, fat=0.45)
+    if afro:
+        for tdeg, n in [(20, 8), (45, 12), (70, 15), (95, 16), (118, 14)]:
             for k in range(n):
-                phi = 2 * math.pi * (k + (0.5 if ri % 2 else 0) + rnd.uniform(-0.12, 0.12) * (1 if curly else 0.4)) / n
-                if th + tip > hl(phi):
+                phi = 2 * math.pi * (k + rnd.uniform(-0.2, 0.2)) / n
+                if math.radians(tdeg) + 0.3 > hl(phi):
                     continue
-                if 'part' in spec and tdeg < 50 and abs(math.degrees(phi) - spec['part']) < 6:
-                    continue
-                sc = 1 + rnd.uniform(-0.12, 0.12)
-                sp = spec.get('spikes')
-                # Mèches couchées vers l'arrière d'un côté de la raie (bias)
-                side_tw = bias * (1 if math.sin(phi - math.radians(spec.get('part', 0))) > 0 else -1) if bias else 0
-                blob(th, phi, w0 * sc, l0 * sc, t0 * sc, lift=(0.07 if not spec.get('afro') else 0.3 - 0.12 * tdeg / 130) + 0.025 * rnd.random(),
-                     tilt=(1.05 if sp else (0.3 if tdeg < 20 else base_tilt)), twist=rnd.uniform(-tw, tw) + side_tw,
-                     fat=(-0.35 if sp else 0.35), hang=(0.2 if sp else 0.5))
-        if spec.get('afro'):
-            # Deuxième couche plus loin du crâne : la grande boule
-            for ri, (tdeg, n) in enumerate([(20, 8), (45, 12), (70, 15), (95, 16), (118, 14)]):
-                for k in range(n):
-                    phi = 2 * math.pi * (k + rnd.uniform(-0.2, 0.2)) / n
-                    if math.radians(tdeg) + 0.3 > hl(phi):
-                        continue
-                    sc = 1 + rnd.uniform(-0.15, 0.15)
-                    blob(math.radians(tdeg), phi, 0.26 * sc, 0.34 * sc, 0.24 * sc, lift=0.48 - 0.1 * tdeg / 120, tilt=0.6, twist=rnd.uniform(-0.6, 0.6), fat=0.2, hang=0.2)
-    # Frange
-    if 'fringe' in spec:
-        fth, phis, fs, ftw = spec['fringe']
-        for ph in phis:
-            phi = math.radians(ph + rnd.uniform(-3, 3))
-            sc = fs * (1 + rnd.uniform(-0.08, 0.1))
-            t_ = ftw * (1 if ph > (spec.get('part', -999) if 'part' in spec else -999) else -1) if 'part' in spec and spec['part'] == 0 else ftw
-            blob(math.radians(fth + rnd.uniform(-2, 2)), phi, 0.19 * sc, 0.3 * sc, 0.13 * sc, lift=0.08, tilt=0.1,
-                 twist=(t_ if not curly else rnd.uniform(-ftw, ftw)), hang=0.6, fat=0.45)
-    # Cheveux longs : rideau de mèches verticales autour de la tête, dégagé devant le visage
-    if 'curtain' in spec:
-        zend, front = spec['curtain']
-        ncol = 22
-        for k in range(ncol):
-            ph = -180 + 360 * (k + 0.5) / ncol
-            if abs(ph) < front:
+                sc = 1 + rnd.uniform(-0.15, 0.15)
+                blob(math.radians(tdeg), phi, 0.27 * sc, 0.32 * sc, 0.26 * sc, lift=0.5 - 0.1 * tdeg / 120, tilt=0.6, twist=rnd.uniform(-0.6, 0.6), fat=0.15, hang=0.2)
+    if spec.get('long') is not None:
+        zend = spec['long']
+        for k in range(20):
+            ph = -180 + 18 * (k + 0.5)
+            if abs(wrap(ph)) < 58:
                 continue
             phi = math.radians(ph)
             out = Vector((math.sin(phi), -math.cos(phi) * 0.95, 0)).normalized()
-            r = 1.04 + 0.06 * (1 if curly else 0)
-            z = 0.05
-            while z > zend + 0.12:
-                ll = (0.32 if curly else 0.42) * (1 + rnd.uniform(-0.1, 0.1))
-                spread = 1 + 0.12 * max(0, -z - 0.6)  # s'écarte un peu en descendant sur les épaules
-                c = Vector((math.sin(phi) * r * spread, -math.cos(phi) * r * 0.95 * spread, z - ll * 0.55))
-                hang_blob(c, (0.2 if curly else 0.19), ll, (0.15 if curly else 0.12), out, fat=0.3)
-                z -= ll * (0.85 if curly else 0.95)
-        if spec.get('sidelock'):
-            for i in range(4):
-                c = Vector((0.98 - 0.02 * i, -0.45, -0.1 - 0.38 * i))
-                hang_blob(c, 0.2, 0.4, 0.14, Vector((0.8, -0.6, 0)).normalized())
-    # Pointes de la crête (iroquois)
-    if spec.get('crest'):
-        for i, (tdeg, ph) in enumerate([(52, 0), (36, 0), (20, 0), (6, 0), (20, 180), (36, 180), (52, 180)]):
-            blob(math.radians(tdeg), math.radians(ph), 0.12, 0.36, 0.17, lift=0.05, tilt=1.1, fat=-0.3, hang=0.15)
-    # Épi sur le dessus
-    if spec.get('cowlick'):
-        blob(math.radians(18), math.radians(160), 0.12, 0.3, 0.1, lift=0.1, tilt=1.3, fat=-0.2, hang=0.1)
-    # Banane (plaqué)
-    if spec.get('quiff'):
-        for ph in (-25, 0, 25):
-            blob(math.radians(40), math.radians(ph), 0.26, 0.36, 0.2, lift=0.12, tilt=0.9, hang=0.1, twist=0.0)
-    # Chignons : boule de mèches enroulées
-    for (ph, td, r) in spec.get('buns', []):
-        p, n = surface_point(math.radians(td), math.radians(ph), 0.1)
-        c = p + n * r * 0.75
-        for k in range(9):
-            a = 2 * math.pi * k / 9
-            for lat in (-0.5, 0.25):
-                d = (n * math.sin(lat) + (Vector((math.cos(a), math.sin(a), 0)) - n * n.dot(Vector((math.cos(a), math.sin(a), 0)))).normalized() * math.cos(lat)).normalized()
-                hang_blob(c + d * r * 0.6, 0.18 * r / 0.35, 0.3 * r / 0.35, 0.14 * r / 0.35, d, fat=0.2)
-        teardrop(bm, c, Quaternion(), r * 0.8, r * 0.8, r * 0.8, 0.0)
-    # Couettes
-    if spec.get('tails'):
-        for s in (-1, 1):
-            root = Vector((s * 1.02, 0.1, -0.1))
-            pts = [root + Vector((s * 0.22 * i ** 0.7, 0.02 * i, -0.3 * i)) for i in range(4)]
-            for i, c in enumerate(pts):
-                hang_blob(c, 0.22 - 0.02 * i, 0.32, 0.2 - 0.02 * i, Vector((s, 0, 0)), fat=0.3, twist=0)
-            teardrop(bm, root + Vector((s * 0.02, 0, 0.12)), Quaternion((0, 1, 0), math.pi / 2), 0.09, 0.09, 0.05, 0.0)
-    # Queue de cheval
-    if spec.get('pony'):
-        root = Vector((0.2, 0.95, 0.35))
-        for i in range(5):
-            c = root + Vector((0.05 * i, 0.18 + 0.05 * i, -0.28 * i))
-            hang_blob(c, 0.24 - 0.02 * i, 0.34, 0.22 - 0.02 * i, Vector((0.3, 1, 0)).normalized(), fat=0.3)
-    hair = mesh_from_bm(name, bm)
-    smooth(hair)
+            z = 0.1
+            j = 0
+            while z > zend + 0.1:
+                c = out * (1.08 + 0.05 * (j % 2) + 0.1 * max(0, -z - 0.5)) + Vector((0, 0, z - 0.14))
+                q = Vector((0, 0, -1)).rotation_difference(Vector((0, 0, -1)))
+                side = out.cross(Vector((0, 0, -1))).normalized()
+                mq = Matrix((side, side.cross(Vector((0, 0, -1))).normalized(), Vector((0, 0, 1)))).transposed().to_quaternion()
+                teardrop(bm, c + side * 0.05 * (1 if j % 2 else -1), mq, 0.2, 0.17, 0.28, 0.3)
+                z -= 0.26
+                j += 1
+    hair = fuse(name, bm, voxel=0.016, ratio=0.3, smooth_iter=4)
     set_zone_colors(hair, lambda co: ZONES['hair'])
+    LOCKS.clear()
     return hair, (F, S_, B)
 
 
@@ -520,8 +770,13 @@ nose = build_nose()
 hairs = []
 hairlines = {}
 BODY_ONLY = '--body-only' in sys.argv
+ONLY = [int(x) for x in sys.argv[sys.argv.index('--hair') + 1].split(',')] if '--hair' in sys.argv else None
+if ONLY:
+    BODY_ONLY = True  # n'exporte que les coiffures demandées (et le corps)
 for num, spec in HAIRSTYLES.items():
-    if BODY_ONLY and num != 10:
+    if ONLY is not None and num not in ONLY:
+        continue
+    if BODY_ONLY and ONLY is None and num != 10:
         continue
     if spec.get('shaved') and not spec.get('crest'):
         hairlines[num] = {'hl': spec['hl'], 'shaved': True}
@@ -546,7 +801,7 @@ bake_occlusion([torso, armR, armL, legR, legL], [torso, armR, armL, legR, legL, 
 # Pivots (repère Blender) : épaules, hanches -> métadonnées (le site anime les pièces en bloc)
 meta = {
     'ground': GROUND,
-    'top': max((h.matrix_world @ v.co).z for h in hairs if h.name == 'hair_10' for v in h.data.vertices),
+    'top': max([(h.matrix_world @ v.co).z for h in hairs if h.name == 'hair_10' for v in h.data.vertices] or [1.22]),
     'hairlines': hairlines,
     'pivots': {'arm_R': list(shR), 'arm_L': list(shL), 'leg_R': list(hpR), 'leg_L': list(hpL)},
     'zones': ZONES,
@@ -567,7 +822,7 @@ def export(obs, path):
 export([p for p in parts if not p.name.startswith('hair_')], os.path.join(OUT, 'bouille-v2.glb'))
 os.makedirs(os.path.join(OUT, 'hair-v2'), exist_ok=True)
 for h in hairs:
-    if not BODY_ONLY:
+    if not BODY_ONLY or ONLY:
         export([h], os.path.join(OUT, 'hair-v2', h.name + '.glb'))
 META_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'bouille', 'bouille-v2.json')
 if BODY_ONLY and os.path.exists(META_PATH):
