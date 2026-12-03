@@ -11,6 +11,8 @@ export interface Part {
   y: number;
   x: number;
   r: number;
+  /** Étirement : > 0 plus large, < 0 plus haut (en plus de la taille z) */
+  q: number;
 }
 
 export interface BouilleData {
@@ -94,19 +96,26 @@ export const pantsOf = (b: BouilleData) => (b.body.pk && HEX.test(b.body.pk) ? b
 
 /** Nombre de modèles par partie (le 0 vaut « aucun » pour les parties facultatives). */
 export const COUNT: Record<Exclude<Category, 'body'>, number> = {
-  face: 12, hair: 24, brows: 12, eyes: 20, nose: 10, mouth: 16, beard: 7, must: 7, glasses: 9, mark: 8,
+  face: 12, hair: 24, brows: 12, eyes: 25, nose: 10, mouth: 20, beard: 7, must: 7, glasses: 9, mark: 8,
 };
 export const COLORS: Partial<Record<Category, string[]>> = {
   face: SKIN, hair: HAIR, brows: HAIR, eyes: EYE, mouth: LIP, glasses: GLASS, body: CLOTH,
 };
 /** Réglages proposés pour chaque partie. */
-export const ADJUST: Record<Category, ('z' | 'y' | 'x' | 'r')[]> = {
-  face: [], hair: [], brows: ['z', 'y', 'x', 'r'], eyes: ['z', 'y', 'x', 'r'], nose: ['z', 'y'], mouth: ['z', 'y'],
-  beard: [], must: ['z', 'y'], glasses: ['z', 'y'], mark: ['y', 'x'], body: [],
+export type Adjust = 'z' | 'q' | 'y' | 'x' | 'r';
+export const ADJUST: Record<Category, Adjust[]> = {
+  face: [], hair: [], brows: ['z', 'q', 'y', 'x', 'r'], eyes: ['z', 'q', 'y', 'x', 'r'], nose: ['z', 'q', 'y'], mouth: ['z', 'q', 'y', 'r'],
+  beard: [], must: ['z', 'q', 'y'], glasses: ['z', 'q', 'y'], mark: ['y', 'x'], body: [],
 };
-export const RANGE = { z: 5, y: 6, x: 6, r: 4 } as const;
+export const RANGE = { z: 5, q: 5, y: 6, x: 6, r: 4 } as const;
+/** Échelles horizontale et verticale d'un trait (taille z, étirement q) */
+export function traitScale(p: Part): [number, number] {
+  const k = 1 + p.z * 0.09;
+  const q = p.q ?? 0;
+  return [k * (1 + q * 0.08), k * (1 - q * 0.07)];
+}
 
-const part = (s = 0, c = 0): Part => ({ s, c, z: 0, y: 0, x: 0, r: 0 });
+const part = (s = 0, c = 0): Part => ({ s, c, z: 0, y: 0, x: 0, r: 0, q: 0 });
 
 export function defaultBouille(): BouilleData {
   return {
@@ -162,6 +171,7 @@ function cleanPart(p: Partial<Part> | undefined, count: number, colors: number, 
   const out: Part = {
     s: clamp(p?.s, removable ? -1 : 0, count - 1, d.s), c: clamp(p?.c, 0, Math.max(0, colors - 1), d.c),
     z: clamp(p?.z, -RANGE.z, RANGE.z), y: clamp(p?.y, -RANGE.y, RANGE.y), x: clamp(p?.x, -RANGE.x, RANGE.x), r: clamp(p?.r, -RANGE.r, RANGE.r),
+    q: clamp(p?.q, -RANGE.q, RANGE.q),
   };
   if (typeof p?.k === 'string' && HEX.test(p.k)) out.k = p.k.toLowerCase();
   return out;

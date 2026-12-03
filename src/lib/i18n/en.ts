@@ -917,4 +917,7 @@ export const en: Dict = {
   'bou.outfit.3': "Stripes",
   'bou.outfit.4': "Overalls",
   'bou.accent': "Second colour",
+  'bou.autoColor': "Automatic colour",
+  'bou.q': "Stretch",
+  'bou.hintMove': "Drag on the face to move this feature.",
 };

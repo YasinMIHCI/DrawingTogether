@@ -915,4 +915,7 @@ export const fr = {
   'bou.outfit.3': "Rayures",
   'bou.outfit.4': "Salopette",
   'bou.accent': "Couleur secondaire",
+  'bou.autoColor': "Couleur automatique",
+  'bou.q': "Étirement",
+  'bou.hintMove': "Fais glisser sur le visage pour déplacer ce trait.",
 } as const;

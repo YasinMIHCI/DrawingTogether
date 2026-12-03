@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, OUTFITS, accentOf, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
+    ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, OUTFITS, type Adjust, accentOf, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
     type BouilleData, type Category, type Part,
   } from '../bouille/model';
   import { bouillePng, renderBouille, type View } from '../bouille/render';
@@ -207,11 +207,31 @@
 
   // Glisser l'aperçu pour tourner la tête
   let drag: { x: number; turn: number } | null = null;
+  /** Sur l'onglet d'un trait (yeux, sourcils, nez, bouche…), glisser l'aperçu déplace ce trait ; sinon il fait tourner la tête. */
+  const MOVABLE = new Set<Category>(['eyes', 'brows', 'nose', 'mouth', 'must', 'glasses', 'mark']);
+  let featDrag: { x: number; y: number; px: number; py: number; scale: number; side: number } | null = null;
   function down(e: PointerEvent) {
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    if (MOVABLE.has(cat)) {
+      const p = partOf(cat);
+      const r = el.getBoundingClientRect();
+      remember();
+      // L'aperçu buste montre environ 232 unités de haut
+      featDrag = { x: e.clientX, y: e.clientY, px: p.x, py: p.y, scale: r.height / 232, side: e.clientX < r.left + r.width / 2 ? -1 : 1 };
+      return;
+    }
     drag = { x: e.clientX, turn };
   }
   function move(e: PointerEvent) {
+    if (featDrag) {
+      const p = partOf(cat);
+      const dy = (e.clientY - featDrag.y) / featDrag.scale;
+      const dx = ((e.clientX - featDrag.x) / featDrag.scale) * featDrag.side;
+      p.y = Math.max(-RANGE.y, Math.min(RANGE.y, featDrag.py + Math.round(dy / 2.5)));
+      if (ADJUST[cat].includes('x')) p.x = Math.max(-RANGE.x, Math.min(RANGE.x, featDrag.px + Math.round(dx / (cat === 'mark' ? 3 : 1.6))));
+      return;
+    }
     if (drag) turn = Math.max(-1, Math.min(1, drag.turn + (e.clientX - drag.x) / 160));
   }
 
@@ -260,8 +280,8 @@
     return () => ro.disconnect();
   });
 
-  const adjKey = (k: 'z' | 'y' | 'x' | 'r') => `bou.${k}` as Key;
-  const range = (k: 'z' | 'y' | 'x' | 'r') => RANGE[k];
+  const adjKey = (k: Adjust) => `bou.${k}` as Key;
+  const range = (k: Adjust) => RANGE[k];
 </script>
 
 {#snippet picker(custom: string | undefined, current: string, set: (v: string) => void)}
@@ -340,7 +360,7 @@
       </div>
       <button class="reset" onclick={() => (yaw = 0)} disabled={yaw === 0}>⟲ {t('bou.resetView')}</button>
     {:else}
-      <div class="preview" role="img" aria-label={t('bou.title')} onpointerdown={down} onpointermove={move} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)}>
+      <div class="preview" role="img" aria-label={t('bou.title')} onpointerdown={down} onpointermove={move} onpointerup={() => ((drag = null), (featDrag = null))} onpointercancel={() => ((drag = null), (featDrag = null))}>
         {@html preview}
       </div>
       <button class="reset" onclick={() => (turn = 0)} disabled={turn === 0}>⟲ {t('bou.resetView')}</button>
@@ -352,7 +372,7 @@
         </button>
       {/each}
     </div>
-    <p class="hint">{t('bou.hint')}</p>
+    <p class="hint">{MOVABLE.has(cat) && !mode3d ? t('bou.hintMove') : t('bou.hint')}</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if welcome}<p class="welcome">{t('bou.welcome')}</p>{/if}
   </section>
@@ -408,6 +428,13 @@
                 onclick={() => edit(() => { partOf(cat).c = i; delete partOf(cat).k; })}></button>
             {/each}
             {@render picker(partOf(cat).k, colorOf(partOf(cat), COLORS[cat]!), (v) => (partOf(cat).k = v))}
+          </div>
+        {:else if cat === 'mark'}
+          <h3>{t('bou.color')}</h3>
+          <div class="swatches">
+            <button class="sw auto" class:on={!partOf(cat).k} aria-label={t('bou.autoColor')} aria-pressed={!partOf(cat).k} title={t('bou.autoColor')}
+              onclick={() => edit(() => delete partOf(cat).k)}>A</button>
+            {@render picker(partOf(cat).k, '#ff7b8a', (v) => (partOf(cat).k = v))}
           </div>
         {:else if cat === 'beard' || cat === 'must'}
           <h3>{t('bou.color')}</h3>
@@ -597,6 +624,7 @@
   .opt.outfit { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; font: inherit; font-size: 0.75rem; font-weight: 800; }
   .ot { display: block; width: 64px; height: 40px; }
   .ot :global(svg) { width: 100%; height: 100%; }
+  .sw.auto { display: grid; place-items: center; font-weight: 900; color: var(--ink-b); background: #fff; }
   .sw.custom { position: relative; overflow: hidden; background: var(--c); }
   .sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .sw { width: 40px; height: 40px; border-radius: 50% 50% 46% 54% / 55% 48% 52% 45%; border: 3px solid #fff; background: var(--c); cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); }
