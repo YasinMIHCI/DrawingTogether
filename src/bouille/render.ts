@@ -358,7 +358,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     if (b.paint && isSafePaint(b.paint) && !opt.noPaint) {
       parts.push(
         `<clipPath id="${id}p"><path d="${face.d}"/></clipPath><image href="${b.paint}" x="${PAINT_BOX.x}" y="${PAINT_BOX.y}" width="${PAINT_BOX.s}" height="${PAINT_BOX.s}" ` +
-          `preserveAspectRatio="none" clip-path="url(#${id}p)" style="image-rendering:pixelated"/>`,
+          `preserveAspectRatio="none" clip-path="url(#${id}p)"/>`,
       );
     }
   } else {
@@ -384,7 +384,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     if (b.paint && isSafePaint(b.paint) && !opt.noPaint && (!only || only === 'face')) {
       parts.push(
         `<clipPath id="${id}p"><path d="${face.d}"/>${earClip}</clipPath><image href="${b.paint}" x="${PAINT_BOX.x}" y="${PAINT_BOX.y}" width="${PAINT_BOX.s}" height="${PAINT_BOX.s}" ` +
-          `preserveAspectRatio="none" clip-path="url(#${id}p)" style="image-rendering:pixelated"/>`,
+          `preserveAspectRatio="none" clip-path="url(#${id}p)"/>`,
       );
     }
   }
@@ -409,7 +409,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   // Calque plat du visage : posé par-dessus tout, il peut dépasser de la tête
   if (!fo && b.flatFace && isSafePaint(b.flatFace) && (!only || only === 'face')) {
     const f = FLAT_HEAD_BOX;
-    parts.push(`<image href="${b.flatFace}" x="${f.x}" y="${f.y}" width="${f.s}" height="${f.s}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`);
+    parts.push(`<image href="${b.flatFace}" x="${f.x}" y="${f.y}" width="${f.s}" height="${f.s}" preserveAspectRatio="none"/>`);
   }
   let vb: string;
   if (fo) vb = '0 0 200 200';

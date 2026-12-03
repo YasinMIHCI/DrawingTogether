@@ -42,26 +42,28 @@ export interface BouilleData {
 /** Cadre des calques de la tête (repère 2D) : déborde largement autour de la tête. */
 export const FLAT_HEAD_BOX = { x: -30, y: -40, s: 260 } as const;
 
-/** Les 4 feuilles de peinture : champ de la Bouille, taille en pixels, nom du fichier en ligne. */
+/** Finesse des peintures : 4 fois plus de pixels qu'à l'origine (les anciennes peintures sont agrandies au chargement). */
+export const PAINT_SCALE = 4;
+/** Les feuilles de peinture : champ de la Bouille, taille en pixels, nom du fichier en ligne. */
 export const PAINT_SHEETS = {
-  face: { key: 'paint', w: 128, h: 128, file: 'paint.png' },
-  head: { key: 'paintHead', w: 128, h: 128, file: 'paint-head.png' },
-  body: { key: 'paintBody', w: 128, h: 208, file: 'paint-body.png' },
-  back: { key: 'paintBack', w: 128, h: 208, file: 'paint-back.png' },
-  flatFace: { key: 'flatFace', w: 160, h: 160, file: 'flat-face.png' },
-  flatHead: { key: 'flatHead', w: 160, h: 160, file: 'flat-head.png' },
-  flatBody: { key: 'flatBody', w: 160, h: 208, file: 'flat-body.png' },
-  flatBack: { key: 'flatBack', w: 160, h: 208, file: 'flat-back.png' },
+  face: { key: 'paint', w: 512, h: 512, file: 'paint.png' },
+  head: { key: 'paintHead', w: 512, h: 512, file: 'paint-head.png' },
+  body: { key: 'paintBody', w: 512, h: 832, file: 'paint-body.png' },
+  back: { key: 'paintBack', w: 512, h: 832, file: 'paint-back.png' },
+  flatFace: { key: 'flatFace', w: 640, h: 640, file: 'flat-face.png' },
+  flatHead: { key: 'flatHead', w: 640, h: 640, file: 'flat-head.png' },
+  flatBody: { key: 'flatBody', w: 640, h: 832, file: 'flat-body.png' },
+  flatBack: { key: 'flatBack', w: 640, h: 832, file: 'flat-back.png' },
 } as const;
 export type PaintSheet = keyof typeof PAINT_SHEETS;
 
 /** Zone (repère de la Bouille) couverte par la peinture, et taille de l'image en pixels. */
 export const PAINT_BOX = { x: 18, y: 22, s: 164 } as const;
-export const PAINT_SIZE = 128;
+export const PAINT_SIZE = 512;
 
 /** N'accepte que des images PNG en data URL ou hébergées dans le stockage public des avatars (pas de guillemets possibles). */
 export function isSafePaint(v: unknown): v is string {
-  return typeof v === 'string' && v.length < 400_000 &&
+  return typeof v === 'string' && v.length < 1_500_000 &&
     (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v) || /^https:\/\/[a-z0-9.-]+\/storage\/v1\/object\/public\/avatars\/[\w\-/.]+(\?v=\d+)?$/.test(v));
 }
 

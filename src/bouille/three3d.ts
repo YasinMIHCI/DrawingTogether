@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SHEETS, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
+import { FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SCALE, PAINT_SHEETS, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
 import { buildHairGeometries } from './hair3d';
 import { FACE_SHAPES, eyeLayout, faceOutline, renderBouille, shade, toDataUrl, type Expression, type View } from './render';
 import META from './body-meta.json';
@@ -718,16 +718,19 @@ export class Bouille3D {
   private dab(sheet: PaintSheet, x: number, y: number, brush: Brush) {
     const s = PAINT_SHEETS[sheet];
     const ctx = this.sheets.canvases[sheet].getContext('2d')!;
+    // Pinceau rond, à l'échelle des feuilles fines
+    const r = Math.max(0.75, (brush.size * PAINT_SCALE) / 2);
     const put = (px: number) => {
-      const x0 = Math.round(px - brush.size / 2);
-      const y0 = Math.round(y - brush.size / 2);
-      if (brush.color) {
-        ctx.fillStyle = brush.color;
-        ctx.fillRect(x0, y0, brush.size, brush.size);
-      } else ctx.clearRect(x0, y0, brush.size, brush.size);
+      ctx.beginPath();
+      ctx.arc(px, y, r, 0, Math.PI * 2);
+      ctx.fill();
     };
+    ctx.save();
+    ctx.globalCompositeOperation = brush.color ? 'source-over' : 'destination-out';
+    ctx.fillStyle = brush.color ?? '#000';
     put(x);
     if (brush.mirror) put(s.w - x);
+    ctx.restore();
   }
 
   /** Peint au point touché ; renvoie la feuille modifiée (ou null si on a touché le vide). */
@@ -738,7 +741,7 @@ export class Bouille3D {
       return null;
     }
     const prev = !start && this.last && this.last.sheet === p.sheet ? this.last : null;
-    const steps = prev ? Math.max(1, Math.ceil(Math.hypot(p.x - prev.x, p.y - prev.y))) : 1;
+    const steps = prev ? Math.max(1, Math.ceil(Math.hypot(p.x - prev.x, p.y - prev.y) / Math.max(1, brush.size * PAINT_SCALE * 0.3))) : 1;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       this.dab(p.sheet, prev ? prev.x + (p.x - prev.x) * t : p.x, prev ? prev.y + (p.y - prev.y) * t : p.y, brush);

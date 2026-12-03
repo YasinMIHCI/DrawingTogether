@@ -363,7 +363,6 @@ export class BouilleV2 {
       for (const k of Object.keys(sheets) as PaintSheet[]) {
         const t = new THREE.CanvasTexture(sheets[k]);
         t.colorSpace = THREE.SRGBColorSpace;
-        t.magFilter = THREE.NearestFilter;
         t.flipY = false;
         this.sheetTex[k] = t;
       }
@@ -430,7 +429,6 @@ export class BouilleV2 {
       // Les plans ont la convention habituelle (image à l'endroit) : texture à part, non retournée
       const tex = new THREE.CanvasTexture(src.image as HTMLCanvasElement);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.magFilter = THREE.NearestFilter;
       this.flatTex.push(tex);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5 }));
       m.position.set(0, y, z);

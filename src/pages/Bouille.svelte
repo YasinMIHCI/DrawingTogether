@@ -314,7 +314,7 @@
               <label class="sw3 custom" title={t('paint.custom')}><input type="color" bind:value={color3d} oninput={() => (eraser3d = false)} aria-label={t('paint.custom')} /></label>
             </div>
             <div class="p3d-row">
-              {#each [1, 3, 6, 10] as s (s)}
+              {#each [0.5, 1, 3, 6, 10] as s (s)}
                 <button class="b3" class:on={size3d === s} aria-label="{t('paint.size')} {s}" onclick={() => (size3d = s)}><span style:width="{3 + s * 1.6}px" style:height="{3 + s * 1.6}px"></span></button>
               {/each}
               <button class="b3" class:on={eraser3d} onclick={() => (eraser3d = !eraser3d)} title={t('paint.eraser')} aria-label={t('paint.eraser')}>🧽</button>

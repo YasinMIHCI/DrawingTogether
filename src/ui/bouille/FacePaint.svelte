@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { FLAT_HEAD_BOX, PAINT_BOX, PAINT_SHEETS, parseBouille, type BouilleData, type PaintSheet } from '../../bouille/model';
+  import { FLAT_HEAD_BOX, PAINT_BOX, PAINT_SCALE, PAINT_SHEETS, parseBouille, type BouilleData, type PaintSheet } from '../../bouille/model';
   import { renderBouille, toDataUrl } from '../../bouille/render';
   import { friendState, profilesWithBouille } from '../../social/api';
   import { auth } from '../../social/auth.svelte';
@@ -101,13 +101,20 @@
     }
   }
 
+  /** Pinceau rond (les feuilles sont fines : 512 px) ; la gomme efface en rond aussi. */
   function dot(x: number, y: number) {
-    const x0 = x - Math.floor(size / 2);
-    const y0 = y - Math.floor(size / 2);
-    const put = (px: number) => (tool === 'eraser' ? ctx.clearRect(px, y0, size, size) : ctx.fillRect(px, y0, size, size));
-    ctx.fillStyle = color;
-    put(x0);
-    if (mirror) put(N - x0 - size);
+    const r = Math.max(0.75, (size * PAINT_SCALE) / 2);
+    const put = (px: number) => {
+      ctx.beginPath();
+      ctx.arc(px + 0.5, y + 0.5, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    ctx.save();
+    ctx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+    ctx.fillStyle = tool === 'eraser' ? '#000' : color;
+    put(x);
+    if (mirror) put(N - 1 - x);
+    ctx.restore();
   }
   function line(a: [number, number], b: [number, number]) {
     let [x0, y0] = a;
@@ -137,7 +144,10 @@
     const target = [d[start], d[start + 1], d[start + 2], d[start + 3]];
     const rep = hexToRgba(color);
     if (target.every((v, i) => v === rep[i])) return;
-    const same = (i: number) => d[i] === target[0] && d[i + 1] === target[1] && d[i + 2] === target[2] && d[i + 3] === target[3];
+    // Tolérance : les traits ronds ont des bords adoucis
+    const same = (i: number) =>
+      Math.abs(d[i] - target[0]) + Math.abs(d[i + 1] - target[1]) + Math.abs(d[i + 2] - target[2]) + Math.abs(d[i + 3] - target[3]) < 90 &&
+      !(d[i] === rep[0] && d[i + 1] === rep[1] && d[i + 2] === rep[2] && d[i + 3] === rep[3]);
     const stack = [[x, y]];
     while (stack.length) {
       const [px, py] = stack.pop()!;
@@ -238,7 +248,7 @@
       </button>
     {/each}
     <div class="sizes" role="group" aria-label={t('paint.size')}>
-      {#each [1, 2, 4, 7] as s (s)}
+      {#each [0.5, 1, 2, 4, 7] as s (s)}
         <button class:on={size === s} aria-pressed={size === s} aria-label="{t('paint.size')} {s}" onclick={() => (size = s)}><span style:width="{4 + s * 2.4}px" style:height="{4 + s * 2.4}px"></span></button>
       {/each}
     </div>
@@ -324,7 +334,7 @@
   .bg img { width: 100%; height: 100%; display: block; opacity: 0.85; }
   .zone { margin: 0; font-weight: 800; padding: 10px 12px; background: #fff; border-radius: 14px; }
   .bg :global(svg) { width: 100%; height: 100%; display: block; }
-  canvas { image-rendering: pixelated; touch-action: none; cursor: crosshair; }
+  canvas { touch-action: none; cursor: crosshair; }
   .lines {
     pointer-events: none;
     background:
