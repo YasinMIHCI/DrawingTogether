@@ -28,7 +28,15 @@ export interface BouilleData {
   glasses: Part;
   mark: Part; // grain de beauté, taches de rousseur, joues…
   hat: Part; // couvre-chef : 0 aucun, 1 casquette, 2 bonnet, 3 chapeau, 4 serre-tête, 5 nœud, 6 capuche
-  body: { h: number; w: number; c: number; p: number; ck?: string; pk?: string; o?: number; a?: number; ak?: string }; // taille, carrure, haut, bas (+ couleurs libres), tenue et couleur secondaire
+  body: {
+    h: number; w: number; c: number; p: number; ck?: string; pk?: string; o?: number; a?: number; ak?: string; // taille, carrure, haut, bas (+ couleurs libres), tenue et couleur secondaire
+    /** Proportions (−3..3) : longueur des bras, des jambes, taille de la tête */
+    al?: number; ll?: number; hs?: number;
+    /** Chaussures : palette ou couleur libre */
+    s?: number; sk?: string;
+    /** Accessoire (voir ACCESSORIES) et sa couleur */
+    x?: number; xc?: number; xk?: string;
+  };
   /** Peinture sur le visage : image PNG (data URL en local, ou adresse publique une fois envoyée) */
   paint?: string;
   /** Peinture de l'arrière de la tête, du corps (devant) et du dos — mêmes formats */
@@ -88,8 +96,20 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export function colorOf(p: { c: number; k?: string }, palette: string[], fallback = 0): string {
   return p.k && HEX.test(p.k) ? p.k : (palette[p.c] ?? palette[fallback]);
 }
-/** Tenues : 0 uni, 1 manches d'une autre couleur, 2 costume (chemise blanche et cravate), 3 rayures, 4 salopette */
-export const OUTFITS = 5;
+/**
+ * Tenues : 0 uni, 1 manches d'une autre couleur, 2 costume (chemise blanche et cravate), 3 rayures, 4 salopette,
+ * 5 sweat à capuche, 6 manteau long, 7 robe, 8 jupe
+ */
+export const OUTFITS = 9;
+/** Robe et jupe : jambes nues */
+export const bareLegs = (b: BouilleData) => b.body.o === 7 || b.body.o === 8;
+/** Accessoires : 0 aucun, 1 écharpe, 2 collier, 3 nœud papillon, 4 cravate, 5 sac à dos */
+export const ACCESSORIES = 6;
+export const SHOES = ['#8a5030', '#2b2b2b', '#f4f4f2', '#d83c34', '#2f6fd0', '#f2c933', '#8a5ad0', '#3c9a3c', '#ef8fb7'];
+export const shoeOf = (b: BouilleData) => (b.body.sk && HEX.test(b.body.sk) ? b.body.sk : (SHOES[b.body.s ?? 0] ?? SHOES[0]));
+export const accessoryOf = (b: BouilleData) => (b.body.xk && HEX.test(b.body.xk) ? b.body.xk : (CLOTH[b.body.xc ?? 0] ?? CLOTH[0]));
+/** Facteurs des proportions : bras, jambes, tête */
+export const proportions = (b: BouilleData) => ({ arm: 1 + (b.body.al ?? 0) * 0.1, leg: 1 + (b.body.ll ?? 0) * 0.12, head: 1 + (b.body.hs ?? 0) * 0.07 });
 /** Couleur secondaire de la tenue (manches, cravate, rayures) */
 export const accentOf = (b: BouilleData) => (b.body.ak && HEX.test(b.body.ak) ? b.body.ak : (CLOTH[b.body.a ?? 10] ?? CLOTH[10]));
 export const shirtOf = (b: BouilleData) => (b.body.ck && HEX.test(b.body.ck) ? b.body.ck : (CLOTH[b.body.c] ?? CLOTH[0]));
@@ -205,6 +225,12 @@ export function parseBouille(raw: unknown): BouilleData | null {
   if (o.body?.a !== undefined) out.body.a = clamp(o.body.a, 0, CLOTH.length - 1);
   if (typeof o.body?.ak === 'string' && HEX.test(o.body.ak)) out.body.ak = o.body.ak.toLowerCase();
   if (typeof o.body?.pk === 'string' && HEX.test(o.body.pk)) out.body.pk = o.body.pk.toLowerCase();
+  for (const k of ['al', 'll', 'hs'] as const) if (o.body?.[k]) out.body[k] = clamp(o.body[k], -3, 3);
+  if (o.body?.s) out.body.s = clamp(o.body.s, 0, SHOES.length - 1);
+  if (typeof o.body?.sk === 'string' && HEX.test(o.body.sk)) out.body.sk = o.body.sk.toLowerCase();
+  if (o.body?.x) out.body.x = clamp(o.body.x, 0, ACCESSORIES - 1);
+  if (o.body?.xc) out.body.xc = clamp(o.body.xc, 0, CLOTH.length - 1);
+  if (typeof o.body?.xk === 'string' && HEX.test(o.body.xk)) out.body.xk = o.body.xk.toLowerCase();
   for (const s of Object.values(PAINT_SHEETS)) {
     const v = (o as Record<string, unknown>)[s.key];
     if (isSafePaint(v)) (out as unknown as Record<string, string>)[s.key] = v;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { CLOTH, EYE, FLAT_HEAD_BOX, HAIR, PAINT_BOX, SKIN, accentOf, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
+import { CLOTH, EYE, FLAT_HEAD_BOX, HAIR, PAINT_BOX, SKIN, accentOf, accessoryOf, bareLegs, colorOf, pantsOf, proportions, shirtOf, shoeOf, type BouilleData, type PaintSheet } from './model';
 import { FACE_SHAPES, type Expression } from './render';
 import type { Pose } from './poses';
 import META from './bouille-v2.json';
@@ -16,7 +16,7 @@ export const V2_META = META;
 
 // ---------- Matières ----------
 
-const ZONE_SKIN = 0, ZONE_NOSE = 1, ZONE_HAIR = 2, ZONE_SHIRT = 3, ZONE_PANTS = 4, ZONE_SHOE = 5, ZONE_HAT = 6;
+const ZONE_SKIN = 0, ZONE_NOSE = 1, ZONE_HAIR = 2, ZONE_SHIRT = 3, ZONE_PANTS = 4, ZONE_SHOE = 5, ZONE_HAT = 6, ZONE_ACC = 7;
 
 export interface V2Uniforms {
   uColors: { value: THREE.Color[] };
@@ -40,6 +40,7 @@ export interface V2Uniforms {
   uOutfit: { value: number };
   uAcc: { value: THREE.Color };
   uAccSh: { value: THREE.Color };
+  uBare: { value: number };
 }
 
 const BODY_GLSL = /* glsl */ `
@@ -92,8 +93,8 @@ void main() {
 }`;
 
 const frag = /* glsl */ `
-uniform vec3 uColors[7];
-uniform vec3 uShadow[7];
+uniform vec3 uColors[8];
+uniform vec3 uShadow[8];
 uniform vec3 uLight;
 uniform sampler2D uFace;
 uniform float uUseFace;
@@ -109,6 +110,7 @@ uniform float uShaved;
 uniform float uOutfit;
 uniform vec3 uAcc;
 uniform vec3 uAccSh;
+uniform float uBare;
 varying vec3 vR;
 varying vec3 vRN;
 // Peintures (feuilles de l'éditeur) : 1 = tête (visage devant, arrière de la tête derrière), 2 = corps, 3 = oreilles/nez
@@ -136,7 +138,7 @@ vec4 paintAt() {
     vec2 st = vec2((xs - uPB.x) / uPB.z, (ys - uPB.y) / uPB.z);
     return back ? sheet(uSHead, st) : sheet(uSFace, st);
   }
-  if (uPart > 1.5) {
+  if (uPart > 1.5 && uPart < 2.5) {
     // Corps : même cadre que l'ancien corps (x −1..1, z −3,15..0,1, cou à z = 0)
     float ox = vR.x * 1.244;
     float oz = (vR.y + 0.86) * 1.244;
@@ -163,6 +165,11 @@ void main() {
   else if (z == 4) { lit = uColors[4]; sh = uShadow[4]; }
   else if (z == 5) { lit = uColors[5]; sh = uShadow[5]; }
   else if (z == 6) { lit = uColors[6]; sh = uShadow[6]; }
+  else if (z == 7) { lit = uColors[7]; sh = uShadow[7]; }
+  #ifdef LIMB
+    // Robe, jupe : jambes nues
+    if (uBare > 0.5 && z == 4) { lit = uColors[0]; sh = uShadow[0]; }
+  #endif
   // Tenue (motif) : manches, costume, rayures, salopette — dessinés sous la peinture de l'éditeur
   if (uOutfit > 0.5 && z == 3) {
     bool limb = false;
@@ -179,8 +186,24 @@ void main() {
       }
     } else if (uOutfit < 3.5) {
       if (fract(vR.y * 6.0) < 0.42) { lit = uAcc; sh = uAccSh; }
-    } else {
+    } else if (uOutfit < 4.5) {
       if (!limb && (abs(abs(vR.x) - 0.2) < 0.055 || (vR.z > 0.0 && abs(vR.x) < 0.25 && d > 0.42))) { lit = uColors[4]; sh = uShadow[4]; }
+    } else if (uOutfit < 5.5) {
+      // Sweat : cordons et poche ventrale
+      if (!limb && vR.z > 0.1) {
+        if (d > 0.7 && d < 1.06 && abs(vR.x) < 0.24 - (d - 0.7) * -0.12) { lit *= 0.86; sh *= 0.86; }
+        if (d > 0.04 && d < 0.36 && abs(abs(vR.x) - 0.065) < 0.014) { lit = uAcc; sh = uAccSh; }
+      }
+    } else if (uOutfit < 6.5) {
+      // Manteau : boutons
+      if (!limb && vR.z > 0.1) {
+        float bd = min(min(length(vec2(vR.x - 0.06, d - 0.32)), length(vec2(vR.x - 0.06, d - 0.6))), length(vec2(vR.x - 0.06, d - 0.88)));
+        if (bd < 0.04) { lit = uAcc; sh = uAccSh; }
+        if (abs(vR.x) < 0.008) { lit *= 0.7; sh *= 0.7; }
+      }
+    } else if (uOutfit < 7.5) {
+      // Robe : ceinture
+      if (!limb && d > 0.86 && d < 0.95) { lit = uAcc; sh = uAccSh; }
     }
   }
   vec3 n = normalize(vN);
@@ -434,7 +457,7 @@ export class BouilleV2 {
     this.faceTex.colorSpace = THREE.SRGBColorSpace;
     this.faceTex.flipY = false;
     this.faceTex.anisotropy = 4;
-    const colors = [0, 1, 2, 3, 4, 5, 6].map(() => new THREE.Color());
+    const colors = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Color());
     this.u = {
       uColors: { value: colors },
       uShadow: { value: colors.map((c) => c.clone()) },
@@ -450,7 +473,7 @@ export class BouilleV2 {
       uSFlatF: { value: null }, uSFlatH: { value: null },
       uFB: { value: new THREE.Vector3(FLAT_HEAD_BOX.x, FLAT_HEAD_BOX.y, FLAT_HEAD_BOX.s) },
       uHasFlat: { value: 0 },
-      uOutfit: { value: 0 }, uAcc: { value: new THREE.Color() }, uAccSh: { value: new THREE.Color() },
+      uOutfit: { value: 0 }, uAcc: { value: new THREE.Color() }, uAccSh: { value: new THREE.Color() }, uBare: { value: 0 },
     };
     if (sheets) {
       for (const k of Object.keys(sheets) as PaintSheet[]) {
@@ -619,16 +642,19 @@ export class BouilleV2 {
     c[ZONE_HAIR].set(colorOf(b.hair, HAIR, 1));
     c[ZONE_SHIRT].set(shirtOf(b));
     c[ZONE_PANTS].set(pantsOf(b));
-    c[ZONE_SHOE].set('#a5603e');
+    c[ZONE_SHOE].set(shoeOf(b));
     c[ZONE_HAT].set(colorOf(b.hat, CLOTH));
+    c[ZONE_ACC].set(accessoryOf(b));
     c.forEach((col, i) => this.u.uShadow.value[i].copy(shadowOf(col, i)));
     this.u.uHairDeep.value.copy(c[ZONE_HAIR]).multiplyScalar(0.5);
     // Le nez de l'éditeur est dessiné avec les autres traits : pas de nez en relief en plus
     if (this.nose) this.nose.visible = !features && b.nose.s >= 0;
-    this.setBody(b.body.h, b.body.w);
+    this.setBody(b.body.h, b.body.w, proportions(b));
     this.setFace(b.face.s);
     this.setHat(b.hat);
+    this.setClothes(b.body.o ?? 0, b.body.x ?? 0, b.body.h, b.body.w);
     this.u.uOutfit.value = b.body.o ?? 0;
+    this.u.uBare.value = bareLegs(b) ? 1 : 0;
     this.u.uAcc.value.set(accentOf(b));
     this.u.uAccSh.value.copy(shadowOf(this.u.uAcc.value, ZONE_SHIRT));
     this.flatTop = b.flatFace || b.flatHead ? (100 - FLAT_HEAD_BOX.y) / 74 : 0;
@@ -736,15 +762,104 @@ export class BouilleV2 {
   }
 
   /** Grandeur (h) et Carrure (w), de −4 à 4 : allonge / élargit le corps ; bras et jambes s'affinent avec la carrure. */
-  setBody(h: number, w: number) {
+  setBody(h: number, w: number, prop = { arm: 1, leg: 1, head: 1 }) {
     const kh = 1 + h * 0.12;
     const kw = 1 + w * 0.1;
     const kl = 1 + w * 0.12;
     this.bodyU.value.set(kw, kh, kl);
     for (const [k, rest] of Object.entries(this.pivotRest)) {
-      this.pivots[k as keyof typeof this.pivots].position.set(rest.x * kw, -0.86 + (rest.y + 0.86) * kh, rest.z * kw);
+      const pv = this.pivots[k as keyof typeof this.pivots];
+      pv.position.set(rest.x * kw, -0.86 + (rest.y + 0.86) * kh, rest.z * kw);
+      // Longueur des bras et des jambes : étirées depuis l'épaule / la hanche
+      pv.scale.set(1, k.startsWith('arm') ? prop.arm : prop.leg, 1);
     }
-    this.bottom = -0.86 + (META.ground + 0.86) * kh;
+    const hip = this.pivots.leg_L?.position.y ?? -0.86 + (-1.86 + 0.86) * kh;
+    this.bottom = hip + (META.ground + 1.86) * kh * prop.leg;
+    // Taille de la tête : agrandie autour du cou (le menton reste en place)
+    this.headK = prop.head;
+    this.head.scale.setScalar(prop.head);
+    this.head.position.y = -0.86 * (1 - prop.head);
+  }
+  /** Taille de la tête (proportions) */
+  private headK = 1;
+  /** Hauteur réelle d'un point de la tête (repère de la tête → personnage), pour le cadrage */
+  headY(y: number) {
+    return -0.86 + (y + 0.86) * this.headK;
+  }
+
+  /** Bas long (manteau, robe, jupe), capuche du sweat et accessoire : pièces ajoutées autour du corps. */
+  private clothes: THREE.Group | null = null;
+  private clothesKey = '';
+  private setClothes(o: number, x: number, h: number, w: number) {
+    const key = `${o}|${x}|${h}|${w}|${this.pivots.leg_L?.scale.y ?? 1}`;
+    if (key === this.clothesKey) return;
+    this.clothesKey = key;
+    if (this.clothes) {
+      this.root.remove(this.clothes);
+      this.clothes.traverse((m) => (m as THREE.Mesh).geometry?.dispose());
+    }
+    const g = new THREE.Group();
+    this.clothes = g;
+    this.root.add(g);
+    if (!o && !x) return;
+    const kh = 1 + h * 0.12;
+    const kw = 1 + w * 0.1;
+    const Y = (y: number) => -0.86 + (y + 0.86) * kh;
+    const add = (geo: THREE.BufferGeometry, zone: number, pos: number[], scale = [1, 1, 1], rot = [0, 0, 0], shade = 1, double = false) => {
+      const n = geo.getAttribute('position').count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) col.set([(zone + 0.5) / 8, shade, 1], i * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const m = new THREE.Mesh(geo, double ? this.matDouble : this.mat);
+      m.position.set(pos[0] * kw, pos[1], pos[2] * kw);
+      m.scale.set(scale[0] * kw, scale[1], scale[2] * kw);
+      m.rotation.set(rot[0], rot[1], rot[2]);
+      const out = new THREE.Mesh(geo, this.outMat);
+      out.renderOrder = -1;
+      m.add(out);
+      g.add(m);
+      return m;
+    };
+    // Manteau, robe, jupe : cône ouvert des hanches aux genoux, par-dessus les jambes
+    if (o >= 6) {
+      const top = Y(-1.78);
+      const legLen = 0.76 * kh * (this.pivots.leg_L?.scale.y ?? 1);
+      const len = legLen * (o === 6 ? 0.62 : o === 7 ? 0.55 : 0.46);
+      const flare = o === 6 ? 1.12 : 1.42;
+      add(new THREE.CylinderGeometry(1, flare, len, 40, 1, true), o === 8 ? ZONE_PANTS : ZONE_SHIRT, [0, top - len / 2, 0.13], [0.45, 1, 0.4], [0, 0, 0], 1, true);
+    }
+    // Capuche du sweat : rabattue dans le dos
+    if (o === 5) {
+      add(new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), ZONE_SHIRT, [0, Y(-0.98), -0.27], [0.38, 0.3 * kh, 0.16], [-0.25, 0, 0], 0.8, true);
+      add(new THREE.TorusGeometry(0.3, 0.075, 10, 32, Math.PI * 1.2), ZONE_SHIRT, [0, Y(-0.9), 0.08], [1.05, 1, 1], [Math.PI / 2, 0, Math.PI * -0.1 + Math.PI], 0.85);
+    }
+    switch (x) {
+      case 1: // écharpe
+        add(new THREE.TorusGeometry(0.3, 0.11, 12, 36), ZONE_ACC, [0, Y(-0.92), 0.12], [1.12, 1, 1.05], [Math.PI / 2 + 0.12, 0, 0]);
+        add(new THREE.CapsuleGeometry(0.075, 0.34, 6, 12), ZONE_ACC, [0.16, Y(-1.2), 0.47], [1, 1, 0.45], [0.18, 0, 0.12], 0.9);
+        break;
+      case 2: // collier : le devant descend sur la poitrine
+        add(new THREE.TorusGeometry(0.45, 0.02, 8, 48), ZONE_ACC, [0, Y(-0.95), 0.1], [0.8, 1, 1], [Math.PI / 2 + 0.5, 0, 0]);
+        add(new THREE.OctahedronGeometry(0.055), ZONE_ACC, [0, Y(-1.22), 0.52], [1, 1.3, 0.5]);
+        break;
+      case 3: // nœud papillon, sous le menton
+        add(new THREE.ConeGeometry(0.09, 0.17, 12), ZONE_ACC, [-0.095, Y(-1.07), 0.49], [1, 1, 0.5], [0, 0, -Math.PI / 2]);
+        add(new THREE.ConeGeometry(0.09, 0.17, 12), ZONE_ACC, [0.095, Y(-1.07), 0.49], [1, 1, 0.5], [0, 0, Math.PI / 2]);
+        add(new THREE.SphereGeometry(0.04, 12, 8), ZONE_ACC, [0, Y(-1.07), 0.51], [1, 1, 0.8], [0, 0, 0], 0.7);
+        break;
+      case 4: { // cravate
+        add(new THREE.SphereGeometry(0.05, 12, 8), ZONE_ACC, [0, Y(-1.06), 0.5], [1, 1, 0.7], [0, 0, 0], 0.7);
+        const tie = new THREE.CylinderGeometry(0.035, 0.075, 0.48, 4, 1);
+        tie.translate(0, -0.24, 0);
+        add(tie, ZONE_ACC, [0, Y(-1.08), 0.51], [1.6, kh, 0.3], [-0.06, Math.PI / 4, 0]);
+        break;
+      }
+      case 5: // sac à dos (et ses bretelles par-dessus les épaules)
+        add(new THREE.CapsuleGeometry(0.26, 0.28, 8, 16), ZONE_ACC, [0, Y(-1.36), -0.36], [1, kh, 0.55], [0, 0, 0], 0.95);
+        add(new THREE.BoxGeometry(0.34, 0.16, 0.1), ZONE_ACC, [0, Y(-1.52), -0.5], [1, 1, 1], [0, 0, 0], 0.8);
+        for (const sx of [-1, 1]) add(new THREE.TorusGeometry(0.33, 0.035, 8, 32, Math.PI * 1.15), ZONE_ACC, [sx * 0.25, Y(-1.22), 0.08], [1, 1.15 * kh, 1], [0, Math.PI / 2, -Math.PI * 0.08], 0.9);
+        break;
+    }
   }
 
   /** Pose (voir poses.ts) : bras aux épaules, jambes aux hanches, tête ; les pièces bougent en bloc. */

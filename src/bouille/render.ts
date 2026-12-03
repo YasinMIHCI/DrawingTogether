@@ -1,5 +1,5 @@
 import { hair2d } from './hair2d';
-import { CLOTH, EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, accentOf, colorOf, traitScale, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
+import { CLOTH, EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, accentOf, accessoryOf, bareLegs, colorOf, proportions, shoeOf, traitScale, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
 /**
  * Dessin d'une Bouille en SVG (chaîne). Repère : tête centrée en (100, 100), crâne de 38 à 162 en x,
@@ -321,6 +321,22 @@ function outfit(b: BouilleData, id: string, shape: string, top: number, bottom: 
         for (let y = top + 6; y < bottom; y += 12) r += `<rect x="-40" y="${y}" width="280" height="5.5" fill="${acc}"/>`;
         return r;
       }
+      case 5: {
+        // Sweat à capuche : cordons et poche ventrale
+        const acc2 = shade(shirtOf(b), -0.18);
+        return `<path d="M94 ${top + 4}V${top + 26}M106 ${top + 4}V${top + 26}" stroke="${acc}" stroke-width="2.4" stroke-linecap="round"/>` +
+          `<circle cx="94" cy="${top + 27}" r="2.2" fill="${acc}"/><circle cx="106" cy="${top + 27}" r="2.2" fill="${acc}"/>` +
+          (full ? `<path d="M76 ${bottom}L80 ${bottom - 20}Q100 ${bottom - 24} 120 ${bottom - 20}L124 ${bottom}Z" fill="${acc2}" stroke="${OUT}" stroke-width="1"/>` : '');
+      }
+      case 6: {
+        // Manteau : boutonnage et revers
+        let r = `<path d="M100 ${top + 6}V${bottom + 2}" stroke="${shade(shirtOf(b), -0.3)}" stroke-width="1.4"/>` +
+          `<path d="M84 ${top}L94 ${top + 16}L100 ${top + 6}L106 ${top + 16}L116 ${top}" fill="${shade(shirtOf(b), -0.12)}" stroke="${OUT}" stroke-width="1"/>`;
+        for (let y = top + 18; y < bottom - 4; y += 14) r += `<circle cx="104" cy="${y}" r="2.6" fill="${acc}" stroke="${OUT}" stroke-width="0.7"/>`;
+        return r;
+      }
+      case 7: // Robe : ceinture
+        return full ? `<rect x="40" y="${bottom - 9}" width="120" height="5" fill="${acc}"/>` : '';
       case 4: {
         const pants = pantsOf(b);
         const bib = top + (bottom - top) * 0.45;
@@ -340,42 +356,92 @@ function body(b: BouilleData, view: View, skin: string, id: string): { svg: stri
   const neck = `<path d="M86 150V188H114V150Z" fill="${shade(skin, -0.12)}"/>`;
   if (view !== 'full') {
     const shape = 'M14 226C16 198 46 186 82 182Q100 196 118 182C154 186 184 198 186 226Z';
+    const hoodB = b.body.o === 5 ? `<path d="M64 192Q58 162 100 160Q142 162 136 192Z" fill="${shade(shirt, -0.15)}" stroke="${OUT}" stroke-width="1.6"/>` : '';
     return {
-      svg: neck + `<path d="${shape}" fill="${shirt}"/>` + outfit(b, id, shape, 182, 226, false) +
+      svg: hoodB + neck + `<path d="${shape}" fill="${shirt}"/>` + outfit(b, id, shape, 182, 226, false) +
         `<path d="${shape}" fill="none" stroke="${sl}" stroke-width="1.6"/>` +
-        `<path d="M82 182Q100 200 118 182" fill="none" stroke="${sl}" stroke-width="2"/>`,
+        `<path d="M82 182Q100 200 118 182" fill="none" stroke="${sl}" stroke-width="2"/>` + accessory(b, 182, 226, 62, false),
       bottom: 226,
     };
   }
   const hf = 1 + b.body.h * 0.12;
   const bw = 1 + b.body.w * 0.1;
+  const P = proportions(b);
   const top = 182;
   const tb = top + 54 * hf;
   const sw = 34 * bw;
   const ww = 31 * bw;
-  const legL = 44 * hf;
-  const pants = pantsOf(b);
-  const pl = OUT;
+  const legL = 44 * hf * P.leg;
+  const armL = 46 * hf * P.arm;
+  const bare = bareLegs(b);
+  const pants = bare ? skin : pantsOf(b);
+  const pl = bare ? shade(skin, -0.25) : OUT;
   const arm = (side: 1 | -1) => {
     const x = 100 + side * (sw + 6);
     // Manches d'une autre couleur (tenue 1), ou rayées (tenue 3)
     const sleeve = b.body.o === 1 ? accentOf(b) : shirt;
-    const stripes = b.body.o === 3 ? Array.from({ length: Math.ceil((46 * hf) / 12) }, (_, i) => `<rect x="${x - 7}" y="${top + 8 + i * 12}" width="14" height="5.5" fill="${accentOf(b)}"/>`).join('') : '';
-    return `<g transform="rotate(${side * -8} ${x} ${top + 6})"><rect x="${x - 7}" y="${top + 2}" width="14" height="${46 * hf}" rx="7" fill="${sleeve}"/>${stripes}<rect x="${x - 7}" y="${top + 2}" width="14" height="${46 * hf}" rx="7" fill="none" stroke="${sl}" stroke-width="1.4"/>` +
-      `<circle cx="${x}" cy="${top + 2 + 46 * hf}" r="7.5" fill="${skin}" stroke="${shade(skin, -0.25)}" stroke-width="1.2"/></g>`;
+    const stripes = b.body.o === 3 ? Array.from({ length: Math.ceil(armL / 12) }, (_, i) => `<rect x="${x - 7}" y="${top + 8 + i * 12}" width="14" height="5.5" fill="${accentOf(b)}"/>`).join('') : '';
+    return `<g transform="rotate(${side * -8} ${x} ${top + 6})"><rect x="${x - 7}" y="${top + 2}" width="14" height="${armL}" rx="7" fill="${sleeve}"/>${stripes}<rect x="${x - 7}" y="${top + 2}" width="14" height="${armL}" rx="7" fill="none" stroke="${sl}" stroke-width="1.4"/>` +
+      `<circle cx="${x}" cy="${top + 2 + armL}" r="7.5" fill="${skin}" stroke="${shade(skin, -0.25)}" stroke-width="1.2"/></g>`;
   };
   const leg = (side: 1 | -1) => {
     const x = 100 + side * ww * 0.5;
     const w = ww * 0.82;
     return `<rect x="${x - w / 2}" y="${tb - 6}" width="${w}" height="${legL}" rx="6" fill="${pants}" stroke="${pl}" stroke-width="1.4"/>` +
-      `<ellipse cx="${x + side * 2}" cy="${tb - 6 + legL}" rx="${w / 2 + 3}" ry="6.5" fill="#7a4528" stroke="${OUT}" stroke-width="1.4"/>`;
+      `<ellipse cx="${x + side * 2}" cy="${tb - 6 + legL}" rx="${w / 2 + 3}" ry="6.5" fill="${shoeOf(b)}" stroke="${OUT}" stroke-width="1.4"/>`;
   };
+  // Bas long par-dessus les jambes : manteau (couleur du haut), robe (évasée), jupe (couleur du bas)
+  const o = b.body.o ?? 0;
+  const skirt = (() => {
+    if (o < 6) return '';
+    const len = o === 6 ? legL * 0.62 : o === 7 ? legL * 0.52 : legL * 0.44;
+    const flare = o === 6 ? 4 : 13;
+    const col = o === 8 ? pantsOf(b) : shirt;
+    const y0 = tb - 8;
+    const d = `M${100 - ww - 1} ${y0}H${100 + ww + 1}L${100 + ww + flare} ${y0 + len}Q100 ${y0 + len + 4} ${100 - ww - flare} ${y0 + len}Z`;
+    const slit = o === 6 ? `<path d="M100 ${y0}V${y0 + len + 2}" stroke="${shade(shirt, -0.3)}" stroke-width="1.4"/>` : '';
+    const pleats = o === 8 ? [-0.5, 0, 0.5].map((f) => `<path d="M${100 + f * ww} ${y0 + 4}L${100 + f * (ww + flare + 4)} ${y0 + len}" stroke="${shade(col, -0.2)}" stroke-width="1.2"/>`).join('') : '';
+    return `<path d="${d}" fill="${col}"/>${slit}${pleats}<path d="${d}" fill="none" stroke="${OUT}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  })();
+  // Capuche du sweat : posée derrière le cou
+  const hood = o === 5 ? `<path d="M70 ${top + 6}Q66 ${top - 18} 100 ${top - 20}Q134 ${top - 18} 130 ${top + 6}Z" fill="${shade(shirt, -0.15)}" stroke="${OUT}" stroke-width="1.6"/>` : '';
   const torso = `M${100 - sw} ${top + 10}Q${100 - sw} ${top} ${100 - sw + 14} ${top}H${100 + sw - 14}Q${100 + sw} ${top} ${100 + sw} ${top + 10}L${100 + ww} ${tb}H${100 - ww}Z`;
-  const svg = neck + arm(-1) + arm(1) + leg(-1) + leg(1) +
+  const svg = hood + neck + arm(-1) + arm(1) + leg(-1) + leg(1) +
     `<path d="${torso}" fill="${shirt}"/>` + outfit(b, id, torso, top, tb, true) +
-    `<path d="${torso}" fill="none" stroke="${sl}" stroke-width="1.6" stroke-linejoin="round"/>` +
-    `<path d="M84 182Q100 196 116 182" fill="none" stroke="${sl}" stroke-width="2"/>`;
+    `<path d="${torso}" fill="none" stroke="${sl}" stroke-width="1.6" stroke-linejoin="round"/>` + skirt +
+    `<path d="M84 182Q100 196 116 182" fill="none" stroke="${sl}" stroke-width="2"/>` + accessory(b, top, tb, sw, true);
   return { svg, bottom: tb - 6 + legL + 7 };
+}
+
+/** Accessoire (b.body.x) posé sur le haut : écharpe, collier, nœud papillon, cravate, bretelles du sac à dos. */
+function accessory(b: BouilleData, top: number, bottom: number, sw: number, full: boolean): string {
+  const x = b.body.x ?? 0;
+  if (!x) return '';
+  const c = accessoryOf(b);
+  const dk = shade(c, -0.22);
+  const st = `stroke="${OUT}" stroke-width="1.5" stroke-linejoin="round"`;
+  switch (x) {
+    case 1: // écharpe
+      return `<path d="M78 ${top - 8}Q100 ${top + 2} 122 ${top - 8}L124 ${top + 4}Q100 ${top + 16} 76 ${top + 4}Z" fill="${c}" ${st}/>` +
+        `<path d="M106 ${top + 6}L118 ${top + 6}L120 ${top + (full ? 40 : 30)}L106 ${top + (full ? 42 : 32)}Z" fill="${dk}" ${st}/>` +
+        `<path d="M108 ${top + (full ? 36 : 26)}H119" stroke="${c}" stroke-width="2"/>`;
+    case 2: // collier
+      return `<path d="M84 ${top - 1}Q100 ${top + 22} 116 ${top - 1}" fill="none" stroke="${OUT}" stroke-width="3.2"/><path d="M84 ${top - 1}Q100 ${top + 22} 116 ${top - 1}" fill="none" stroke="${c}" stroke-width="1.8"/>` +
+        `<path d="M100 ${top + 9}L106 ${top + 16}L100 ${top + 23}L94 ${top + 16}Z" fill="${c}" ${st}/>`;
+    case 3: // nœud papillon
+      return `<path d="M100 ${top + 4}L84 ${top - 4}V${top + 12}Z" fill="${c}" ${st}/><path d="M100 ${top + 4}L116 ${top - 4}V${top + 12}Z" fill="${c}" ${st}/>` +
+        `<rect x="95.5" y="${top}" width="9" height="8" rx="2.5" fill="${dk}" ${st}/>`;
+    case 4: { // cravate
+      const end = Math.min(bottom - 6, top + 48);
+      return `<path d="M95 ${top - 1}H105L103 ${top + 7}H97Z" fill="${dk}" ${st}/><path d="M97 ${top + 7}H103L107 ${end - 8}L100 ${end}L93 ${end - 8}Z" fill="${c}" ${st}/>`;
+    }
+    case 5: { // sac à dos : bretelles
+      const strap = (sx: number) => `<path d="M${100 + sx * (sw - 12)} ${top - 1}Q${100 + sx * (sw - 6)} ${top + 18} ${100 + sx * (sw - 10)} ${top + (full ? 40 : 46)}" fill="none" stroke="${OUT}" stroke-width="8.5" stroke-linecap="round"/>` +
+        `<path d="M${100 + sx * (sw - 12)} ${top - 1}Q${100 + sx * (sw - 6)} ${top + 18} ${100 + sx * (sw - 10)} ${top + (full ? 40 : 46)}" fill="none" stroke="${c}" stroke-width="5.5" stroke-linecap="round"/>`;
+      return strap(-1) + strap(1);
+    }
+    default: return '';
+  }
 }
 
 // ---------- Couvre-chefs ----------
@@ -472,6 +538,8 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   const skinLine = OUT;
   const parts: string[] = [];
   const bod = body(b, view, skin, id);
+  /** Position du corps dans `parts` : en pied, tout le reste (la tête) suit la taille de la tête */
+  let bodyAt = -1;
 
   const fo = !!opt.featuresOnly;
   if (fo) {
@@ -485,6 +553,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     // Cheveux de derrière (longs, queues, chignons) : derrière le corps
     if (!only || only === 'hat') parts.push(hat.back);
     if (!only || only === 'hair') parts.push(`<g transform="translate(${-turn * 3} 0) ${flip}">${hair.back}</g>`);
+    bodyAt = parts.length;
     if (!only || only === 'body') parts.push(`<g transform="translate(${-turn * 2} 0)">${bod.svg}</g>`);
   }
   if (!fo && (!only || only === 'hair' || only === 'face' || only === 'beard' || only === 'mark')) {
@@ -533,16 +602,19 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     const f = FLAT_HEAD_BOX;
     parts.push(`<image href="${b.flatFace}" x="${f.x}" y="${f.y}" width="${f.s}" height="${f.s}" preserveAspectRatio="none"/>`);
   }
+  const hk = view === 'full' && !fo ? proportions(b).head : 1;
+  const out = hk === 1 ? parts : parts.map((p, i) => (i === bodyAt ? p : `<g transform="translate(100 178) scale(${hk}) translate(-100 -178)">${p}</g>`));
+  const vtop = Math.min(-26, 178 - 204 * hk);
   let vb: string;
   if (fo) vb = '0 0 200 200';
   else if (opt.viewBox) vb = opt.viewBox;
   else if (only && VIEWBOX[only]) vb = VIEWBOX[only]!;
   else if (only === 'hair') vb = '-14 -24 228 248';
   // Cadrages assez larges pour les coiffures volumineuses (afro, chignons, couettes)
-  else if (view === 'full' || only === 'body') vb = `-34 -26 268 ${bod.bottom + 32}`;
+  else if (view === 'full' || only === 'body') vb = `${-34 + (vtop + 26) / 2} ${vtop} ${268 - (vtop + 26)} ${bod.bottom + 6 - vtop}`;
   else if (view === 'head') vb = '-2 -14 204 210';
   else vb = '-16 -22 232 248';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="100%" height="100%">${parts.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="100%" height="100%">${out.join('')}</svg>`;
 }
 
 /** Image PNG (fond transparent ou coloré) d'une Bouille, pour l'avatar du compte. */

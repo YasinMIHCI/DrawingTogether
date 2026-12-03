@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, OUTFITS, type Adjust, accentOf, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
+    ACCESSORIES, ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, OUTFITS, SHOES, type Adjust, accentOf, accessoryOf, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, shoeOf, stringifyBouille,
     type BouilleData, type Category, type Part,
   } from '../bouille/model';
   import { bouillePng, renderBouille, type View } from '../bouille/render';
@@ -476,7 +476,7 @@
           {#each Array.from({ length: OUTFITS }, (_, i) => i) as o (o)}
             <button class="opt outfit" class:on={(b.body.o ?? 0) === o} aria-pressed={(b.body.o ?? 0) === o}
               onclick={() => edit(() => { b.body.o = o; view = 'full'; })}>
-              <span class="ot">{@html renderBouille({ ...b, body: { ...b.body, o } }, { only: 'body', view: 'bust', viewBox: '10 176 180 52' })}</span>
+              <span class="ot">{@html renderBouille({ ...b, body: { ...b.body, o, x: 0 } }, { only: 'body', view: 'full', viewBox: '34 158 132 126' })}</span>
               <span>{t(`bou.outfit.${o}` as Key)}</span>
             </button>
           {/each}
@@ -499,6 +499,43 @@
             <button class="step" aria-label="{t(label)} +" disabled={b.body[k] >= 4} onclick={() => edit(() => { b.body[k]++; view = 'full'; })}>+</button>
           </div>
         {/each}
+        <!-- Proportions : bras, jambes, tête (de −3 à 3) -->
+        {#each [['al', 'bou.armLen'], ['ll', 'bou.legLen'], ['hs', 'bou.headSize']] as const as [k, label] (k)}
+          <div class="adj">
+            <span>{t(label)}</span>
+            <button class="step" aria-label="{t(label)} −" disabled={(b.body[k] ?? 0) <= -3} onclick={() => edit(() => { b.body[k] = (b.body[k] ?? 0) - 1; view = 'full'; })}>−</button>
+            <input type="range" min="-3" max="3" step="1" value={b.body[k] ?? 0} aria-label={t(label)}
+              onpointerdown={() => { remember(); view = 'full'; }} oninput={(e) => (b.body[k] = +e.currentTarget.value)} />
+            <button class="step" aria-label="{t(label)} +" disabled={(b.body[k] ?? 0) >= 3} onclick={() => edit(() => { b.body[k] = (b.body[k] ?? 0) + 1; view = 'full'; })}>+</button>
+          </div>
+        {/each}
+        <h3>{t('bou.shoes')}</h3>
+        <div class="swatches">
+          {#each SHOES as col, i (col)}
+            <button class="sw" class:on={!b.body.sk && (b.body.s ?? 0) === i} style:--c={col} aria-label="{t('bou.shoes')} {i + 1}" aria-pressed={!b.body.sk && (b.body.s ?? 0) === i}
+              onclick={() => edit(() => { b.body.s = i; delete b.body.sk; view = 'full'; })}></button>
+          {/each}
+          {@render picker(b.body.sk, shoeOf(b), (v) => (b.body.sk = v))}
+        </div>
+        <h3>{t('bou.accessory')}</h3>
+        <div class="outfits" role="group" aria-label={t('bou.accessory')}>
+          {#each Array.from({ length: ACCESSORIES }, (_, i) => i) as x (x)}
+            <button class="opt outfit" class:on={(b.body.x ?? 0) === x} aria-pressed={(b.body.x ?? 0) === x} onclick={() => edit(() => (b.body.x = x))}>
+              <span class="ot">{@html renderBouille({ ...b, body: { ...b.body, o: 0, x } }, { only: 'body', view: 'bust', viewBox: '40 164 120 62' })}</span>
+              <span>{t(`bou.acc.${x}` as Key)}</span>
+            </button>
+          {/each}
+        </div>
+        {#if b.body.x}
+          <h3>{t('bou.accColor')}</h3>
+          <div class="swatches">
+            {#each CLOTH as col, i (col)}
+              <button class="sw" class:on={!b.body.xk && (b.body.xc ?? 0) === i} style:--c={col} aria-label="{t('bou.accColor')} {i + 1}" aria-pressed={!b.body.xk && (b.body.xc ?? 0) === i}
+                onclick={() => edit(() => { b.body.xc = i; delete b.body.xk; })}></button>
+            {/each}
+            {@render picker(b.body.xk, accessoryOf(b), (v) => (b.body.xk = v))}
+          </div>
+        {/if}
       {/if}
     </div>
   </section>
@@ -627,7 +664,7 @@
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
   .outfits { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
   .opt.outfit { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; font: inherit; font-size: 0.75rem; font-weight: 800; }
-  .ot { display: block; width: 64px; height: 40px; }
+  .ot { display: block; width: 64px; height: 56px; }
   .ot :global(svg) { width: 100%; height: 100%; }
   .sw.auto { display: grid; place-items: center; font-weight: 900; color: var(--ink-b); background: #fff; }
   .sw.custom { position: relative; overflow: hidden; background: var(--c); }
