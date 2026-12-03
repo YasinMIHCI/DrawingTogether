@@ -2,11 +2,15 @@
   import { onMount } from 'svelte';
   import { FLAT_HEAD_BOX, PAINT_BOX, PAINT_SCALE, PAINT_SHEETS, parseBouille, type BouilleData, type PaintSheet } from '../../bouille/model';
   import { renderBouille, toDataUrl } from '../../bouille/render';
+  import { STAMPS, stampImage, stampSvg, type Stamp } from '../../bouille/stamps';
   import { friendState, profilesWithBouille } from '../../social/api';
   import { auth } from '../../social/auth.svelte';
   import { t } from '../../lib/i18n/t.svelte';
 
-  /** Peinture sur le visage, en pixels : crayon, gomme, pot, pipette, symétrie ; aperçu en direct à gauche. */
+  /**
+   * Peinture sur le visage, en pixels : crayon, gomme, pot, pipette, formes (ligne, rectangle, cercle), tampons prêts,
+   * image importée, opacité, symétrie ; aperçu en direct à gauche.
+   */
   /** sheet : quelle feuille (visage, arrière de la tête, corps devant, dos) ; guide : image de fond pour le corps. */
   let { bouille, sheet = 'face', guide = null, onsave, oncancel }: {
     bouille: BouilleData; sheet?: PaintSheet; guide?: string | null; onsave: (paint: string | null) => void; oncancel: () => void;
@@ -18,11 +22,34 @@
   const M = info.h;
   const initial = (() => bouille[info.key as keyof BouilleData] as string | undefined)();
   const PALETTE = ['#1f1a17', '#ffffff', '#8a5a3a', '#e8463a', '#f59f2f', '#f7d046', '#9bd33f', '#2a8a4a', '#3d7be0', '#5cb8e6', '#8a5cd6', '#ef8fb7', '#f2c6a0', '#9aa0a6'];
-  type Tool = 'pen' | 'eraser' | 'fill' | 'picker';
+  type Tool = 'pen' | 'eraser' | 'fill' | 'picker' | 'line' | 'rect' | 'ellipse' | 'stamp' | 'image';
+  /** Outils qu'on pose en glissant (aperçu pendant le geste) */
+  const PLACED: Tool[] = ['line', 'rect', 'ellipse', 'stamp', 'image'];
   let tool = $state<Tool>('pen');
   let color = $state(PALETTE[0]);
   let size = $state(2);
   let mirror = $state(false);
+  let opacity = $state(100);
+  let filled = $state(false);
+  let stamp = $state<Stamp>(STAMPS[0]);
+  let stampImg: HTMLImageElement | null = null;
+  let picture = $state<HTMLImageElement | null>(null);
+  let showStamps = $state(false);
+  let fileInput = $state<HTMLInputElement>();
+  // Tampon prêt à poser, dans la couleur choisie
+  $effect(() => {
+    const st = stamp;
+    const c = color;
+    let alive = true;
+    stampImg = null;
+    stampImage(st, c).then((i) => alive && (stampImg = i), () => {});
+    return () => (alive = false);
+  });
+  /** Calque du trait en cours : tout le trait est posé avec l'opacité choisie (les touches ne s'additionnent pas) */
+  let layer: HTMLCanvasElement;
+  let lctx: CanvasRenderingContext2D;
+  let base: ImageData | null = null;
+  let origin: [number, number] | null = null;
   let grid = $state(true);
   let canvas = $state<HTMLCanvasElement>();
   let ctx: CanvasRenderingContext2D;
@@ -44,6 +71,10 @@
   onMount(async () => {
     ctx = canvas!.getContext('2d', { willReadFrequently: true })!;
     ctx.imageSmoothingEnabled = false;
+    layer = document.createElement('canvas');
+    layer.width = N;
+    layer.height = M;
+    lctx = layer.getContext('2d')!;
     if (initial) await drawImage(initial.startsWith('data:') ? initial : await toDataUrl(initial).catch(() => ''));
     refresh();
   });
@@ -101,20 +132,72 @@
     }
   }
 
-  /** Pinceau rond (les feuilles sont fines : 512 px) ; la gomme efface en rond aussi. */
+  /** Pinceau rond (les feuilles sont fines : 512 px), sur le calque du trait ; la gomme efface en rond aussi. */
   function dot(x: number, y: number) {
     const r = Math.max(0.75, (size * PAINT_SCALE) / 2);
     const put = (px: number) => {
-      ctx.beginPath();
-      ctx.arc(px + 0.5, y + 0.5, r, 0, Math.PI * 2);
-      ctx.fill();
+      lctx.beginPath();
+      lctx.arc(px + 0.5, y + 0.5, r, 0, Math.PI * 2);
+      lctx.fill();
     };
-    ctx.save();
-    ctx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
-    ctx.fillStyle = tool === 'eraser' ? '#000' : color;
+    lctx.fillStyle = tool === 'eraser' ? '#000' : color;
     put(x);
     if (mirror) put(N - 1 - x);
+  }
+  /** Pose le calque du trait sur la feuille d'avant le trait, avec l'opacité choisie. */
+  function compose() {
+    if (!base) return;
+    ctx.putImageData(base, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = opacity / 100;
+    ctx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+    ctx.drawImage(layer, 0, 0);
     ctx.restore();
+  }
+  /** Forme, tampon ou image entre le point de départ `a` et le doigt `b` (Maj : carré / cercle). */
+  function shape(a: [number, number], b: [number, number], square: boolean) {
+    lctx.clearRect(0, 0, N, M);
+    const draw = () => {
+      lctx.strokeStyle = lctx.fillStyle = color;
+      lctx.lineWidth = Math.max(1, size * PAINT_SCALE);
+      lctx.lineCap = lctx.lineJoin = 'round';
+      let dx = b[0] - a[0];
+      let dy = b[1] - a[1];
+      if (square && (tool === 'rect' || tool === 'ellipse')) {
+        const m = Math.max(Math.abs(dx), Math.abs(dy));
+        dx = Math.sign(dx || 1) * m;
+        dy = Math.sign(dy || 1) * m;
+      }
+      lctx.beginPath();
+      if (tool === 'line') {
+        lctx.moveTo(a[0] + 0.5, a[1] + 0.5);
+        lctx.lineTo(b[0] + 0.5, b[1] + 0.5);
+        return lctx.stroke();
+      }
+      if (tool === 'rect') lctx.rect(Math.min(a[0], a[0] + dx), Math.min(a[1], a[1] + dy), Math.abs(dx), Math.abs(dy));
+      else if (tool === 'ellipse') lctx.ellipse(a[0] + dx / 2, a[1] + dy / 2, Math.abs(dx) / 2, Math.abs(dy) / 2, 0, 0, Math.PI * 2);
+      else {
+        // Tampon / image : centré sur le point de départ ; un clic le pose à sa taille habituelle, glisser l'agrandit
+        const img = tool === 'stamp' ? stampImg : picture;
+        if (!img) return;
+        const ratio = tool === 'stamp' ? stamp.w / stamp.h : img.naturalWidth / Math.max(1, img.naturalHeight);
+        const drag = Math.hypot(dx, dy) > 4;
+        const w = drag ? 2 * Math.max(Math.abs(dx), Math.abs(dy) * ratio) : (tool === 'stamp' ? stamp.size : 0.4) * N;
+        const h = w / ratio;
+        lctx.imageSmoothingEnabled = true;
+        return lctx.drawImage(img, a[0] - w / 2, a[1] - h / 2, w, h);
+      }
+      if (filled) lctx.fill();
+      else lctx.stroke();
+    };
+    draw();
+    if (mirror) {
+      lctx.save();
+      lctx.translate(N, 0);
+      lctx.scale(-1, 1);
+      draw();
+      lctx.restore();
+    }
   }
   function line(a: [number, number], b: [number, number]) {
     let [x0, y0] = a;
@@ -143,18 +226,24 @@
     const start = at(x, y);
     const target = [d[start], d[start + 1], d[start + 2], d[start + 3]];
     const rep = hexToRgba(color);
-    if (target.every((v, i) => v === rep[i])) return;
+    const a = opacity / 100;
+    if (a === 1 && target.every((v, i) => v === rep[i])) return;
     // Tolérance : les traits ronds ont des bords adoucis
     const same = (i: number) =>
-      Math.abs(d[i] - target[0]) + Math.abs(d[i + 1] - target[1]) + Math.abs(d[i + 2] - target[2]) + Math.abs(d[i + 3] - target[3]) < 90 &&
-      !(d[i] === rep[0] && d[i + 1] === rep[1] && d[i + 2] === rep[2] && d[i + 3] === rep[3]);
+      Math.abs(d[i] - target[0]) + Math.abs(d[i + 1] - target[1]) + Math.abs(d[i + 2] - target[2]) + Math.abs(d[i + 3] - target[3]) < 90;
+    const seen = new Uint8Array(N * M);
     const stack = [[x, y]];
     while (stack.length) {
       const [px, py] = stack.pop()!;
-      if (px < 0 || py < 0 || px >= N || py >= M) continue;
+      if (px < 0 || py < 0 || px >= N || py >= M || seen[py * N + px]) continue;
+      seen[py * N + px] = 1;
       const i = at(px, py);
       if (!same(i)) continue;
-      d.set(rep, i);
+      // Couleur posée avec l'opacité choisie, par-dessus ce qui est déjà là
+      const da = d[i + 3] / 255;
+      const oa = a + da * (1 - a);
+      for (let k = 0; k < 3; k++) d[i + k] = Math.round((rep[k] * a + d[i + k] * da * (1 - a)) / oa);
+      d[i + 3] = Math.round(oa * 255);
       stack.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]);
     }
     ctx.putImageData(img, 0, 0);
@@ -168,6 +257,7 @@
   }
 
   let last: [number, number] | null = null;
+  let shift = false;
   const cell = (e: PointerEvent): [number, number] => {
     const r = canvas!.getBoundingClientRect();
     return [Math.min(N - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * N))), Math.min(M - 1, Math.max(0, Math.floor(((e.clientY - r.top) / r.height) * M)))];
@@ -176,6 +266,7 @@
     e.preventDefault();
     const p = cell(e);
     if (tool === 'picker') return pick(...p);
+    if ((tool === 'stamp' && !stampImg) || (tool === 'image' && !picture)) return;
     snapshot();
     if (tool === 'fill') {
       fill(...p);
@@ -186,19 +277,51 @@
     } catch {
       /* rien */
     }
-    last = p;
-    dot(...p);
+    base = past.at(-1)!;
+    lctx.clearRect(0, 0, N, M);
+    last = origin = p;
+    shift = e.shiftKey;
+    if (PLACED.includes(tool)) shape(p, p, shift);
+    else dot(...p);
+    compose();
   }
   function move(e: PointerEvent) {
-    if (!last) return;
+    if (!last || !origin) return;
     const p = cell(e);
-    line(last, p);
+    shift = e.shiftKey;
+    if (PLACED.includes(tool)) shape(origin, p, shift);
+    else line(last, p);
+    compose();
     last = p;
   }
   function up() {
     if (!last) return;
-    last = null;
+    last = origin = null;
+    base = null;
     refresh();
+  }
+
+  /** Image importée : on la pose ensuite comme un tampon (clic, ou glisser pour la taille). */
+  async function importPicture(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+      picture = img;
+      tool = 'image';
+      showStamps = false;
+    } catch {
+      URL.revokeObjectURL(url);
+    }
+  }
+  function chooseStamp(s: Stamp) {
+    stamp = s;
+    tool = 'stamp';
   }
 
   function clearAll() {
@@ -229,7 +352,11 @@
     ['eraser', 'paint.eraser', 'M8 20h12M5 15l9-9 5 5-7 7H8z'],
     ['fill', 'paint.fill', 'M5 11l7-7 7 7-7 7zM20 15q2 3 0 5'],
     ['picker', 'paint.picker', 'M14 4l6 6-2 2-6-6zM12 8l-8 8v4h4l8-8'],
+    ['line', 'paint.line', 'M5 19L19 5'],
+    ['rect', 'paint.rect', 'M4 6h16v12H4z'],
+    ['ellipse', 'paint.ellipse', 'M12 5a8 7 0 1 0 0.01 0z'],
   ];
+  const hint = $derived(tool === 'stamp' || tool === 'image' ? t('paint.placeHint') : tool === 'line' || tool === 'rect' || tool === 'ellipse' ? t('paint.shapeHint') : '');
 </script>
 
 <svelte:window onkeydown={keys} />
@@ -252,6 +379,16 @@
         <button class:on={size === s} aria-pressed={size === s} aria-label="{t('paint.size')} {s}" onclick={() => (size = s)}><span style:width="{4 + s * 2.4}px" style:height="{4 + s * 2.4}px"></span></button>
       {/each}
     </div>
+    {#if tool === 'rect' || tool === 'ellipse'}
+      <button class="tool" class:on={filled} aria-pressed={filled} title={t('paint.filled')} aria-label={t('paint.filled')} onclick={() => (filled = !filled)}>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 6h16v12H4z" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2.2" /></svg>
+      </button>
+    {/if}
+    <label class="opacity" title={t('paint.opacity')}>
+      <span aria-hidden="true">◐</span>
+      <input type="range" min="10" max="100" step="5" bind:value={opacity} aria-label={t('paint.opacity')} />
+      <b>{opacity}%</b>
+    </label>
     <button class="tool" class:on={mirror} aria-pressed={mirror} title={t('paint.mirror')} aria-label={t('paint.mirror')} onclick={() => (mirror = !mirror)}>
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 3v18M9 7l-5 5 5 5zM15 7l5 5-5 5z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" /></svg>
     </button>
@@ -269,6 +406,19 @@
     {#if isFace}<div class="preview">{@html preview}</div>
     {:else}<p class="zone">{t(`paint.sheet.${sheet}` as 'paint.title')}</p>{/if}
     {#if auth.userId}<button class="act" onclick={openFriends} aria-expanded={showFriends}>{t('paint.copy')}</button>{/if}
+    <button class="act" class:on={tool === 'stamp' || showStamps} onclick={() => (showStamps = !showStamps)} aria-expanded={showStamps}>⭐ {t('paint.stamps')}</button>
+    {#if showStamps}
+      <div class="stamps" role="group" aria-label={t('paint.stamps')}>
+        {#each STAMPS as s (s.id)}
+          <button class:on={tool === 'stamp' && stamp.id === s.id} aria-pressed={tool === 'stamp' && stamp.id === s.id} title={t(`paint.stamp.${s.id}` as 'paint.title')}
+            aria-label={t(`paint.stamp.${s.id}` as 'paint.title')} onclick={() => chooseStamp(s)}>{@html stampSvg(s, s.fixed ? '' : color === '#ffffff' ? '#cfcfcf' : color)}</button>
+        {/each}
+      </div>
+    {/if}
+    <button class="act" class:on={tool === 'image'} onclick={() => (picture ? (tool = 'image') : fileInput?.click())}>🖼 {t('paint.import')}</button>
+    {#if picture}<button class="link" onclick={() => fileInput?.click()}>{t('paint.importOther')}</button>{/if}
+    <input bind:this={fileInput} type="file" accept="image/*" hidden onchange={importPicture} />
+    {#if hint}<p class="hint">{hint}</p>{/if}
     <button class="act" onclick={clearAll} disabled={!current}>{t('paint.clear')}</button>
     {#if showFriends}
       <div class="friends">
@@ -304,16 +454,16 @@
     background: #f7edd5; color: var(--ink-b);
   }
   .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); background: linear-gradient(var(--amber), #efa714); }
-  .tool { width: 52px; height: 52px; display: grid; place-items: center; border: 0; border-radius: 16px; background: #fff; color: var(--ink-b); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12); cursor: pointer; }
+  .tool { width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 16px; background: #fff; color: var(--ink-b); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12); cursor: pointer; }
   .tool.on { background: var(--orange); color: #fff; }
   .tool:disabled { opacity: 0.45; cursor: default; }
   .sizes { display: flex; gap: 4px; background: rgba(255, 255, 255, 0.45); padding: 4px; border-radius: 16px; }
-  .sizes button { width: 40px; height: 44px; border: 0; border-radius: 12px; background: none; display: grid; place-items: center; cursor: pointer; }
+  .sizes button { width: 36px; height: 42px; border: 0; border-radius: 12px; background: none; display: grid; place-items: center; cursor: pointer; }
   .sizes button span { display: block; background: var(--ink-b); border-radius: 2px; }
   .sizes .on { background: #fff; }
   .grow { flex: 1; }
   .finish { display: grid; gap: 6px; }
-  .pill { border: 0; border-radius: 14px; padding: 6px 22px; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); min-width: 140px; }
+  .pill { border: 0; border-radius: 14px; padding: 6px 16px; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); min-width: 110px; }
   .done { color: #fff; background: linear-gradient(#f6a83a, var(--orange)); }
   .quit { background: #f9d37a; color: var(--ink-b); }
 
@@ -322,6 +472,16 @@
   .preview :global(svg) { width: 100%; height: 100%; }
   .act { border: 0; border-radius: 14px; padding: 10px; font: inherit; font-weight: 800; background: #fff; color: var(--ink-b); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1); cursor: pointer; }
   .act:disabled { opacity: 0.5; cursor: default; }
+  .act.on { background: #f28c1d; color: #fff; }
+  .link { border: 0; background: none; font: inherit; font-size: 0.85rem; text-decoration: underline; color: #7a5a2a; cursor: pointer; justify-self: start; padding: 0 4px; }
+  .hint { margin: 0; font-size: 0.82rem; color: #7a6a4a; }
+  .stamps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .stamps button { aspect-ratio: 1; border: 0; border-radius: 12px; background: #fff; padding: 6px; cursor: pointer; display: grid; place-items: center; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08); }
+  .stamps button.on { outline: 3px solid #f28c1d; }
+  .stamps :global(svg) { width: 100%; height: 100%; }
+  .opacity { display: flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, 0.45); padding: 4px 10px; border-radius: 16px; height: 48px; font-weight: 800; font-size: 0.85rem; }
+  .opacity input { width: 80px; accent-color: #c25e00; }
+  .opacity b { min-width: 38px; text-align: right; }
   .friends { display: grid; gap: 6px; }
   .friends p { margin: 0; font-size: 0.85rem; color: #7a6a4a; }
   .friends button { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 12px; background: #fff; padding: 4px 8px; font: inherit; font-weight: 700; cursor: pointer; color: var(--ink-b); }
@@ -355,6 +515,10 @@
     .bar { gap: 5px; padding: 6px; }
     .tool { width: 42px; height: 42px; border-radius: 12px; }
     .sizes button { width: 32px; height: 38px; }
+    .opacity { height: 42px; }
+    .opacity span { display: none; }
+    .stamps { grid-template-columns: repeat(8, 1fr); }
+    .hint { grid-column: 1 / -1; }
     .finish { grid-template-columns: 1fr 1fr; width: 100%; }
     .pill { min-width: 0; }
     .side { grid-column: 1 / -1; grid-template-columns: 72px 1fr 1fr; align-items: center; padding: 8px 10px 0; }

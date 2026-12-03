@@ -63,12 +63,13 @@
   let size3d = $state(3);
   let eraser3d = $state(false);
   let mirror3d = $state(false);
+  let opacity3d = $state(100);
   let undo3d: Record<PaintSheet, ImageData>[] = [];
   const SHEETS: PaintSheet[] = ['face', 'head', 'body', 'back'];
   /** En peinture 3D, les cheveux se peignent dans les calques de la tête */
   const SHEETS3D: PaintSheet[] = [...SHEETS, 'flatFace', 'flatHead'];
   const ALL_SHEETS = Object.keys(PAINT_SHEETS) as PaintSheet[];
-  const brush3d = $derived<Brush | null>(painting3d ? { color: eraser3d ? null : color3d, size: size3d, mirror: mirror3d } : null);
+  const brush3d = $derived<Brush | null>(painting3d ? { color: eraser3d ? null : color3d, size: size3d, mirror: mirror3d, opacity: opacity3d / 100 } : null);
   const FLAT: Record<string, PaintSheet> = { face: 'flatFace', head: 'flatHead', body: 'flatBody', back: 'flatBack' };
   function openSheet(k: PaintSheet, method: '2d' | '3d' | 'skin') {
     choosing = false;
@@ -339,6 +340,7 @@
               {#each [0.5, 1, 3, 6, 10] as s (s)}
                 <button class="b3" class:on={size3d === s} aria-label="{t('paint.size')} {s}" onclick={() => (size3d = s)}><span style:width="{3 + s * 1.6}px" style:height="{3 + s * 1.6}px"></span></button>
               {/each}
+              <label class="op3" title={t('paint.opacity')}><span aria-hidden="true">◐</span><input type="range" min="10" max="100" step="5" bind:value={opacity3d} aria-label={t('paint.opacity')} /><b>{opacity3d}%</b></label>
               <button class="b3" class:on={eraser3d} onclick={() => (eraser3d = !eraser3d)} title={t('paint.eraser')} aria-label={t('paint.eraser')}>🧽</button>
               <button class="b3" class:on={mirror3d} onclick={() => (mirror3d = !mirror3d)} title={t('paint.mirror')} aria-label={t('paint.mirror')}>⇋</button>
               <button class="b3" onclick={() => (yaw -= Math.PI / 4)} title={t('paint.turnLeft')} aria-label={t('paint.turnLeft')}>⟲</button>
@@ -572,6 +574,9 @@
   .sw3.custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
   .sw3.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .b3 { min-width: 36px; height: 36px; border: 0; border-radius: 10px; background: #f3ead5; font: inherit; font-weight: 800; cursor: pointer; display: grid; place-items: center; color: var(--ink-b); }
+  .op3 { display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 8px; border-radius: 10px; background: #f3ead5; font-weight: 800; font-size: 0.8rem; }
+  .op3 input { width: 80px; accent-color: #f28c1d; }
+  .op3 b { min-width: 34px; text-align: right; }
   .b3 span { display: block; background: var(--ink-b); border-radius: 2px; }
   .b3.on { background: var(--orange); color: #fff; }
   .b3.on span { background: #fff; }

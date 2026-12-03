@@ -386,6 +386,8 @@ export interface Brush {
   color: string | null; // null = gomme
   size: number;
   mirror: boolean;
+  /** 0..1 : le trait entier est posé avec cette opacité (les touches ne s'additionnent pas) */
+  opacity?: number;
 }
 
 export interface Options3D {
@@ -723,9 +725,26 @@ export class Bouille3D {
 
   private last: { sheet: PaintSheet; x: number; y: number } | null = null;
 
+  /** Trait en cours avec opacité : feuille d'avant le trait + calque du trait, par feuille touchée */
+  private stroke = new Map<PaintSheet, { base: ImageData; layer: HTMLCanvasElement }>();
+
+  private layerOf(sheet: PaintSheet) {
+    let st = this.stroke.get(sheet);
+    if (!st) {
+      const c = this.sheets.canvases[sheet];
+      const layer = document.createElement('canvas');
+      layer.width = c.width;
+      layer.height = c.height;
+      st = { base: c.getContext('2d')!.getImageData(0, 0, c.width, c.height), layer };
+      this.stroke.set(sheet, st);
+    }
+    return st;
+  }
+
   private dab(sheet: PaintSheet, x: number, y: number, brush: Brush) {
     const s = PAINT_SHEETS[sheet];
-    const ctx = this.sheets.canvases[sheet].getContext('2d')!;
+    const soft = (brush.opacity ?? 1) < 1;
+    const ctx = soft ? this.layerOf(sheet).layer.getContext('2d')! : this.sheets.canvases[sheet].getContext('2d')!;
     // Pinceau rond, à l'échelle des feuilles fines
     const r = Math.max(0.75, (brush.size * PAINT_SCALE) / 2);
     const put = (px: number) => {
@@ -734,15 +753,29 @@ export class Bouille3D {
       ctx.fill();
     };
     ctx.save();
-    ctx.globalCompositeOperation = brush.color ? 'source-over' : 'destination-out';
+    ctx.globalCompositeOperation = brush.color || soft ? 'source-over' : 'destination-out';
     ctx.fillStyle = brush.color ?? '#000';
     put(x);
     if (brush.mirror) put(s.w - x);
     ctx.restore();
   }
 
+  /** Pose les calques du trait (opacité) sur les feuilles touchées. */
+  private flushStroke(brush: Brush) {
+    for (const [sheet, st] of this.stroke) {
+      const ctx = this.sheets.canvases[sheet].getContext('2d')!;
+      ctx.putImageData(st.base, 0, 0);
+      ctx.save();
+      ctx.globalAlpha = brush.opacity ?? 1;
+      ctx.globalCompositeOperation = brush.color ? 'source-over' : 'destination-out';
+      ctx.drawImage(st.layer, 0, 0);
+      ctx.restore();
+    }
+  }
+
   /** Peint au point touché ; renvoie la feuille modifiée (ou null si on a touché le vide). */
   paint(clientX: number, clientY: number, brush: Brush, start: boolean): PaintSheet | null {
+    if (start) this.stroke.clear();
     const p = this.hit(clientX, clientY);
     if (!p) {
       this.last = null;
@@ -754,12 +787,14 @@ export class Bouille3D {
       const t = i / steps;
       this.dab(p.sheet, prev ? prev.x + (p.x - prev.x) * t : p.x, prev ? prev.y + (p.y - prev.y) * t : p.y, brush);
     }
+    if ((brush.opacity ?? 1) < 1) this.flushStroke(brush);
     this.last = p;
     this.composite();
     return p.sheet;
   }
   endStroke() {
     this.last = null;
+    this.stroke.clear();
   }
   /** Redessine après une modification des feuilles (annuler, feuille 2D…). */
   refreshPaint() {
