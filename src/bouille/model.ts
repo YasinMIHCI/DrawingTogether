@@ -25,7 +25,7 @@ export interface BouilleData {
   must: Part;
   glasses: Part;
   mark: Part; // grain de beauté, taches de rousseur, joues…
-  body: { h: number; w: number; c: number; p: number; ck?: string; pk?: string }; // taille, carrure, haut, bas (+ couleurs libres)
+  body: { h: number; w: number; c: number; p: number; ck?: string; pk?: string; o?: number; a?: number; ak?: string }; // taille, carrure, haut, bas (+ couleurs libres), tenue et couleur secondaire
   /** Peinture sur le visage : image PNG (data URL en local, ou adresse publique une fois envoyée) */
   paint?: string;
   /** Peinture de l'arrière de la tête, du corps (devant) et du dos — mêmes formats */
@@ -85,6 +85,10 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export function colorOf(p: { c: number; k?: string }, palette: string[], fallback = 0): string {
   return p.k && HEX.test(p.k) ? p.k : (palette[p.c] ?? palette[fallback]);
 }
+/** Tenues : 0 uni, 1 manches d'une autre couleur, 2 costume (chemise blanche et cravate), 3 rayures, 4 salopette */
+export const OUTFITS = 5;
+/** Couleur secondaire de la tenue (manches, cravate, rayures) */
+export const accentOf = (b: BouilleData) => (b.body.ak && HEX.test(b.body.ak) ? b.body.ak : (CLOTH[b.body.a ?? 10] ?? CLOTH[10]));
 export const shirtOf = (b: BouilleData) => (b.body.ck && HEX.test(b.body.ck) ? b.body.ck : (CLOTH[b.body.c] ?? CLOTH[0]));
 export const pantsOf = (b: BouilleData) => (b.body.pk && HEX.test(b.body.pk) ? b.body.pk : (PANTS[b.body.p] ?? PANTS[0]));
 
@@ -186,6 +190,9 @@ export function parseBouille(raw: unknown): BouilleData | null {
     c: clamp(o.body?.c, 0, CLOTH.length - 1, d.body.c), p: clamp(o.body?.p, 0, PANTS.length - 1),
   };
   if (typeof o.body?.ck === 'string' && HEX.test(o.body.ck)) out.body.ck = o.body.ck.toLowerCase();
+  if (o.body?.o) out.body.o = clamp(o.body.o, 0, OUTFITS - 1);
+  if (o.body?.a !== undefined) out.body.a = clamp(o.body.a, 0, CLOTH.length - 1);
+  if (typeof o.body?.ak === 'string' && HEX.test(o.body.ak)) out.body.ak = o.body.ak.toLowerCase();
   if (typeof o.body?.pk === 'string' && HEX.test(o.body.pk)) out.body.pk = o.body.pk.toLowerCase();
   for (const s of Object.values(PAINT_SHEETS)) {
     const v = (o as Record<string, unknown>)[s.key];

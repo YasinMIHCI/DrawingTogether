@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { EYE, FLAT_HEAD_BOX, HAIR, PAINT_BOX, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
+import { EYE, FLAT_HEAD_BOX, HAIR, PAINT_BOX, SKIN, accentOf, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
 import type { Expression } from './render';
 import type { Pose } from './poses';
 import META from './bouille-v2.json';
@@ -37,6 +37,9 @@ export interface V2Uniforms {
   uSFlatH: { value: THREE.Texture | null };
   uFB: { value: THREE.Vector3 };
   uHasFlat: { value: number };
+  uOutfit: { value: number };
+  uAcc: { value: THREE.Color };
+  uAccSh: { value: THREE.Color };
 }
 
 const BODY_GLSL = /* glsl */ `
@@ -92,6 +95,9 @@ uniform float uHairline;
 uniform vec3 uHairDeep;
 uniform vec3 uHL;
 uniform float uShaved;
+uniform float uOutfit;
+uniform vec3 uAcc;
+uniform vec3 uAccSh;
 varying vec3 vR;
 varying vec3 vRN;
 // Peintures (feuilles de l'éditeur) : 1 = tête (visage devant, arrière de la tête derrière), 2 = corps, 3 = oreilles/nez
@@ -145,6 +151,26 @@ void main() {
   else if (z == 3) { lit = uColors[3]; sh = uShadow[3]; }
   else if (z == 4) { lit = uColors[4]; sh = uShadow[4]; }
   else if (z == 5) { lit = uColors[5]; sh = uShadow[5]; }
+  // Tenue (motif) : manches, costume, rayures, salopette — dessinés sous la peinture de l'éditeur
+  if (uOutfit > 0.5 && z == 3) {
+    bool limb = false;
+    #ifdef LIMB
+      limb = true;
+    #endif
+    float d = -0.86 - vR.y; // profondeur sous le cou
+    if (uOutfit < 1.5) {
+      if (limb) { lit = uAcc; sh = uAccSh; }
+    } else if (uOutfit < 2.5) {
+      if (!limb && vR.z > 0.05) {
+        if (d < 0.62 && abs(vR.x) < 0.21 - d * 0.3) { lit = vec3(0.97, 0.97, 0.96); sh = vec3(0.82, 0.83, 0.88); }
+        if (d > 0.06 && d < 0.6 && abs(vR.x) < 0.035 + d * 0.045) { lit = uAcc; sh = uAccSh; }
+      }
+    } else if (uOutfit < 3.5) {
+      if (fract(vR.y * 6.0) < 0.42) { lit = uAcc; sh = uAccSh; }
+    } else {
+      if (!limb && (abs(abs(vR.x) - 0.2) < 0.055 || (vR.z > 0.0 && abs(vR.x) < 0.25 && d > 0.42))) { lit = uColors[4]; sh = uShadow[4]; }
+    }
+  }
   vec3 n = normalize(vN);
   float ndl = dot(n, normalize(uLight));
   // Deux tons, bord doux (rendu « jouet » de la référence)
@@ -408,6 +434,7 @@ export class BouilleV2 {
       uSFlatF: { value: null }, uSFlatH: { value: null },
       uFB: { value: new THREE.Vector3(FLAT_HEAD_BOX.x, FLAT_HEAD_BOX.y, FLAT_HEAD_BOX.s) },
       uHasFlat: { value: 0 },
+      uOutfit: { value: 0 }, uAcc: { value: new THREE.Color() }, uAccSh: { value: new THREE.Color() },
     };
     if (sheets) {
       for (const k of Object.keys(sheets) as PaintSheet[]) {
@@ -576,6 +603,9 @@ export class BouilleV2 {
     // Le nez de l'éditeur est dessiné avec les autres traits : pas de nez en relief en plus
     if (this.nose) this.nose.visible = !features && b.nose.s >= 0;
     this.setBody(b.body.h, b.body.w);
+    this.u.uOutfit.value = b.body.o ?? 0;
+    this.u.uAcc.value.set(accentOf(b));
+    this.u.uAccSh.value.copy(shadowOf(this.u.uAcc.value, ZONE_SHIRT));
     this.flatTop = b.flatFace || b.flatHead ? (100 - FLAT_HEAD_BOX.y) / 74 : 0;
     this.u.uHasFlat.value = 1; // toujours : on voit aussi les coups de pinceau en cours
     const ctx = this.faceCanvas.getContext('2d')!;

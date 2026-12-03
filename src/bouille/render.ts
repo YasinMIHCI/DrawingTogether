@@ -1,5 +1,5 @@
 import { hair2d } from './hair2d';
-import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
+import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, accentOf, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
 /**
  * Dessin d'une Bouille en SVG (chaîne). Repère : tête centrée en (100, 100), crâne de 38 à 162 en x,
@@ -270,16 +270,52 @@ function mark(p: Part, skin: string, eyeY: number, dx: number): string {
 
 // ---------- Corps ----------
 
-function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: number } {
+/**
+ * Motif de la tenue (b.body.o) dans la forme du haut `shape` (chemin SVG) : manches d'une autre couleur, costume,
+ * rayures, salopette. `top` / `bottom` : haut et bas du haut ; `sleeves` : zones des manches (x0, x1) en buste.
+ */
+function outfit(b: BouilleData, id: string, shape: string, top: number, bottom: number, full: boolean): string {
+  const o = b.body.o ?? 0;
+  if (!o) return '';
+  const acc = accentOf(b);
+  const clip = `<clipPath id="${id}o"><path d="${shape}"/></clipPath>`;
+  const inner = (() => {
+    switch (o) {
+      case 1: return full ? '' : `<rect x="-10" y="${top}" width="58" height="${bottom - top}" fill="${acc}"/><rect x="152" y="${top}" width="58" height="${bottom - top}" fill="${acc}"/>`;
+      case 2: {
+        const h = Math.min(44, bottom - top - 4);
+        return `<path d="M84 ${top}L100 ${top + h}L116 ${top}Z" fill="#f6f6f4"/>` +
+          `<path d="M96.5 ${top + 4}H103.5L105 ${top + 9}L102.5 ${top + h - 2}L100 ${top + h + 2}L97.5 ${top + h - 2}L95 ${top + 9}Z" fill="${acc}" stroke="${OUT}" stroke-width="0.8"/>` +
+          `<path d="M84 ${top}L100 ${top + h}L116 ${top}" fill="none" stroke="${OUT}" stroke-width="1.2"/>`;
+      }
+      case 3: {
+        let r = '';
+        for (let y = top + 6; y < bottom; y += 12) r += `<rect x="-40" y="${y}" width="280" height="5.5" fill="${acc}"/>`;
+        return r;
+      }
+      case 4: {
+        const pants = pantsOf(b);
+        const bib = top + (bottom - top) * 0.45;
+        return `<rect x="80" y="${top}" width="6" height="${bottom - top}" fill="${pants}" stroke="${OUT}" stroke-width="0.8"/>` +
+          `<rect x="114" y="${top}" width="6" height="${bottom - top}" fill="${pants}" stroke="${OUT}" stroke-width="0.8"/>` +
+          `<rect x="78" y="${bib}" width="44" height="${bottom - bib + 2}" rx="3" fill="${pants}" stroke="${OUT}" stroke-width="1"/>`;
+      }
+      default: return '';
+    }
+  })();
+  return inner ? `${clip}<g clip-path="url(#${id}o)">${inner}</g>` : '';
+}
+
+function body(b: BouilleData, view: View, skin: string, id: string): { svg: string; bottom: number } {
   const shirt = shirtOf(b);
   const sl = OUT;
   const neck = `<path d="M86 150V188H114V150Z" fill="${shade(skin, -0.12)}"/>`;
-  // T-shirt uni, comme sur les planches
-  const pattern = '';
   if (view !== 'full') {
+    const shape = 'M14 226C16 198 46 186 82 182Q100 196 118 182C154 186 184 198 186 226Z';
     return {
-      svg: neck + `<path d="M14 226C16 198 46 186 82 182Q100 196 118 182C154 186 184 198 186 226Z" fill="${shirt}" stroke="${sl}" stroke-width="1.6"/>` +
-        `<path d="M82 182Q100 200 118 182" fill="none" stroke="${sl}" stroke-width="2"/>` + pattern,
+      svg: neck + `<path d="${shape}" fill="${shirt}"/>` + outfit(b, id, shape, 182, 226, false) +
+        `<path d="${shape}" fill="none" stroke="${sl}" stroke-width="1.6"/>` +
+        `<path d="M82 182Q100 200 118 182" fill="none" stroke="${sl}" stroke-width="2"/>`,
       bottom: 226,
     };
   }
@@ -294,7 +330,10 @@ function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: 
   const pl = OUT;
   const arm = (side: 1 | -1) => {
     const x = 100 + side * (sw + 6);
-    return `<g transform="rotate(${side * -8} ${x} ${top + 6})"><rect x="${x - 7}" y="${top + 2}" width="14" height="${46 * hf}" rx="7" fill="${shirt}" stroke="${sl}" stroke-width="1.4"/>` +
+    // Manches d'une autre couleur (tenue 1), ou rayées (tenue 3)
+    const sleeve = b.body.o === 1 ? accentOf(b) : shirt;
+    const stripes = b.body.o === 3 ? Array.from({ length: Math.ceil((46 * hf) / 12) }, (_, i) => `<rect x="${x - 7}" y="${top + 8 + i * 12}" width="14" height="5.5" fill="${accentOf(b)}"/>`).join('') : '';
+    return `<g transform="rotate(${side * -8} ${x} ${top + 6})"><rect x="${x - 7}" y="${top + 2}" width="14" height="${46 * hf}" rx="7" fill="${sleeve}"/>${stripes}<rect x="${x - 7}" y="${top + 2}" width="14" height="${46 * hf}" rx="7" fill="none" stroke="${sl}" stroke-width="1.4"/>` +
       `<circle cx="${x}" cy="${top + 2 + 46 * hf}" r="7.5" fill="${skin}" stroke="${shade(skin, -0.25)}" stroke-width="1.2"/></g>`;
   };
   const leg = (side: 1 | -1) => {
@@ -303,10 +342,11 @@ function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: 
     return `<rect x="${x - w / 2}" y="${tb - 6}" width="${w}" height="${legL}" rx="6" fill="${pants}" stroke="${pl}" stroke-width="1.4"/>` +
       `<ellipse cx="${x + side * 2}" cy="${tb - 6 + legL}" rx="${w / 2 + 3}" ry="6.5" fill="#7a4528" stroke="${OUT}" stroke-width="1.4"/>`;
   };
+  const torso = `M${100 - sw} ${top + 10}Q${100 - sw} ${top} ${100 - sw + 14} ${top}H${100 + sw - 14}Q${100 + sw} ${top} ${100 + sw} ${top + 10}L${100 + ww} ${tb}H${100 - ww}Z`;
   const svg = neck + arm(-1) + arm(1) + leg(-1) + leg(1) +
-    `<path d="M${100 - sw} ${top + 10}Q${100 - sw} ${top} ${100 - sw + 14} ${top}H${100 + sw - 14}Q${100 + sw} ${top} ${100 + sw} ${top + 10}L${100 + ww} ${tb}H${100 - ww}Z" fill="${shirt}" stroke="${sl}" stroke-width="1.6" stroke-linejoin="round"/>` +
-    `<path d="M84 182Q100 196 116 182" fill="none" stroke="${sl}" stroke-width="2"/>` +
-    `<g transform="translate(0 ${(tb - top - 54) / 2})">${pattern}</g>`;
+    `<path d="${torso}" fill="${shirt}"/>` + outfit(b, id, torso, top, tb, true) +
+    `<path d="${torso}" fill="none" stroke="${sl}" stroke-width="1.6" stroke-linejoin="round"/>` +
+    `<path d="M84 182Q100 196 116 182" fill="none" stroke="${sl}" stroke-width="2"/>`;
   return { svg, bottom: tb - 6 + legL + 7 };
 }
 
@@ -351,7 +391,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   const flip = b.hair.f ? 'translate(200 0) scale(-1 1)' : '';
   const skinLine = OUT;
   const parts: string[] = [];
-  const bod = body(b, view, skin);
+  const bod = body(b, view, skin, id);
 
   const fo = !!opt.featuresOnly;
   if (fo) {

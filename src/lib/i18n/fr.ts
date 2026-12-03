@@ -908,4 +908,11 @@ export const fr = {
   'paint.resetView': "Vue de départ",
   'paint.navHint': "1 doigt : peindre · 2 doigts : zoomer et déplacer · clic droit ou Maj : tourner",
   'plaza.dim': "Affichage des Bouilles",
+  'bou.outfit': "Tenue",
+  'bou.outfit.0': "Uni",
+  'bou.outfit.1': "Manches",
+  'bou.outfit.2': "Costume",
+  'bou.outfit.3': "Rayures",
+  'bou.outfit.4': "Salopette",
+  'bou.accent': "Couleur secondaire",
 } as const;

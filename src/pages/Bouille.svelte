@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
+    ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, OUTFITS, accentOf, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
     type BouilleData, type Category, type Part,
   } from '../bouille/model';
   import { bouillePng, renderBouille, type View } from '../bouille/render';
@@ -442,6 +442,25 @@
           {/each}
           {@render picker(b.body.pk, pantsOf(b), (v) => (b.body.pk = v))}
         </div>
+        <h3>{t('bou.outfit')}</h3>
+        <div class="outfits" role="group" aria-label={t('bou.outfit')}>
+          {#each Array.from({ length: OUTFITS }, (_, i) => i) as o (o)}
+            <button class="opt outfit" class:on={(b.body.o ?? 0) === o} aria-pressed={(b.body.o ?? 0) === o}
+              onclick={() => edit(() => { b.body.o = o; view = 'full'; })}>
+              <span class="ot">{@html renderBouille({ ...b, body: { ...b.body, o } }, { only: 'body', view: 'bust', viewBox: '10 176 180 52' })}</span>
+              <span>{t(`bou.outfit.${o}` as Key)}</span>
+            </button>
+          {/each}
+        </div>
+        {#if b.body.o}
+          <h3>{t('bou.accent')}</h3>
+          <div class="swatches">
+            {#each CLOTH as col, i (col)}
+              <button class="sw" class:on={!b.body.ak && (b.body.a ?? 10) === i} style:--c={col} aria-label="{t('bou.accent')} {i + 1}" aria-pressed={!b.body.ak && (b.body.a ?? 10) === i} onclick={() => edit(() => { b.body.a = i; delete b.body.ak; })}></button>
+            {/each}
+            {@render picker(b.body.ak, accentOf(b), (v) => (b.body.ak = v))}
+          </div>
+        {/if}
         {#each [['h', 'bou.height'], ['w', 'bou.build']] as const as [k, label] (k)}
           <div class="adj">
             <span>{t(label)}</span>
@@ -574,6 +593,10 @@
   .none { font-weight: 800; color: #9a8a6a; }
   h3 { margin: 6px 0 0; font-size: 0.95rem; }
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .outfits { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .opt.outfit { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; font: inherit; font-size: 0.75rem; font-weight: 800; }
+  .ot { display: block; width: 64px; height: 40px; }
+  .ot :global(svg) { width: 100%; height: 100%; }
   .sw.custom { position: relative; overflow: hidden; background: var(--c); }
   .sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .sw { width: 40px; height: 40px; border-radius: 50% 50% 46% 54% / 55% 48% 52% 45%; border: 3px solid #fff; background: var(--c); cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); }

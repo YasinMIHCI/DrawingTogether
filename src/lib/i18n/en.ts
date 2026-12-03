@@ -910,4 +910,11 @@ export const en: Dict = {
   'paint.resetView': "Reset view",
   'paint.navHint': "1 finger: paint · 2 fingers: zoom and move · right-click or Shift: rotate",
   'plaza.dim': "Bouille display",
+  'bou.outfit': "Outfit",
+  'bou.outfit.0': "Plain",
+  'bou.outfit.1': "Sleeves",
+  'bou.outfit.2': "Suit",
+  'bou.outfit.3': "Stripes",
+  'bou.outfit.4': "Overalls",
+  'bou.accent': "Second colour",
 };
