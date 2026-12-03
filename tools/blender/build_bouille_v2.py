@@ -321,7 +321,11 @@ def sweep_tube(bm, pts, ups, wfun, tfun, seg=14):
     for i in range(n):
         s = i / (n - 1)
         T = (pts[min(n - 1, i + 1)] - pts[max(0, i - 1)]).normalized()
-        N = (ups[i] - T * ups[i].dot(T)).normalized()
+        N = ups[i] - T * ups[i].dot(T)
+        if N.length < 0.25:
+            # « up » presque parallèle à la mèche : n'importe quelle perpendiculaire stable
+            N = T.cross(Vector((1, 0, 0)) if abs(T.x) < 0.8 else Vector((0, 1, 0)))
+        N = N.normalized()
         B = T.cross(N).normalized()
         w, t = wfun(s), tfun(s)
         ring = []
@@ -411,7 +415,7 @@ def grooves(ob, strength=1.0):
         c.color = (col[0], col[1], float(out[i]), 1.0)
 
 
-def fuse(name, bm, voxel=0.017, ratio=0.35, smooth_iter=6):
+def fuse(name, bm, voxel=0.017, ratio=0.35, smooth_iter=6):  # noqa: E302
     """Fusionne les mèches en une masse : remaillage voxel, lissage, allègement."""
     ob = mesh_from_bm(name, bm)
     bpy.context.view_layer.objects.active = ob
@@ -482,6 +486,7 @@ def build_hair(num, spec):
 
     if spec.get('curly'):
         return build_curly(num, spec)
+    shaved = spec.get('shaved', False)
 
     def end_of(ph, inset=2.0):
         """Pointe de la mèche sur la lisière (ou un peu au-dessus). Avec une raie de côté, le grand côté
@@ -496,7 +501,7 @@ def build_hair(num, spec):
     # 1) Couche principale : des mèches tout autour de la tête
     step = 11 if longz is not None else 13
     front_open = 40 if fringe else 0  # la frange a ses propres mèches
-    for k in range(int(360 / step)):
+    for k in range(0 if shaved or flow == 'front' else int(360 / step)):
         ph = -180 + step * (k + 0.5) + rnd.uniform(-2, 2)
         if abs(wrap(ph)) < front_open:
             continue
@@ -535,6 +540,19 @@ def build_hair(num, spec):
             s2 = start if flow != 'part' else unit_dir(math.radians(30), math.radians(part + (3 if wrap(ph2 - part) > 0 else -3)))
             lock(bm, slerp(s2, end2, 0.35), end2, w * 1.1, t * 0.9, lift=0.12, bulge=0.1, curl=0.04)
 
+    if flow == 'front':
+        for k in range(26):
+            ph = -180 + 360 * (k + 0.5) / 26
+            a = abs(wrap(ph))
+            if a < 100:
+                start = unit_dir(math.radians(F + 2 + 0.1 * a), math.radians(ph))
+                ph_b = (180 - a * 0.55) * (1 if ph >= 0 else -1)
+            else:
+                start = unit_dir(math.radians(16), math.radians(ph * 0.4 + (90 if ph > 0 else -90) * 0))
+                ph_b = ph
+            end = end_of(ph_b, 3)
+            lock(bm, start, end, w * 1.2, t, lift=0.06, bulge=0.07, curl=-0.02, tip='round')
+
     # 2) Frange
     if fringe:
         if fringe in ('blunt', 'bowl'):
@@ -542,7 +560,7 @@ def build_hair(num, spec):
             for ph in phs:
                 s0 = unit_dir(math.radians(22), math.radians(ph * 0.5))
                 e = unit_dir(math.radians(F), math.radians(ph))
-                lock(bm, s0, e, w * (1.35 if fringe == 'blunt' else 1.45), t * 1.2, lift=0.09, bulge=0.1, curl=0.0, tip='blunt')
+                lock(bm, s0, e, w * (1.7 if fringe == 'blunt' else 1.8), t * 1.25, lift=0.09, bulge=0.1, curl=0.0, tip='blunt')
         elif fringe == 'curtain':
             for side in (-1, 1):
                 for i, ph in enumerate((8, 22, 36)):
@@ -605,11 +623,13 @@ def build_hair(num, spec):
                 tie_p = surface_point(math.radians(30), math.radians(168), 0.12)[0]
                 path = [tie_p, tie_p + Vector((0.08, 0.32, 0.06)), tie_p + Vector((0.2, 0.55, -0.35)), tie_p + Vector((0.18, 0.5, -0.95)), tie_p + Vector((0.08, 0.4, -1.3))]
             else:
-                path = [tie_p, tie_p + Vector((sd * 0.2, 0.0, -0.05)), tie_p + Vector((sd * 0.38, 0.02, -0.4)), tie_p + Vector((sd * 0.36, 0.06, -0.8)), tie_p + Vector((sd * 0.26, 0.1, -1.05))]
-            for j, off in enumerate((-0.07, 0.0, 0.07)):
+                path = [tie_p, tie_p + Vector((sd * 0.16, 0.0, -0.06)), tie_p + Vector((sd * 0.3, 0.03, -0.32)), tie_p + Vector((sd * 0.26, 0.06, -0.62)), tie_p + Vector((sd * 0.14, 0.08, -0.76))]
+            for j, off in enumerate((-0.09, 0.0, 0.09)):
                 pts = [pp + Vector((0, off, 0)) if sd else pp + Vector((off, 0, 0)) for pp in path]
                 ups = [Vector((sd, 0, 0)) if sd else Vector((0, 1, 0))] * len(pts)
-                sweep_tube(bm, pts, ups, lambda s: 0.12 * (1 - 0.7 * s ** 1.5) + 0.01, lambda s: 0.1 * (1 - 0.7 * s ** 1.5) + 0.01)
+                big = 1.0 if sd else 1.15
+                sweep_tube(bm, pts, ups, lambda s, big=big: big * (0.16 * (1 - 0.55 * s ** 1.6) + 0.02) * (0.75 + 0.25 * math.sin(math.pi * min(1, 0.3 + s))),
+                           lambda s, big=big: big * (0.14 * (1 - 0.55 * s ** 1.6) + 0.02))
             # Élastique
             ax = Vector((sd, 0, 0)) if sd else Vector((0, 0.6, 0.3)).normalized()
             q = Vector((0, 0, 1)).rotation_difference(ax)
@@ -623,73 +643,76 @@ def build_hair(num, spec):
             pts = [p - nrm * 0.04 + up * (0.38 * s) for s in (0, 0.33, 0.66, 1.0)]
             sweep_tube(bm, pts, [Vector((1, 0, 0))] * 4, lambda s: 0.06 * (1 - s ** 1.3) + 0.01, lambda s: 0.14 * (1 - s ** 1.3) + 0.01)
 
-    hair = fuse(name, bm, smooth_iter=10)
+    hair = fuse(name, bm, smooth_iter=16)
     set_zone_colors(hair, lambda co: ZONES['hair'])
     grooves(hair)
     LOCKS.clear()
     return hair, (F, S_, B)
 
 
+def curl_loop(bm, p, n, down, R, w, t, turn=1.6, roll=0.0):
+    """Boucle : une mèche courte qui sort du crâne et s'enroule sur elle-même (arc de cercle de `turn` tours/2)."""
+    side = n.cross(down).normalized()
+    d = (down * math.cos(roll) + side * math.sin(roll)).normalized()
+    pts, ups = [], []
+    N = 20
+    for i in range(N):
+        a = math.pi * turn * i / (N - 1)
+        q = p + n * R * (1 - math.cos(a)) + d * R * math.sin(a) + side * 0.02 * a
+        pts.append(q)
+        ups.append((n * math.cos(a) - d * math.sin(a)).normalized().cross(side).normalized() if False else side)
+    sweep_tube(bm, pts, ups, lambda s: w * (0.85 + 0.15 * math.sin(math.pi * s)) * (1 - 0.35 * smooth01((s - 0.8) / 0.2)),
+               lambda s: t * (1 - 0.35 * smooth01((s - 0.8) / 0.2)), seg=12)
+
+
 def build_curly(num, spec):
-    """Boucles (10, 21, 22) : grosses boucles fusionnées en une masse bosselée (comme la sculpture Meshy)."""
+    """Bouclés (10, 21, 22) : de vraies boucles enroulées, serrées, fusionnées en une masse bosselée."""
     name = f'hair_{num}'
     rnd = random.Random(num * 7 + 3)
     bm = bmesh.new()
     F, S_, B = spec['hl']
     hl = hairline_of(F, S_, B)
     afro = spec.get('afro')
-
-    def blob(theta, phi, w, l, t, lift=0.08, tilt=0.12, twist=0.0, hang=0.5, fat=0.35):
-        p, n = surface_point(theta, phi, lift)
-        q = clump_frame(theta, phi, n, tilt, twist)
-        down = q @ Vector((0, 0, -1))
-        teardrop(bm, p + down * l * hang, q, w, t, l, fat)
-
-    rows = [(6, 3), (24, 7), (44, 10), (64, 12), (84, 13), (104, 13), (122, 12)]
-    for ri, (tdeg, n) in enumerate(rows):
-        th = math.radians(tdeg)
-        for k in range(n):
-            phi = 2 * math.pi * (k + (0.5 if ri % 2 else 0) + rnd.uniform(-0.12, 0.12)) / n
-            if th + 0.4 > hl(phi):
-                continue
-            sc = 1 + rnd.uniform(-0.12, 0.12)
-            lift = (0.34 - 0.14 * tdeg / 120) if afro else 0.07
-            # Boucle : une goutte courte qui s'enroule (deux gouttes décalées)
-            blob(th, phi, 0.21 * sc, 0.3 * sc, 0.17 * sc, lift=lift + 0.02 * rnd.random(), tilt=0.25, twist=rnd.uniform(-0.5, 0.5), fat=0.3)
-            blob(th + 0.05, phi + 0.06, 0.15 * sc, 0.2 * sc, 0.13 * sc, lift=lift + 0.08, tilt=0.6, twist=rnd.uniform(-0.6, 0.6), hang=0.9, fat=0.2)
-    for ph in [-56, -34, -12, 10, 32, 54]:
-        phi = math.radians(ph + rnd.uniform(-4, 4))
-        sc = 1 + rnd.uniform(-0.1, 0.12)
-        blob(math.radians(62 + rnd.uniform(-3, 3)), phi, 0.19 * sc, 0.28 * sc, 0.15 * sc, lift=0.08 + (0.1 if afro else 0), tilt=0.15,
-             twist=rnd.uniform(-0.4, 0.4), hang=0.6, fat=0.45)
-    if afro:
-        for tdeg, n in [(20, 8), (45, 12), (70, 15), (95, 16), (118, 14)]:
-            for k in range(n):
-                phi = 2 * math.pi * (k + rnd.uniform(-0.2, 0.2)) / n
-                if math.radians(tdeg) + 0.3 > hl(phi):
+    layers = [0.04, 0.2, 0.36] if afro else [0.04]
+    R0 = 0.11 if not afro else 0.13
+    for li, lift0 in enumerate(layers):
+        rows = [(4, 2), (18, 7), (32, 11), (46, 14), (60, 16), (74, 18), (88, 19), (102, 19), (116, 18), (130, 16), (144, 13)]
+        for ri, (tdeg, cnt) in enumerate(rows):
+            th = math.radians(tdeg)
+            for k in range(cnt):
+                ph = 2 * math.pi * (k + (0.5 if (ri + li) % 2 else 0) + rnd.uniform(-0.2, 0.2)) / cnt
+                lim = hl(ph) - (math.radians(4) if not afro else -math.radians(6 * li))
+                if th > lim:
                     continue
+                # Afro : les couches extérieures s'écartent du visage (ouverture ronde)
+                if afro and li and abs(wrap(math.degrees(ph))) < 50 and tdeg > 50 - 14 * li:
+                    continue
+                p, n = surface_point(th + math.radians(rnd.uniform(-3, 3)), ph, lift0 + 0.02 * rnd.random())
+                q = clump_frame(th, ph, n, 0.0, 0.0)
+                down = q @ Vector((0, 0, -1))
                 sc = 1 + rnd.uniform(-0.15, 0.15)
-                blob(math.radians(tdeg), phi, 0.27 * sc, 0.32 * sc, 0.26 * sc, lift=0.5 - 0.1 * tdeg / 120, tilt=0.6, twist=rnd.uniform(-0.6, 0.6), fat=0.15, hang=0.2)
+                curl_loop(bm, p, n, down, R0 * sc, 0.085 * sc, 0.07 * sc, turn=rnd.uniform(1.3, 1.8), roll=rnd.uniform(-1.4, 1.4))
     if spec.get('long') is not None:
         zend = spec['long']
-        for k in range(20):
-            ph = -180 + 18 * (k + 0.5)
-            if abs(wrap(ph)) < 58:
+        for k in range(24):
+            ph = -180 + 15 * (k + 0.5)
+            if abs(wrap(ph)) < 56:
                 continue
             phi = math.radians(ph)
             out = Vector((math.sin(phi), -math.cos(phi) * 0.95, 0)).normalized()
-            z = 0.1
+            z = 0.0
             j = 0
-            while z > zend + 0.1:
-                c = out * (1.08 + 0.05 * (j % 2) + 0.1 * max(0, -z - 0.5)) + Vector((0, 0, z - 0.14))
-                q = Vector((0, 0, -1)).rotation_difference(Vector((0, 0, -1)))
+            while z > zend + 0.12:
+                spread = 1.06 + 0.09 * max(0, -z - 0.4)
+                p = out * spread + Vector((0, 0, z))
                 side = out.cross(Vector((0, 0, -1))).normalized()
-                mq = Matrix((side, side.cross(Vector((0, 0, -1))).normalized(), Vector((0, 0, 1)))).transposed().to_quaternion()
-                teardrop(bm, c + side * 0.05 * (1 if j % 2 else -1), mq, 0.2, 0.17, 0.28, 0.3)
-                z -= 0.26
+                curl_loop(bm, p + side * 0.04 * (1 if j % 2 else -1), out, Vector((0, 0, -1)), 0.11, 0.09, 0.075,
+                          turn=rnd.uniform(1.3, 1.7), roll=rnd.uniform(-1.0, 1.0))
+                z -= 0.17
                 j += 1
-    hair = fuse(name, bm, voxel=0.016, ratio=0.3, smooth_iter=4)
+    hair = fuse(name, bm, voxel=0.016, ratio=0.3, smooth_iter=6)
     set_zone_colors(hair, lambda co: ZONES['hair'])
+    grooves(hair, 0.8)
     LOCKS.clear()
     return hair, (F, S_, B)
 

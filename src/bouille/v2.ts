@@ -268,6 +268,8 @@ export class BouilleV2 {
   private head = new THREE.Group();
   private pivots: Record<'arm_L' | 'arm_R' | 'leg_L' | 'leg_R', THREE.Group> = {} as never;
   private hair: THREE.Mesh | null = null;
+  /** Haut de la coiffure (pour le cadrage : afro, chignons…) */
+  top = META.top;
   private hairNum = -1;
   private faceCanvas = document.createElement('canvas');
   private faceTex: THREE.CanvasTexture;
@@ -347,7 +349,10 @@ export class BouilleV2 {
     if (this.hairNum !== n) return;
     if (this.hair) this.head.remove(this.hair);
     this.hair = null;
+    this.top = 1.02;
     if (!geo) return;
+    geo.computeBoundingBox();
+    this.top = Math.max(1.02, geo.boundingBox!.max.y);
     const m = new THREE.Mesh(geo, this.mat);
     const out = new THREE.Mesh(geo, this.outMat);
     out.renderOrder = -1;
