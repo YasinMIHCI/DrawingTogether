@@ -704,7 +704,15 @@ export class Bouille3D {
       const s = PAINT_SHEETS[sheet];
       return { sheet, x: ((xs - PAINT_BOX.x) / PAINT_BOX.s) * s.w, y: ((ys - PAINT_BOX.y) / PAINT_BOX.s) * s.h };
     }
-    if (name.startsWith('hair_')) return null;
+    if (name.startsWith('hair_')) {
+      // Sur les cheveux : calque de la tête (devant / derrière), collé sur les cheveux à l'affichage
+      const local = (h.object as THREE.Mesh).worldToLocal(h.point.clone());
+      const sheet: PaintSheet = local.z < -0.05 ? 'flatHead' : 'flatFace';
+      const xs = sheet === 'flatHead' ? 100 - local.x * 62 : 100 + local.x * 62;
+      const ys = 100 - local.y * 74;
+      const s = PAINT_SHEETS[sheet];
+      return { sheet, x: ((xs - FLAT_HEAD_BOX.x) / FLAT_HEAD_BOX.s) * s.w, y: ((ys - FLAT_HEAD_BOX.y) / FLAT_HEAD_BOX.s) * s.h };
+    }
     const back = (h.face?.normal.z ?? 1) < 0;
     const sheet: PaintSheet = back ? 'back' : 'body';
     const ox = p.x * 1.244;

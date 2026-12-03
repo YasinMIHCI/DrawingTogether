@@ -65,6 +65,8 @@
   let mirror3d = $state(false);
   let undo3d: Record<PaintSheet, ImageData>[] = [];
   const SHEETS: PaintSheet[] = ['face', 'head', 'body', 'back'];
+  /** En peinture 3D, les cheveux se peignent dans les calques de la tête */
+  const SHEETS3D: PaintSheet[] = [...SHEETS, 'flatFace', 'flatHead'];
   const ALL_SHEETS = Object.keys(PAINT_SHEETS) as PaintSheet[];
   const brush3d = $derived<Brush | null>(painting3d ? { color: eraser3d ? null : color3d, size: size3d, mirror: mirror3d } : null);
   const FLAT: Record<string, PaintSheet> = { face: 'flatFace', head: 'flatHead', body: 'flatBody', back: 'flatBack' };
@@ -95,7 +97,7 @@
   function snapshot3d() {
     if (!engine) return;
     const snap = {} as Record<PaintSheet, ImageData>;
-    for (const k of SHEETS) {
+    for (const k of SHEETS3D) {
       const c = engine.sheets.canvases[k];
       snap[k] = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
     }
@@ -104,7 +106,7 @@
   function undoStroke() {
     const snap = undo3d.pop();
     if (!snap || !engine) return;
-    for (const k of SHEETS) engine.sheets.canvases[k].getContext('2d')!.putImageData(snap[k], 0, 0);
+    for (const k of SHEETS3D) engine.sheets.canvases[k].getContext('2d')!.putImageData(snap[k], 0, 0);
     engine.refreshPaint();
     undo3d = [...undo3d];
   }
@@ -114,12 +116,12 @@
     if (!e) return;
     if (!save) {
       // On recharge les peintures d'origine
-      for (const k of SHEETS) e.sheets.remember(k, '\u0000');
+      for (const k of SHEETS3D) e.sheets.remember(k, '\u0000');
       e.set($state.snapshot(b) as BouilleData, { view, expr });
       return;
     }
     edit(() => {
-      for (const k of SHEETS) {
+      for (const k of SHEETS3D) {
         const v = e.sheets.export(k);
         const key = PAINT_SHEETS[k].key;
         if (v) (b as unknown as Record<string, string>)[key] = v;

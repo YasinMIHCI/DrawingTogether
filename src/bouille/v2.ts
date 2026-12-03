@@ -33,6 +33,10 @@ export interface V2Uniforms {
   uSBody: { value: THREE.Texture | null };
   uSBack: { value: THREE.Texture | null };
   uPB: { value: THREE.Vector3 };
+  uSFlatF: { value: THREE.Texture | null };
+  uSFlatH: { value: THREE.Texture | null };
+  uFB: { value: THREE.Vector3 };
+  uHasFlat: { value: number };
 }
 
 const BODY_GLSL = /* glsl */ `
@@ -97,12 +101,17 @@ uniform sampler2D uSHead;
 uniform sampler2D uSBody;
 uniform sampler2D uSBack;
 uniform vec3 uPB; // cadre de la peinture du visage (repère 2D : x, y, taille)
+// Calques de la tête collés sur la tête ET les cheveux (dessiner par-dessus les cheveux) : 1 tête, 3 oreilles/nez, 4 cheveux
+uniform sampler2D uSFlatF;
+uniform sampler2D uSFlatH;
+uniform vec3 uFB; // cadre des calques de la tête (repère 2D)
+uniform float uHasFlat;
 vec4 sheet(sampler2D t, vec2 st) {
   if (st.x < 0.0 || st.y < 0.0 || st.x > 1.0 || st.y > 1.0) return vec4(0.0);
   return texture2D(t, st);
 }
 vec4 paintAt() {
-  if (uPart > 0.5 && uPart < 1.5 || uPart > 2.5) {
+  if (uPart > 0.5 && uPart < 1.5 || uPart > 2.5 && uPart < 3.5) {
     // Repère 2D de la tête : x = 100 + 62·x, y = 100 − 74·y
     float ys = 100.0 - vR.y * 74.0;
     bool back = uPart < 1.5 && vR.z < -0.05;
@@ -119,6 +128,14 @@ vec4 paintAt() {
     return back ? sheet(uSBack, st) : sheet(uSBody, st);
   }
   return vec4(0.0);
+}
+vec4 flatAt() {
+  if (uHasFlat < 0.5 || !(uPart > 0.5 && uPart < 1.5 || uPart > 2.5)) return vec4(0.0);
+  bool back = vP.z < -0.05;
+  float xs = back ? 100.0 - vP.x * 62.0 : 100.0 + vP.x * 62.0;
+  float ys = 100.0 - vP.y * 74.0;
+  vec2 st = vec2((xs - uFB.x) / uFB.z, (ys - uFB.y) / uFB.z);
+  return back ? sheet(uSFlatH, st) : sheet(uSFlatF, st);
 }
 void main() {
   int z = int(floor(vC.r * 8.0));
@@ -156,6 +173,9 @@ void main() {
     // Traits du visage : posés sur la peau, à peine ombrés
     col = mix(col, f.rgb * mix(0.86, 1.0, k), f.a);
   }
+  // Calques de la tête : par-dessus tout, cheveux compris (comme en 2D)
+  vec4 fl = flatAt();
+  col = mix(col, fl.rgb * mix(0.82, 1.0, k), fl.a);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -385,6 +405,9 @@ export class BouilleV2 {
       uShaved: { value: 0 },
       uSFace: { value: null }, uSHead: { value: null }, uSBody: { value: null }, uSBack: { value: null },
       uPB: { value: new THREE.Vector3(PAINT_BOX.x, PAINT_BOX.y, PAINT_BOX.s) },
+      uSFlatF: { value: null }, uSFlatH: { value: null },
+      uFB: { value: new THREE.Vector3(FLAT_HEAD_BOX.x, FLAT_HEAD_BOX.y, FLAT_HEAD_BOX.s) },
+      uHasFlat: { value: 0 },
     };
     if (sheets) {
       for (const k of Object.keys(sheets) as PaintSheet[]) {
@@ -397,10 +420,12 @@ export class BouilleV2 {
       this.u.uSHead.value = this.sheetTex.head ?? null;
       this.u.uSBody.value = this.sheetTex.body ?? null;
       this.u.uSBack.value = this.sheetTex.back ?? null;
+      this.u.uSFlatF.value = this.sheetTex.flatFace ?? null;
+      this.u.uSFlatH.value = this.sheetTex.flatHead ?? null;
     }
     const mk = (part: number, face = 0, defines: Record<string, string> = {}) =>
       new THREE.ShaderMaterial({ uniforms: { ...this.u, uBody: this.bodyU, uUseFace: { value: face }, uPart: { value: sheets ? part : 0 } }, vertexShader: vert, fragmentShader: frag, defines });
-    this.mat = mk(0);
+    this.mat = mk(4); // cheveux
     this.faceMat = mk(1, 1);
     this.bodyMat = mk(2);
     this.torsoMat = mk(2, 0, { TORSO: '' });
@@ -472,8 +497,10 @@ export class BouilleV2 {
       this.flats.push(m);
     };
     const cy = (100 - (f.y + f.s / 2)) / 74;
-    plane(t.flatFace, f.s / 62, f.s / 74, cy, 0.97, false, this.head);
-    plane(t.flatHead, f.s / 62, f.s / 74, cy, -0.97, true, this.head);
+    // Le dessin est collé sur la tête et les cheveux (flatAt dans le shader) ; ces plans, cachés au milieu de la tête,
+    // ne montrent que ce qui dépasse (chapeau, mèches dessinées…)
+    plane(t.flatFace, f.s / 62, f.s / 74, cy, -0.15, false, this.head);
+    plane(t.flatHead, f.s / 62, f.s / 74, cy, 0.15, true, this.head);
     plane(t.flatBody, 2.25, 2.87, -0.66 - 2.87 / 2, 0.45, false, this.root);
     plane(t.flatBack, 2.25, 2.87, -0.66 - 2.87 / 2, -0.45, true, this.root);
   }
@@ -550,6 +577,7 @@ export class BouilleV2 {
     if (this.nose) this.nose.visible = !features && b.nose.s >= 0;
     this.setBody(b.body.h, b.body.w);
     this.flatTop = b.flatFace || b.flatHead ? (100 - FLAT_HEAD_BOX.y) / 74 : 0;
+    this.u.uHasFlat.value = 1; // toujours : on voit aussi les coups de pinceau en cours
     const ctx = this.faceCanvas.getContext('2d')!;
     if (features) {
       ctx.clearRect(0, 0, FACE, FACE);
