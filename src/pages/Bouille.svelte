@@ -16,6 +16,8 @@
   import Bouille3DView from '../ui/bouille/Bouille3DView.svelte';
   import { bouilleStill } from '../bouille/stills';
   import BouilleImg from '../components/BouilleImg.svelte';
+  import BouilleLibrary from '../ui/bouille/BouilleLibrary.svelte';
+  import { decodeShare } from '../bouille/library';
   import { PAINT_SHEETS, type PaintSheet } from '../bouille/model';
   import type { Bouille3D, Brush } from '../bouille/three3d';
   import { EXPRESSIONS, type Expression } from '../bouille/render';
@@ -26,6 +28,22 @@
 
   // #/bouille/new : juste après l'inscription, on part d'une Bouille au hasard
   const welcome = router.param === 'new';
+  /** Mes Bouilles (modèles, enregistrées, partage) : onglet ouvert, ou fermé */
+  let library = $state<null | 'start' | 'saved' | 'share'>(welcome ? 'start' : null);
+  function pick(nb: BouilleData) {
+    edit(() => (b = nb));
+    library = null;
+  }
+  // Lien partagé (#/bouille/B1…) : on propose d'ouvrir la Bouille reçue
+  $effect(() => {
+    const p = router.param;
+    if (!p?.startsWith('B1')) return;
+    decodeShare(p).then((nb) => {
+      history.replaceState(null, '', '#/bouille');
+      if (nb && confirm(t('lib.importAsk'))) edit(() => (b = nb));
+      else if (!nb) alert(t('lib.badCode'));
+    });
+  });
   let b = $state<BouilleData>((!welcome && parseBouille(settings.bouille)) || (welcome ? randomBouille() : defaultBouille()));
   let saved = settings.bouille ?? stringifyBouille(defaultBouille());
   let past = $state<string[]>([]);
@@ -304,6 +322,7 @@
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
     <button class="tool wide" onclick={() => edit(() => (b = randomBouille()))}>🎲 <span class="lbl">{t('bou.random')}</span></button>
+    <button class="tool wide" onclick={() => (library = 'start')} aria-haspopup="dialog">📚 <span class="lbl">{t('lib.title')}</span></button>
     <div class="seg" role="group" aria-label="2D / 3D">
       <button aria-pressed={!mode3d} onclick={() => (mode3d = false)}>2D</button>
       <button aria-pressed={mode3d} onclick={() => (mode3d = true)}>3D</button>
@@ -702,6 +721,10 @@
 {#if painting}
   <FacePaint bouille={b} {sheet} {guide} oncancel={() => (painting = false)}
     onsave={(p) => { edit(() => { const k = PAINT_SHEETS[sheet].key; if (p) (b as unknown as Record<string, string>)[k] = p; else delete (b as unknown as Record<string, string>)[k]; }); painting = false; }} />
+{/if}
+
+{#if library}
+  <BouilleLibrary bouille={b} tab={library} onpick={pick} onclose={() => (library = null)} />
 {/if}
 
 {#if choosing}
