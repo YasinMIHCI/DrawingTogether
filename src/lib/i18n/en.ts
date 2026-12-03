@@ -920,4 +920,5 @@ export const en: Dict = {
   'bou.autoColor': "Automatic colour",
   'bou.q': "Stretch",
   'bou.hintMove': "Drag on the face to move this feature.",
+  'bou.cat.hat': "Hat",
 };

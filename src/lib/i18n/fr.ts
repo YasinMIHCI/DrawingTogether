@@ -918,4 +918,5 @@ export const fr = {
   'bou.autoColor': "Couleur automatique",
   'bou.q': "Étirement",
   'bou.hintMove': "Fais glisser sur le visage pour déplacer ce trait.",
+  'bou.cat.hat': "Chapeau",
 } as const;

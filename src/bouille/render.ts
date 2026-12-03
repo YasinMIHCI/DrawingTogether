@@ -1,5 +1,5 @@
 import { hair2d } from './hair2d';
-import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, accentOf, colorOf, traitScale, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
+import { CLOTH, EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, accentOf, colorOf, traitScale, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
 /**
  * Dessin d'une Bouille en SVG (chaîne). Repère : tête centrée en (100, 100), crâne de 38 à 162 en x,
@@ -378,13 +378,61 @@ function body(b: BouilleData, view: View, skin: string, id: string): { svg: stri
   return { svg, bottom: tb - 6 + legL + 7 };
 }
 
+// ---------- Couvre-chefs ----------
+
+/** Couvre-chef : `back` derrière la tête (capuche), `front` par-dessus la coiffure. */
+function hatLayers(p: Part, color: string): { back: string; front: string } {
+  if (!p.s) return { back: '', front: '' };
+  const dark = shade(color, -0.25);
+  const light = shade(color, 0.35);
+  const st = `stroke="${OUT}" stroke-width="2.3" stroke-linejoin="round"`;
+  const [sx, sy] = traitScale({ ...p, q: 0 });
+  const tf = (svg: string) =>
+    `<g transform="translate(100 ${70 + p.y * 2.5}) rotate(${p.r * 5}) scale(${sx.toFixed(3)} ${sy.toFixed(3)}) translate(-100 -70)">${svg}</g>`;
+  switch (p.s) {
+    case 1: // casquette
+      return { back: '', front: tf(
+        `<path d="M32 76C28 16 66 4 100 4C134 4 172 16 168 76Z" fill="${color}" ${st}/>` +
+        `<path d="M100 4V72M60 12Q72 40 70 74M140 12Q128 40 130 74" fill="none" stroke="${dark}" stroke-width="1.6"/>` +
+        `<circle cx="100" cy="5" r="5" fill="${dark}" ${st}/>` +
+        `<path d="M36 72Q100 58 164 72Q156 92 100 92Q44 92 36 72Z" fill="${dark}" ${st}/>`) };
+    case 2: // bonnet
+      return { back: '', front: tf(
+        `<path d="M30 80C26 22 64 2 100 2C136 2 174 22 170 80Z" fill="${color}" ${st}/>` +
+        `<path d="M26 64Q100 52 174 64L174 88Q100 78 26 88Z" fill="${light}" ${st}/>` +
+        `<path d="M44 64V86M62 60V82M80 58V80M100 58V80M120 58V80M138 60V82M156 64V86" stroke="${shade(light, -0.12)}" stroke-width="2"/>` +
+        `<circle cx="100" cy="-2" r="14" fill="${light}" ${st}/>`) };
+    case 3: // chapeau
+      return { back: '', front: tf(
+        `<ellipse cx="100" cy="70" rx="88" ry="13" fill="${dark}" ${st}/>` +
+        `<path d="M50 70L58 8Q100 -4 142 8L150 70Q100 80 50 70Z" fill="${color}" ${st}/>` +
+        `<path d="M52 56Q100 64 148 56L150 68Q100 76 50 68Z" fill="${dark}"/>`) };
+    case 4: // serre-tête
+      return { back: '', front: tf(
+        `<path d="M34 96C30 32 66 12 100 12C134 12 170 32 166 96" fill="none" stroke="${OUT}" stroke-width="12" stroke-linecap="round"/>` +
+        `<path d="M34 96C30 32 66 12 100 12C134 12 170 32 166 96" fill="none" stroke="${color}" stroke-width="7.5" stroke-linecap="round"/>`) };
+    case 5: // nœud
+      return { back: '', front: tf(
+        `<g transform="translate(140 26) rotate(18)"><path d="M0 0L-26 -16Q-32 0 -26 16Z" fill="${color}" ${st}/><path d="M0 0L26 -16Q32 0 26 16Z" fill="${color}" ${st}/>` +
+        `<path d="M-20 -8L-6 0L-20 8M20 -8L6 0L20 8" fill="none" stroke="${dark}" stroke-width="1.6"/><circle r="7" fill="${dark}" ${st}/></g>`) };
+    case 6: // capuche
+      return {
+        back: tf(`<path d="M10 210L14 110C8 30 60 -8 100 -8C140 -8 192 30 186 110L190 210Z" fill="${dark}" ${st}/>`),
+        front: tf(`<path d="M22 150C14 60 58 8 100 8C142 8 186 60 178 150" fill="none" stroke="${OUT}" stroke-width="16" stroke-linecap="round"/>` +
+          `<path d="M22 150C14 60 58 8 100 8C142 8 186 60 178 150" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round"/>`),
+      };
+    default:
+      return { back: '', front: '' };
+  }
+}
+
 // ---------- Assemblage ----------
 
 let counter = 0;
 
 const VIEWBOX: Partial<Record<Category, string>> = {
   brows: '64 78 72 30', eyes: '62 96 76 32', nose: '84 114 32 30', mouth: '78 134 44 30', must: '74 128 52 26',
-  glasses: '54 90 92 44', beard: '28 96 144 104', mark: '26 60 148 124', face: '22 14 156 176',
+  glasses: '54 90 92 44', hat: '-8 -24 216 130', beard: '28 96 144 104', mark: '26 60 148 124', face: '22 14 156 176',
 };
 
 export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
@@ -417,6 +465,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
       .join('');
   };
   const sc = (p: Part) => traitScale(p).map((v) => v.toFixed(3)).join(' ');
+  const hat = hatLayers(b.hat, colorOf(b.hat, CLOTH));
 
   const hair = hair2d(b.hair.s, hairC, skin, id);
   const flip = b.hair.f ? 'translate(200 0) scale(-1 1)' : '';
@@ -434,6 +483,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     }
   } else {
     // Cheveux de derrière (longs, queues, chignons) : derrière le corps
+    if (!only || only === 'hat') parts.push(hat.back);
     if (!only || only === 'hair') parts.push(`<g transform="translate(${-turn * 3} 0) ${flip}">${hair.back}</g>`);
     if (!only || only === 'body') parts.push(`<g transform="translate(${-turn * 2} 0)">${bod.svg}</g>`);
   }
@@ -475,6 +525,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   if (show('must')) feats.push(`<g transform="translate(100 ${mustY}) scale(${sc(b.must)})">${mustache(b.must.s, b.must.k ?? hairC)}</g>`);
   if (feats.length) parts.push(`<g transform="translate(${tx} 0)">${feats.join('')}</g>`);
   if (!fo && (!only || only === 'hair')) parts.push(`<g transform="translate(${turn * 3} 0) ${flip}">${hair.front}</g>`);
+  if (!fo && (!only || only === 'hat')) parts.push(`<g transform="translate(${turn * 3} 0)">${hat.front}</g>`);
   if ((!fo || opt.withGlasses) && show('glasses')) parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${sc(b.glasses)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / traitScale(b.glasses)[0])}</g>`);
 
   // Calque plat du visage : posé par-dessus tout, il peut dépasser de la tête

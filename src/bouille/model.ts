@@ -27,6 +27,7 @@ export interface BouilleData {
   must: Part;
   glasses: Part;
   mark: Part; // grain de beauté, taches de rousseur, joues…
+  hat: Part; // couvre-chef : 0 aucun, 1 casquette, 2 bonnet, 3 chapeau, 4 serre-tête, 5 nœud, 6 capuche
   body: { h: number; w: number; c: number; p: number; ck?: string; pk?: string; o?: number; a?: number; ak?: string }; // taille, carrure, haut, bas (+ couleurs libres), tenue et couleur secondaire
   /** Peinture sur le visage : image PNG (data URL en local, ou adresse publique une fois envoyée) */
   paint?: string;
@@ -69,7 +70,7 @@ export function isSafePaint(v: unknown): v is string {
     (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v) || /^https:\/\/[a-z0-9.-]+\/storage\/v1\/object\/public\/avatars\/[\w\-/.]+(\?v=\d+)?$/.test(v));
 }
 
-export type Category = 'face' | 'hair' | 'brows' | 'eyes' | 'nose' | 'mouth' | 'beard' | 'must' | 'glasses' | 'mark' | 'body';
+export type Category = 'face' | 'hair' | 'brows' | 'eyes' | 'nose' | 'mouth' | 'beard' | 'must' | 'glasses' | 'mark' | 'hat' | 'body';
 
 export const SKIN = ['#ffe4cc', '#fcd5b0', '#f6c393', '#eaae7b', '#d69766', '#bb7c4c', '#9a643d', '#734a2d', '#ffdcd2', '#f3cba6'];
 export const HAIR = ['#2b2523', '#4a2f23', '#6e4426', '#9a6a3c', '#d9b263', '#efe3c4', '#b0452a', '#d9772f', '#8f8f8f', '#f2f2f2', '#3c6fd1', '#e07aa8', '#4f9a4a', '#7c4ec4'];
@@ -96,16 +97,16 @@ export const pantsOf = (b: BouilleData) => (b.body.pk && HEX.test(b.body.pk) ? b
 
 /** Nombre de modèles par partie (le 0 vaut « aucun » pour les parties facultatives). */
 export const COUNT: Record<Exclude<Category, 'body'>, number> = {
-  face: 12, hair: 24, brows: 12, eyes: 25, nose: 10, mouth: 20, beard: 7, must: 7, glasses: 9, mark: 8,
+  face: 12, hair: 24, brows: 12, eyes: 25, nose: 10, mouth: 20, beard: 7, must: 7, glasses: 9, mark: 8, hat: 7,
 };
 export const COLORS: Partial<Record<Category, string[]>> = {
-  face: SKIN, hair: HAIR, brows: HAIR, eyes: EYE, mouth: LIP, glasses: GLASS, body: CLOTH,
+  face: SKIN, hair: HAIR, brows: HAIR, eyes: EYE, mouth: LIP, glasses: GLASS, hat: CLOTH, body: CLOTH,
 };
 /** Réglages proposés pour chaque partie. */
 export type Adjust = 'z' | 'q' | 'y' | 'x' | 'r';
 export const ADJUST: Record<Category, Adjust[]> = {
   face: [], hair: [], brows: ['z', 'q', 'y', 'x', 'r'], eyes: ['z', 'q', 'y', 'x', 'r'], nose: ['z', 'q', 'y'], mouth: ['z', 'q', 'y', 'r'],
-  beard: [], must: ['z', 'q', 'y'], glasses: ['z', 'q', 'y'], mark: ['y', 'x'], body: [],
+  beard: [], must: ['z', 'q', 'y'], glasses: ['z', 'q', 'y'], mark: ['y', 'x'], hat: ['z', 'y', 'r'], body: [],
 };
 export const RANGE = { z: 5, q: 5, y: 6, x: 6, r: 4 } as const;
 /** Échelles horizontale et verticale d'un trait (taille z, étirement q) */
@@ -121,7 +122,7 @@ export function defaultBouille(): BouilleData {
   return {
     v: 1,
     face: part(2, 1), hair: { ...part(4, 1), f: false }, brows: part(1, 1), eyes: part(0, 0), nose: part(0),
-    mouth: part(0, 0), beard: part(0), must: part(0), glasses: part(0), mark: part(0),
+    mouth: part(0, 0), beard: part(0), must: part(0), glasses: part(0), mark: part(0), hat: part(0, 0),
     body: { h: 0, w: 0, c: 5, p: 0 },
   };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { EYE, FLAT_HEAD_BOX, HAIR, PAINT_BOX, SKIN, accentOf, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
-import type { Expression } from './render';
+import { CLOTH, EYE, FLAT_HEAD_BOX, HAIR, PAINT_BOX, SKIN, accentOf, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
+import { FACE_SHAPES, type Expression } from './render';
 import type { Pose } from './poses';
 import META from './bouille-v2.json';
 
@@ -16,7 +16,7 @@ export const V2_META = META;
 
 // ---------- Matières ----------
 
-const ZONE_SKIN = 0, ZONE_NOSE = 1, ZONE_HAIR = 2, ZONE_SHIRT = 3, ZONE_PANTS = 4, ZONE_SHOE = 5;
+const ZONE_SKIN = 0, ZONE_NOSE = 1, ZONE_HAIR = 2, ZONE_SHIRT = 3, ZONE_PANTS = 4, ZONE_SHOE = 5, ZONE_HAT = 6;
 
 export interface V2Uniforms {
   uColors: { value: THREE.Color[] };
@@ -45,8 +45,19 @@ export interface V2Uniforms {
 const BODY_GLSL = /* glsl */ `
 // Grandeur / Carrure : le torse s'allonge depuis le cou (y = −0,86), bras et jambes depuis leur pivot
 uniform vec3 uBody; // x = carrure (largeur), y = grandeur (hauteur), z = finesse des bras et jambes
+// Forme du visage : largeur relative du bas de la tête (8 hauteurs, du milieu au menton) et étirement du menton
+uniform float uHW[8];
+uniform float uChin;
 vec3 bodyShape(vec3 p) {
-  #if defined(TORSO)
+  #if defined(HEAD)
+    if (p.y < 0.0) {
+      float u = clamp(-p.y / 1.08, 0.0, 1.0) * 7.0;
+      int i = int(min(floor(u), 6.0));
+      float w = mix(uHW[i], uHW[i + 1], u - float(i));
+      return vec3(p.x * w, p.y * uChin, p.z * mix(1.0, w, 0.5));
+    }
+    return p;
+  #elif defined(TORSO)
     return vec3(p.x * uBody.x, -0.86 + (p.y + 0.86) * uBody.y, p.z * uBody.x);
   #elif defined(LIMB)
     return vec3(p.x * uBody.z, p.y * uBody.y, p.z * uBody.z);
@@ -81,8 +92,8 @@ void main() {
 }`;
 
 const frag = /* glsl */ `
-uniform vec3 uColors[6];
-uniform vec3 uShadow[6];
+uniform vec3 uColors[7];
+uniform vec3 uShadow[7];
 uniform vec3 uLight;
 uniform sampler2D uFace;
 uniform float uUseFace;
@@ -151,6 +162,7 @@ void main() {
   else if (z == 3) { lit = uColors[3]; sh = uShadow[3]; }
   else if (z == 4) { lit = uColors[4]; sh = uShadow[4]; }
   else if (z == 5) { lit = uColors[5]; sh = uShadow[5]; }
+  else if (z == 6) { lit = uColors[6]; sh = uShadow[6]; }
   // Tenue (motif) : manches, costume, rayures, salopette — dessinés sous la peinture de l'éditeur
   if (uOutfit > 0.5 && z == 3) {
     bool limb = false;
@@ -389,12 +401,16 @@ export class BouilleV2 {
   u: V2Uniforms;
   outlineU = { uOutPx: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: new THREE.Color('#1e120d') } };
   private mat: THREE.ShaderMaterial;
+  private matDouble: THREE.ShaderMaterial;
   private faceMat: THREE.ShaderMaterial;
   private bodyMat: THREE.ShaderMaterial;
   private torsoMat: THREE.ShaderMaterial;
   private limbMat: THREE.ShaderMaterial;
   private outTorso: THREE.ShaderMaterial;
   private outLimb: THREE.ShaderMaterial;
+  private outHead: THREE.ShaderMaterial;
+  /** Forme du visage (voir BODY_GLSL : uHW, uChin) */
+  private headU = { uHW: { value: new Array(8).fill(1) as number[] }, uChin: { value: 1 } };
   /** Grandeur / Carrure (voir BODY_GLSL) */
   private bodyU = { value: new THREE.Vector3(1, 1, 1) };
   /** Pivots de repos des bras et des jambes (repère three) */
@@ -418,7 +434,7 @@ export class BouilleV2 {
     this.faceTex.colorSpace = THREE.SRGBColorSpace;
     this.faceTex.flipY = false;
     this.faceTex.anisotropy = 4;
-    const colors = [0, 1, 2, 3, 4, 5].map(() => new THREE.Color());
+    const colors = [0, 1, 2, 3, 4, 5, 6].map(() => new THREE.Color());
     this.u = {
       uColors: { value: colors },
       uShadow: { value: colors.map((c) => c.clone()) },
@@ -451,18 +467,21 @@ export class BouilleV2 {
       this.u.uSFlatH.value = this.sheetTex.flatHead ?? null;
     }
     const mk = (part: number, face = 0, defines: Record<string, string> = {}) =>
-      new THREE.ShaderMaterial({ uniforms: { ...this.u, uBody: this.bodyU, uUseFace: { value: face }, uPart: { value: sheets ? part : 0 } }, vertexShader: vert, fragmentShader: frag, defines });
+      new THREE.ShaderMaterial({ uniforms: { ...this.u, uBody: this.bodyU, ...this.headU, uUseFace: { value: face }, uPart: { value: sheets ? part : 0 } }, vertexShader: vert, fragmentShader: frag, defines });
     this.mat = mk(4); // cheveux
-    this.faceMat = mk(1, 1);
+    this.matDouble = mk(4);
+    this.matDouble.side = THREE.DoubleSide;
+    this.faceMat = mk(1, 1, { HEAD: '' });
     this.bodyMat = mk(2);
     this.torsoMat = mk(2, 0, { TORSO: '' });
     this.limbMat = mk(2, 0, { LIMB: '' });
-    this.earMat = mk(3);
+    this.earMat = mk(3, 0, { HEAD: '' });
     const out = (defines: Record<string, string> = {}) =>
-      new THREE.ShaderMaterial({ uniforms: { ...this.outlineU, uBody: this.bodyU }, vertexShader: outVert, fragmentShader: outFrag, side: THREE.BackSide, defines });
+      new THREE.ShaderMaterial({ uniforms: { ...this.outlineU, uBody: this.bodyU, ...this.headU }, vertexShader: outVert, fragmentShader: outFrag, side: THREE.BackSide, defines });
     this.outMat = out();
     this.outTorso = out({ TORSO: '' });
     this.outLimb = out({ LIMB: '' });
+    this.outHead = out({ HEAD: '' });
     this.root.add(this.head);
     this.ready = this.build();
   }
@@ -493,7 +512,8 @@ export class BouilleV2 {
       const m = new THREE.Mesh(geo, mat);
       this.paintable.push(m);
       if (name === 'nose') this.nose = m;
-      const out = new THREE.Mesh(geo, name === 'torso' ? this.outTorso : limb ? this.outLimb : this.outMat);
+      const headPart = name === 'head' || name === 'ears' || name === 'nose';
+      const out = new THREE.Mesh(geo, name === 'torso' ? this.outTorso : limb ? this.outLimb : headPart ? this.outHead : this.outMat);
       out.renderOrder = -1;
       m.add(out);
       m.name = name;
@@ -572,9 +592,11 @@ export class BouilleV2 {
     if (this.hair) this.head.remove(this.hair);
     this.hair = null;
     this.top = 1.02;
+    this.hairBox.set(new THREE.Vector3(-1.02, -1, -1), new THREE.Vector3(1.02, 1.02, 1));
     if (!geo) return;
     geo.computeBoundingBox();
     this.top = Math.max(1.02, geo.boundingBox!.max.y);
+    this.hairBox.copy(geo.boundingBox!);
     const m = new THREE.Mesh(geo, this.mat);
     m.name = `hair_${n}`;
     const out = new THREE.Mesh(geo, this.outMat);
@@ -598,11 +620,14 @@ export class BouilleV2 {
     c[ZONE_SHIRT].set(shirtOf(b));
     c[ZONE_PANTS].set(pantsOf(b));
     c[ZONE_SHOE].set('#a5603e');
+    c[ZONE_HAT].set(colorOf(b.hat, CLOTH));
     c.forEach((col, i) => this.u.uShadow.value[i].copy(shadowOf(col, i)));
     this.u.uHairDeep.value.copy(c[ZONE_HAIR]).multiplyScalar(0.5);
     // Le nez de l'éditeur est dessiné avec les autres traits : pas de nez en relief en plus
     if (this.nose) this.nose.visible = !features && b.nose.s >= 0;
     this.setBody(b.body.h, b.body.w);
+    this.setFace(b.face.s);
+    this.setHat(b.hat);
     this.u.uOutfit.value = b.body.o ?? 0;
     this.u.uAcc.value.set(accentOf(b));
     this.u.uAccSh.value.copy(shadowOf(this.u.uAcc.value, ZONE_SHIRT));
@@ -618,6 +643,96 @@ export class BouilleV2 {
       ctx.drawImage(features, FACE / 2 - 100 * kx, FACE / 2 - 100 * ky, 200 * kx, 200 * ky);
     } else drawFace(ctx, b, expr);
     this.faceTex.needsUpdate = true;
+  }
+
+  /**
+   * Forme du visage (12 formes du dessin 2D) : le bas de la tête est élargi ou affiné hauteur par hauteur, et le
+   * menton allongé ou raccourci, par rapport à la forme 2 (celle du modèle).
+   */
+  setFace(shape: number) {
+    const REF = 2;
+    const cyRef = FACE_SHAPES[REF][2];
+    const cy = (FACE_SHAPES[shape] ?? FACE_SHAPES[REF])[2];
+    for (let i = 0; i < 8; i++) {
+      const u = Math.min(0.93, i / 7);
+      const a = faceHalfWidth(100 + u * (cy - 100), shape);
+      const r = faceHalfWidth(100 + u * (cyRef - 100), REF);
+      this.headU.uHW.value[i] = r > 1 ? Math.max(0.55, Math.min(1.6, a / r)) : 1;
+    }
+    this.headU.uChin.value = (cy - 100) / (cyRef - 100);
+  }
+
+  private hatGroup: THREE.Group | null = null;
+  /** Encombrement de la coiffure (le couvre-chef la recouvre) */
+  private hairBox = new THREE.Box3(new THREE.Vector3(-1.02, -1, -1), new THREE.Vector3(1.02, 1.02, 1));
+  private hatKey = '';
+  /** Couvre-chef (formes simples, couleur du chapeau, ombré comme le reste, avec contour). */
+  setHat(p: { s: number; z: number; y: number; r: number }) {
+    const key = `${p.s}|${p.z}|${p.y}|${p.r}|${this.top.toFixed(2)}|${this.hairBox.max.x.toFixed(2)}`;
+    if (key === this.hatKey) return;
+    this.hatKey = key;
+    if (this.hatGroup) {
+      this.head.remove(this.hatGroup);
+      this.hatGroup.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    }
+    this.hatGroup = null;
+    if (!p.s) return;
+    const g = new THREE.Group();
+    const T = Math.max(1.05, this.top);
+    const hb = this.hairBox;
+    // Demi-largeur et demi-profondeur de la coiffure au-dessus des oreilles (un peu plus, pour la couvrir)
+    const RX = Math.max(1.1, Math.max(-hb.min.x, hb.max.x) * 1.05);
+    const RZ = Math.max(1.08, Math.max(-hb.min.z, hb.max.z) * 1.04);
+    const add = (geo: THREE.BufferGeometry, pos: [number, number, number], scale: [number, number, number] = [1, 1, 1], rot: [number, number, number] = [0, 0, 0], shade = 1, double = false) => {
+      geo.scale(...scale);
+      geo.rotateX(rot[0]); geo.rotateY(rot[1]); geo.rotateZ(rot[2]);
+      geo.translate(...pos);
+      const n = geo.getAttribute('position').count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) col.set([(ZONE_HAT + 0.5) / 8, shade, 1], i * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const m = new THREE.Mesh(geo, double ? this.matDouble : this.mat);
+      const o = new THREE.Mesh(geo, this.outMat);
+      o.renderOrder = -1;
+      m.add(o);
+      g.add(m);
+    };
+    const dome = (r: number) => new THREE.SphereGeometry(r, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2);
+    switch (p.s) {
+      case 1: // casquette
+        add(dome(1), [0, 0.22, -0.02], [RX, T * 0.98 - 0.2, RZ]);
+        add(new THREE.SphereGeometry(1, 32, 12), [0, 0.3, RZ * 0.92], [RX * 0.72, 0.05, 0.62], [0.2, 0, 0], 0.8);
+        add(new THREE.SphereGeometry(0.08, 12, 8), [0, 0.22 + T * 0.98 - 0.2, -0.02]);
+        break;
+      case 2: // bonnet
+        add(dome(1), [0, 0.12, 0], [RX * 1.02, T * 1.02 - 0.08, RZ * 1.02]);
+        add(new THREE.TorusGeometry(1, 0.13, 12, 48), [0, 0.22, 0], [RX * 1.03, RZ * 1.03, 1], [Math.PI / 2, 0, 0], 1.25);
+        add(new THREE.SphereGeometry(0.24, 20, 14), [0, T * 1.02 + 0.16, 0], [1, 1, 1], [0, 0, 0], 1.25);
+        break;
+      case 3: // chapeau
+        add(new THREE.CylinderGeometry(1, 1, 0.06, 48), [0, T * 0.74, 0], [RX * 1.35, 1, RZ * 1.35]);
+        add(new THREE.CylinderGeometry(0.8, 0.88, 0.85, 40), [0, T * 0.74 + 0.43, 0], [RX * 0.9, 1, RZ * 0.9]);
+        add(new THREE.CylinderGeometry(0.89, 0.89, 0.18, 40), [0, T * 0.74 + 0.12, 0], [RX * 0.9, 1, RZ * 0.9], [0, 0, 0], 0.6);
+        break;
+      case 4: // serre-tête
+        add(new THREE.TorusGeometry(1, 0.08, 10, 48, Math.PI), [0, 0.02, 0.12], [RX * 1.03, T * 1.04, 1], [-0.3, 0, 0]);
+        break;
+      case 5: // nœud
+        add(new THREE.ConeGeometry(0.26, 0.48, 16), [0.34, T * 0.9, 0.45], [1, 1, 0.55], [0, 0, Math.PI / 2 + 0.3]);
+        add(new THREE.ConeGeometry(0.26, 0.48, 16), [0.9, T * 0.9 + 0.17, 0.45], [1, 1, 0.55], [0, 0, -Math.PI / 2 + 0.3]);
+        add(new THREE.SphereGeometry(0.12, 14, 10), [0.62, T * 0.9 + 0.08, 0.48], [1, 1, 1], [0, 0, 0], 0.7);
+        break;
+      case 6: // capuche : coque ouverte devant
+        add(new THREE.SphereGeometry(1, 48, 28, Math.PI * 0.8, Math.PI * 1.4, 0, Math.PI * 0.8), [0, 0.02, -0.05], [Math.max(1.3, T * 1.08), Math.max(1.32, T * 1.1), 1.28], [0, 0, 0], 0.9, true);
+        break;
+    }
+    // Taille, hauteur, inclinaison
+    const k = 1 + p.z * 0.09;
+    g.scale.setScalar(k);
+    g.position.y = p.y * 0.035;
+    g.rotation.z = -p.r * 0.087;
+    this.hatGroup = g;
+    this.head.add(g);
   }
 
   /** Grandeur (h) et Carrure (w), de −4 à 4 : allonge / élargit le corps ; bras et jambes s'affinent avec la carrure. */
@@ -663,4 +778,18 @@ export function devRenderer(size: number) {
   r.setSize(size, size, false);
   r.setClearColor(0xffffff, 1);
   return { THREE, r, c, scene: new THREE.Scene() };
+}
+
+/** Demi-largeur du visage 2D à une hauteur (même formule que three3d.ts, sans dépendre de lui). */
+function faceHalfWidth(ySvg: number, shape: number): number {
+  const [cw, jw, cy, round] = FACE_SHAPES[shape] ?? FACE_SHAPES[0];
+  if (ySvg <= 92) return 62 * Math.sqrt(Math.max(0, 1 - ((92 - ySvg) / 66) ** 2));
+  if (ySvg <= 128) {
+    const t = (ySvg - 92) / 36;
+    return 62 + (cw - 62) * t * t * (3 - 2 * t);
+  }
+  const s = Math.min(1, (ySvg - 128) / (cy - 128));
+  const base = cw + (jw - cw) * s ** 1.3;
+  const close = Math.max(0, 1 - s ** (2 + round * 4)) ** (0.5 + 0.3 * round);
+  return base * close;
 }

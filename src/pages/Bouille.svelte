@@ -21,8 +21,8 @@
   import { EXPRESSIONS, type Expression } from '../bouille/render';
 
   /** Créateur de Bouille : aperçu à gauche, parties et réglages à droite. */
-  const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'body'];
-  const OPTIONAL = new Set<Category>(['beard', 'must', 'glasses', 'mark']);
+  const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'hat', 'body'];
+  const OPTIONAL = new Set<Category>(['beard', 'must', 'glasses', 'mark', 'hat']);
 
   // #/bouille/new : juste après l'inscription, on part d'une Bouille au hasard
   const welcome = router.param === 'new';
