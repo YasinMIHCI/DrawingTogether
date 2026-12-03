@@ -3,10 +3,11 @@
   import { parseBouille, randomBouille, seeded, type BouilleData } from '../../bouille/model';
   import type { Expression } from '../../bouille/render';
   import BouilleWalk from '../../components/BouilleWalk.svelte';
+  import DrawnWalker from '../../components/DrawnWalker.svelte';
   import ProfilePeek from './ProfilePeek.svelte';
   import { GESTURE_NAMES, type GestureName } from '../../bouille/poses';
   import { feed, friendState, postImage, profilesWithBouille, type Post } from '../../social/api';
-  import { auth } from '../../social/auth.svelte';
+  import { auth, customAvatar } from '../../social/auth.svelte';
   import { settings } from '../../lib/settings.svelte';
   import { reducedMotion } from '../../lib/motion.svelte';
   import { href, type Route } from '../../lib/router.svelte';
@@ -30,6 +31,8 @@
   interface Walker {
     key: string;
     b: BouilleData;
+    /** Personnage dessiné (avatar importé ou dessiné) : affiché à la place de la Bouille */
+    img?: string | null;
     name: string;
     username?: string;
     me?: boolean;
@@ -66,8 +69,13 @@
 
   async function populate() {
     const list: Walker[] = [];
+    // Moi : mon avatar actuel (ma Bouille, ou mon personnage dessiné s'il l'a remplacée)
     const mine = parseBouille(settings.bouille);
-    if (mine) list.push(walker('me', mine, auth.profile?.display_name || settings.nickname || t('nav.profile'), { me: true, username: auth.profile?.username }));
+    const myImg = customAvatar(auth.profile?.avatar_url ?? settings.avatarUrl, !!mine);
+    if (mine || myImg) {
+      list.push(walker('me', mine ?? randomBouille(seeded(999)), auth.profile?.display_name || settings.nickname || t('nav.profile'),
+        { me: true, username: auth.profile?.username, img: myImg }));
+    }
     let friendPosts: Post[] = [];
     if (auth.userId) {
       try {
@@ -75,7 +83,8 @@
         const ids = fs.friends.map((f) => f.id);
         for (const p of await profilesWithBouille(ids)) {
           const b = parseBouille(p.bouille);
-          if (b) list.push(walker(p.id, b, p.display_name || p.username, { username: p.username }));
+          const img = customAvatar(p.avatar_url, !!b);
+          if (b || img) list.push(walker(p.id, b ?? randomBouille(seeded(999)), p.display_name || p.username, { username: p.username, img }));
         }
         friendPosts = (await feed({ limit: 12 })).filter((p) => p.owner_id !== auth.userId);
       } catch {
@@ -254,7 +263,7 @@
   // Repeuplée quand on se connecte, crée sa Bouille, ou change de taille d'écran
   let lastKey = '';
   $effect(() => {
-    const key = `${auth.userId}|${settings.bouille?.length ?? 0}|${narrow}`;
+    const key = `${auth.userId}|${settings.bouille?.length ?? 0}|${auth.profile?.avatar_url ?? settings.avatarUrl ?? ''}|${narrow}`;
     if (lastKey && key !== lastKey) populate();
     lastKey = key;
   });
@@ -275,7 +284,7 @@
     </a>
   {/each}
   {#each walkers as w (w.key)}
-    <div class="walker" data-walker={w.key} class:moving={w.moving} class:me={w.me}
+    <div class="walker" data-walker={w.key} class:moving={w.moving} class:me={w.me} class:drawn={!!w.img}
       style:left="{w.x}%" style:top="{w.y}%" style:z-index={w.bubble ? 5000 : Math.round(w.y * 10)}
       style:transition-duration="{w.dur}s" ontransitionend={(e) => e.target === e.currentTarget && arrive(w, w.move)} style:--k={0.55 + w.y / 220}>
       {#if w.bubble}
@@ -289,7 +298,11 @@
       <button type="button" class="body" class:pressing={pressing === w.key} tabindex="-1" aria-hidden="true" onclick={(e) => poke(w, e)}
         onpointerdown={(e) => pressStart(w, e)} onpointermove={pressMove} onpointerup={pressCancel} onpointercancel={pressCancel} onpointerleave={pressCancel}
         oncontextmenu={(e) => e.preventDefault()}>
-        <BouilleWalk bouille={w.b} expr={w.emo} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} w={96} h={126} />
+        {#if w.img}
+          <DrawnWalker src={w.img} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} />
+        {:else}
+          <BouilleWalk bouille={w.b} expr={w.emo} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} w={96} h={126} />
+        {/if}
       </button>
     </div>
   {/each}
@@ -310,7 +323,7 @@
     </div>
   {/if}
   {#if peek}
-    <ProfilePeek bouille={peek.w.b} name={peek.w.name} id={peek.w.me || !peek.w.username ? undefined : peek.w.key} username={peek.w.username}
+    <ProfilePeek bouille={peek.w.b} img={peek.w.img} name={peek.w.name} id={peek.w.me || !peek.w.username ? undefined : peek.w.key} username={peek.w.username}
       me={peek.w.me} from={peek.from} {narrow} onclose={closePeek} />
   {/if}
 </section>
@@ -365,6 +378,8 @@
   .body.pressing { transform: translateY(6.5%) scale(1.18); transition: transform 0.48s ease-in; }
   .name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 0.7rem; font-weight: 800; background: #5d6268; color: #fff; padding: 0 6px; border-radius: 6px; white-space: nowrap; }
   .me .name { background: var(--accent); }
+  /* Personnage dessiné (image carrée posée au sol) : étiquette juste au-dessus de la tête */
+  .walker.drawn .name { bottom: 76%; }
   .bubble {
     position: absolute; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%) scale(calc(1 / var(--k)));
     transform-origin: 50% 100%; width: 170px; display: grid; gap: 4px; padding: 8px; border-radius: 14px; background: #fff; color: #2f3438;

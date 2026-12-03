@@ -14,8 +14,10 @@
    * Fiche d'une Bouille de la place (appui long) : la Bouille grandit depuis sa place, puis sa fiche apparaît
    * (nom, compteurs, dernier dessin, liens vers le profil et les messages). Les passants n'ont pas de profil.
    */
-  let { bouille, name, id, username, me = false, from, narrow = false, onclose }: {
+  let { bouille, img = null, name, id, username, me = false, from, narrow = false, onclose }: {
     bouille: BouilleData; name: string;
+    /** Personnage dessiné (à la place de la Bouille) */
+    img?: string | null;
     /** Identifiant du profil (absent pour un passant) */
     id?: string; username?: string; me?: boolean;
     /** Position de la Bouille sur l'écran au moment de l'appui */
@@ -78,7 +80,8 @@
   <div class="layout">
     <div class="hero" bind:this={hero} style:width="{narrow ? 150 : 220}px" style:height="{narrow ? 196 : 290}px">
       <span class="spot" aria-hidden="true"></span>
-      <BouilleImg {bouille} view="full" expr="happy" yaw={0.25} w={narrow ? 150 : 220} h={narrow ? 196 : 290} />
+      {#if img}<img class="drawn" src={img} alt="" draggable="false" />
+      {:else}<BouilleImg {bouille} view="full" expr="happy" yaw={0.25} w={narrow ? 150 : 220} h={narrow ? 196 : 290} />{/if}
     </div>
     <section class="card panel soc">
       <button type="button" class="close" bind:this={closeBtn} onclick={onclose} aria-label={t('peek.close')}>
@@ -135,6 +138,7 @@
   .narrow .layout { grid-template-columns: minmax(0, 340px); justify-items: center; gap: 0; }
   .hero { position: relative; transform-origin: 50% 100%; z-index: 1; }
   .narrow .hero { margin-bottom: -18px; }
+  .drawn { object-fit: contain; object-position: 50% 100%; }
   .spot { position: absolute; left: 12%; right: 12%; bottom: 2%; height: 14px; border-radius: 50%; background: rgba(0, 0, 0, 0.18); }
   .hero :global(img), .hero :global(svg) { position: relative; display: block; width: 100%; height: 100%; }
   .card {

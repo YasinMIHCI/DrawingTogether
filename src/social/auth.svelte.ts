@@ -179,14 +179,18 @@ export async function updateProfile(patch: { display_name?: string; bio?: string
   await loadProfile();
 }
 
-/** Avatar importé (photo recadrée ou dessin), enregistré en PNG 256 × 256. */
-export async function uploadAvatar(png: Blob): Promise<void> {
+/**
+ * Avatar importé (photo recadrée ou dessin), enregistré en PNG 256 × 256.
+ * `kind` est noté dans l'adresse (« k=custom » / « k=bouille ») : c'est lui qui dit quel personnage se balade
+ * sur la place (la Bouille, ou l'image dessinée) — voir customAvatar().
+ */
+export async function uploadAvatar(png: Blob, kind: 'custom' | 'bouille' = 'custom'): Promise<void> {
   if (!auth.userId) return;
   const sb = await getSupabase();
   const path = `${auth.userId}/avatar.png`;
   const up = await sb.storage.from('avatars').upload(path, png, { upsert: true, contentType: 'image/png' });
   if (up.error) throw new AuthFailure(mapError(up.error.message));
-  const url = `${sb.storage.from('avatars').getPublicUrl(path).data.publicUrl}?v=${Date.now()}`;
+  const url = `${sb.storage.from('avatars').getPublicUrl(path).data.publicUrl}?v=${Date.now()}&k=${kind}`;
   const { error } = await sb.from('profiles').update({ avatar_url: url }).eq('id', auth.userId);
   if (error) throw new AuthFailure('network');
   await loadProfile();
@@ -223,7 +227,16 @@ export async function saveBouille(json: string, png: Blob): Promise<string> {
     data[key] = `${sb.storage.from('avatars').getPublicUrl(path).data.publicUrl}?v=${Date.now()}`;
   }
   json = JSON.stringify(data);
-  await uploadAvatar(png);
+  await uploadAvatar(png, 'bouille');
   await saveBouilleJson(json).catch(() => {});
   return json;
+}
+
+/** Image de l'avatar si c'est un personnage dessiné ou une photo (et non l'image de la Bouille), sinon null. */
+export function customAvatar(url: string | null | undefined, hasBouille: boolean): string | null {
+  if (!url) return null;
+  if (url.includes('k=custom')) return url;
+  if (url.includes('k=bouille')) return null;
+  // Anciennes adresses (sans marque) : la Bouille si elle existe, sinon l'image
+  return hasBouille ? null : url;
 }
