@@ -12,6 +12,7 @@
   import type { Key } from '../lib/i18n/i18n.svelte';
   import { auth, saveBouille } from '../social/auth.svelte';
   import { router } from '../lib/router.svelte';
+  import { screen } from '../lib/screen.svelte';
   import FacePaint from '../ui/bouille/FacePaint.svelte';
   import Bouille3DView from '../ui/bouille/Bouille3DView.svelte';
   import { bouilleStill } from '../bouille/stills';
@@ -19,6 +20,7 @@
   import { PAINT_SHEETS, type PaintSheet } from '../bouille/model';
   import type { Bouille3D, Brush } from '../bouille/three3d';
   import { EXPRESSIONS, type Expression } from '../bouille/render';
+  import { bouilleFromParam, bouilleLink } from '../social/chat';
 
   /** Créateur de Bouille : aperçu à gauche, parties et réglages à droite. */
   const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'body'];
@@ -26,8 +28,31 @@
 
   // #/bouille/new : juste après l'inscription, on part d'une Bouille au hasard
   const welcome = router.param === 'new';
-  let b = $state<BouilleData>((!welcome && parseBouille(settings.bouille)) || (welcome ? randomBouille() : defaultBouille()));
-  let saved = settings.bouille ?? stringifyBouille(defaultBouille());
+  // #/bouille/~CODE : Bouille reçue par un lien de partage ; « Enregistrer » en fait la sienne
+  const shared = bouilleFromParam(router.param);
+  let b = $state<BouilleData>(shared ?? ((!welcome && parseBouille(settings.bouille)) || (welcome ? randomBouille() : defaultBouille())));
+  let saved = shared ? stringifyBouille(shared) : (settings.bouille ?? stringifyBouille(defaultBouille()));
+  let copied = $state(false);
+
+  /** Lien de partage de la Bouille affichée : feuille de partage du téléphone, sinon copié. */
+  async function share() {
+    const url = bouilleLink($state.snapshot(b) as BouilleData);
+    if (navigator.share && screen.info.coarse) {
+      try {
+        await navigator.share({ title: t('bou.title'), url });
+        return;
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+      setTimeout(() => (copied = false), 2500);
+    } catch {
+      prompt(t('bou.shareCopy'), url);
+    }
+  }
   let past = $state<string[]>([]);
   let future = $state<string[]>([]);
   let cat = $state<Category>('face');
@@ -289,6 +314,7 @@
       <button aria-pressed={view === 'bust'} onclick={() => (view = 'bust')}>{t('bou.bust')}</button>
       <button aria-pressed={view === 'full'} onclick={() => (view = 'full')}>{t('bou.full')}</button>
     </div>
+    <button class="tool wide" onclick={share} title={t('bou.share')} aria-label={t('bou.share')}>🔗 <span class="lbl">{copied ? t('bou.shareCopied') : t('bou.share')}</span></button>
     <span class="grow"></span>
     <!-- Une seule action principale ; la sortie sans enregistrer reste discrète (confirmée s'il y a des changements) -->
     <div class="finish">
@@ -353,6 +379,8 @@
     <p class="hint">{t('bou.hint')}</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if welcome}<p class="welcome">{t('bou.welcome')}</p>{/if}
+    {#if shared}<p class="welcome">{t('bou.sharedHint')}</p>{/if}
+    {#if copied}<p class="welcome" role="status">{t('bou.shareCopied')}</p>{/if}
   </section>
 
   <section class="panel-side">
