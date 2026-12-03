@@ -901,4 +901,13 @@ export const en: Dict = {
   'aside.noFriends': "No friends yet: add them by username.",
   'aside.allFriends': "All my friends →",
   'aside.draw': "Draw",
+  'bou.anyColor': "Any colour",
+  'paint.tiltUp': "Tilt up",
+  'paint.tiltDown': "Tilt down",
+  'paint.zoomIn': "Zoom in",
+  'paint.zoomOut': "Zoom out",
+  'paint.feet': "Show the feet",
+  'paint.resetView': "Reset view",
+  'paint.navHint': "1 finger: paint · 2 fingers: zoom and move · right-click or Shift: rotate",
+  'plaza.dim': "Bouille display",
 };

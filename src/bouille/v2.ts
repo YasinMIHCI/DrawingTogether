@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { CLOTH, EYE, HAIR, PANTS, SKIN, type BouilleData } from './model';
+import { EYE, FLAT_HEAD_BOX, HAIR, PAINT_BOX, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
 import type { Expression } from './render';
 import type { Pose } from './poses';
 import META from './bouille-v2.json';
@@ -28,10 +28,18 @@ export interface V2Uniforms {
   uHairDeep: { value: THREE.Color };
   uHL: { value: THREE.Vector3 };
   uShaved: { value: number };
+  uSFace: { value: THREE.Texture | null };
+  uSHead: { value: THREE.Texture | null };
+  uSBody: { value: THREE.Texture | null };
+  uSBack: { value: THREE.Texture | null };
+  uPB: { value: THREE.Vector3 };
 }
 
 const vert = /* glsl */ `
 attribute vec4 color;
+attribute vec3 rest;
+varying vec3 vR;
+varying vec3 vRN;
 varying vec3 vN;
 varying vec3 vC;
 varying vec2 vUv;
@@ -40,6 +48,8 @@ varying vec3 vP;
 void main() {
   vC = color.rgb;
   vP = position;
+  vR = rest;
+  vRN = normal;
   vUv = uv;
   vN = normalize(normalMatrix * normal);
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -62,6 +72,38 @@ uniform float uHairline;
 uniform vec3 uHairDeep;
 uniform vec3 uHL;
 uniform float uShaved;
+varying vec3 vR;
+varying vec3 vRN;
+// Peintures (feuilles de l'éditeur) : 1 = tête (visage devant, arrière de la tête derrière), 2 = corps, 3 = oreilles/nez
+uniform float uPart;
+uniform sampler2D uSFace;
+uniform sampler2D uSHead;
+uniform sampler2D uSBody;
+uniform sampler2D uSBack;
+uniform vec3 uPB; // cadre de la peinture du visage (repère 2D : x, y, taille)
+vec4 sheet(sampler2D t, vec2 st) {
+  if (st.x < 0.0 || st.y < 0.0 || st.x > 1.0 || st.y > 1.0) return vec4(0.0);
+  return texture2D(t, st);
+}
+vec4 paintAt() {
+  if (uPart > 0.5 && uPart < 1.5 || uPart > 2.5) {
+    // Repère 2D de la tête : x = 100 + 62·x, y = 100 − 74·y
+    float ys = 100.0 - vR.y * 74.0;
+    bool back = uPart < 1.5 && vR.z < -0.05;
+    float xs = back ? 100.0 - vR.x * 62.0 : 100.0 + vR.x * 62.0;
+    vec2 st = vec2((xs - uPB.x) / uPB.z, (ys - uPB.y) / uPB.z);
+    return back ? sheet(uSHead, st) : sheet(uSFace, st);
+  }
+  if (uPart > 1.5) {
+    // Corps : même cadre que l'ancien corps (x −1..1, z −3,15..0,1, cou à z = 0)
+    float ox = vR.x * 1.244;
+    float oz = (vR.y + 0.86) * 1.244;
+    bool back = vRN.z < 0.0;
+    vec2 st = vec2(((back ? -ox : ox) + 1.0) / 2.0, 1.0 - (oz + 3.15) / 3.25);
+    return back ? sheet(uSBack, st) : sheet(uSBody, st);
+  }
+  return vec4(0.0);
+}
 void main() {
   int z = int(floor(vC.r * 8.0));
   vec3 lit = uColors[0]; vec3 sh = uShadow[0];
@@ -79,6 +121,9 @@ void main() {
   k *= smoothstep(0.35, 0.85, ao);
   vec3 col = mix(sh, lit, k);
   col *= mix(0.72, 1.0, smoothstep(0.15, 0.7, ao));
+  // Peinture de l'éditeur, ombrée comme la surface
+  vec4 pt = paintAt();
+  col = mix(col, pt.rgb * mix(0.8, 1.0, k), pt.a);
   // Sillons entre les mèches (canal bleu) : traits sombres comme sur les planches
   col = mix(col, sh * 0.62, (1.0 - vC.b) * step(1.5, float(z)) * step(float(z), 2.5));
   if (uUseFace > 0.5) {
@@ -130,8 +175,8 @@ const FACE = 1024;
 function drawFace(ctx: CanvasRenderingContext2D, b: BouilleData, expr: Expression) {
   ctx.clearRect(0, 0, FACE, FACE);
   const ink = '#3a2116';
-  const irisC = EYE[b.eyes.c] ?? EYE[1];
-  const browC = '#' + new THREE.Color(HAIR[b.brows.c] ?? HAIR[1]).multiplyScalar(0.7).getHexString();
+  const irisC = colorOf(b.eyes, EYE, 1);
+  const browC = '#' + new THREE.Color(colorOf(b.brows, HAIR, 1)).multiplyScalar(0.7).getHexString();
   const ex = 1 + b.eyes.x * 0.05;
   const ey = b.eyes.y * 10;
   const ez = 1 + b.eyes.z * 0.07;
@@ -193,11 +238,13 @@ function drawFace(ctx: CanvasRenderingContext2D, b: BouilleData, expr: Expressio
     ctx.beginPath(); ctx.arc(0, 0, r - 4, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
     ctx.restore();
   };
-  eye(512 - 188 * ex, -1);
-  eye(512 + 188 * ex, 1);
+  if (b.eyes.s >= 0) {
+    eye(512 - 188 * ex, -1);
+    eye(512 + 188 * ex, 1);
+  }
   // Sourcils : arcs épais, effilés, bouts extérieurs plus bas
   const by = 452 + b.brows.y * 10 + (expr === 'surprised' ? -24 : expr === 'angry' ? 10 : 0);
-  for (const side of [-1, 1] as const) {
+  for (const side of (b.brows.s >= 0 ? [-1, 1] : []) as (1 | -1)[]) {
     const cx = 512 + side * 188 * ex;
     ctx.save();
     ctx.translate(cx, by);
@@ -214,6 +261,7 @@ function drawFace(ctx: CanvasRenderingContext2D, b: BouilleData, expr: Expressio
     ctx.restore();
   }
   // Bouche
+  if (b.mouth.s < 0) return;
   ctx.strokeStyle = ink; ctx.lineCap = 'round'; ctx.lineWidth = 11;
   ctx.beginPath();
   if (expr === 'surprised') {
@@ -270,6 +318,8 @@ export class BouilleV2 {
   private hair: THREE.Mesh | null = null;
   /** Haut de la coiffure (pour le cadrage : afro, chignons…) */
   top = META.top;
+  /** Haut des calques plats de la tête (0 s'il n'y en a pas) */
+  flatTop = 0;
   private hairNum = -1;
   private faceCanvas = document.createElement('canvas');
   private faceTex: THREE.CanvasTexture;
@@ -277,10 +327,19 @@ export class BouilleV2 {
   outlineU = { uOutPx: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: new THREE.Color('#1e120d') } };
   private mat: THREE.ShaderMaterial;
   private faceMat: THREE.ShaderMaterial;
+  private bodyMat: THREE.ShaderMaterial;
+  private earMat: THREE.ShaderMaterial;
   private outMat: THREE.ShaderMaterial;
+  private sheetTex = {} as Record<PaintSheet, THREE.CanvasTexture>;
+  private flats: THREE.Mesh[] = [];
+  private flatTex: THREE.CanvasTexture[] = [];
+  private nose: THREE.Mesh | null = null;
+  /** Pièces peignables (pour viser au pinceau) */
+  paintable: THREE.Mesh[] = [];
   ready: Promise<void>;
 
-  constructor() {
+  /** `sheets` : feuilles de peinture de l'éditeur (canevas partagés avec Bouille3D). */
+  constructor(sheets?: Record<PaintSheet, HTMLCanvasElement>) {
     this.faceCanvas.width = this.faceCanvas.height = FACE;
     this.faceTex = new THREE.CanvasTexture(this.faceCanvas);
     this.faceTex.colorSpace = THREE.SRGBColorSpace;
@@ -297,9 +356,28 @@ export class BouilleV2 {
       uHairDeep: { value: new THREE.Color() },
       uHL: { value: new THREE.Vector3(70, 100, 147) },
       uShaved: { value: 0 },
+      uSFace: { value: null }, uSHead: { value: null }, uSBody: { value: null }, uSBack: { value: null },
+      uPB: { value: new THREE.Vector3(PAINT_BOX.x, PAINT_BOX.y, PAINT_BOX.s) },
     };
-    this.mat = new THREE.ShaderMaterial({ uniforms: { ...this.u, uUseFace: { value: 0 } }, vertexShader: vert, fragmentShader: frag });
-    this.faceMat = new THREE.ShaderMaterial({ uniforms: { ...this.u, uUseFace: { value: 1 } }, vertexShader: vert, fragmentShader: frag });
+    if (sheets) {
+      for (const k of Object.keys(sheets) as PaintSheet[]) {
+        const t = new THREE.CanvasTexture(sheets[k]);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.magFilter = THREE.NearestFilter;
+        t.flipY = false;
+        this.sheetTex[k] = t;
+      }
+      this.u.uSFace.value = this.sheetTex.face ?? null;
+      this.u.uSHead.value = this.sheetTex.head ?? null;
+      this.u.uSBody.value = this.sheetTex.body ?? null;
+      this.u.uSBack.value = this.sheetTex.back ?? null;
+    }
+    const mk = (part: number, face = 0) =>
+      new THREE.ShaderMaterial({ uniforms: { ...this.u, uUseFace: { value: face }, uPart: { value: sheets ? part : 0 } }, vertexShader: vert, fragmentShader: frag });
+    this.mat = mk(0);
+    this.faceMat = mk(1, 1);
+    this.bodyMat = mk(2);
+    this.earMat = mk(3);
     this.outMat = new THREE.ShaderMaterial({ uniforms: this.outlineU, vertexShader: outVert, fragmentShader: outFrag, side: THREE.BackSide });
     this.root.add(this.head);
     this.ready = this.build();
@@ -323,7 +401,12 @@ export class BouilleV2 {
       const geo = mesh.geometry.clone();
       geo.applyMatrix4(mesh.matrixWorld);
       const name = mesh.name;
-      const m = new THREE.Mesh(geo, name === 'head' ? this.faceMat : this.mat);
+      // Position de repos (avant de placer les bras et les jambes sur leur pivot) : sert à poser la peinture
+      geo.setAttribute('rest', geo.getAttribute('position').clone());
+      const mat = name === 'head' ? this.faceMat : name === 'ears' || name === 'nose' ? this.earMat : this.bodyMat;
+      const m = new THREE.Mesh(geo, mat);
+      this.paintable.push(m);
+      if (name === 'nose') this.nose = m;
       const out = new THREE.Mesh(geo, this.outMat);
       out.renderOrder = -1;
       m.add(out);
@@ -335,6 +418,58 @@ export class BouilleV2 {
       } else if (name === 'torso') this.root.add(m);
       else this.head.add(m);
     }
+    this.buildFlats();
+  }
+
+  /** Calques plats (devant / derrière la tête et le corps), comme dans l'ancien moteur. */
+  private buildFlats() {
+    const t = this.sheetTex;
+    if (!t.flatFace) return;
+    const f = FLAT_HEAD_BOX;
+    const plane = (src: THREE.CanvasTexture, w: number, h: number, y: number, z: number, back: boolean, parent: THREE.Object3D) => {
+      // Les plans ont la convention habituelle (image à l'endroit) : texture à part, non retournée
+      const tex = new THREE.CanvasTexture(src.image as HTMLCanvasElement);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.magFilter = THREE.NearestFilter;
+      this.flatTex.push(tex);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5 }));
+      m.position.set(0, y, z);
+      if (back) m.rotation.y = Math.PI;
+      parent.add(m);
+      this.flats.push(m);
+    };
+    const cy = (100 - (f.y + f.s / 2)) / 74;
+    plane(t.flatFace, f.s / 62, f.s / 74, cy, 0.97, false, this.head);
+    plane(t.flatHead, f.s / 62, f.s / 74, cy, -0.97, true, this.head);
+    plane(t.flatBody, 2.25, 2.87, -0.66 - 2.87 / 2, 0.45, false, this.root);
+    plane(t.flatBack, 2.25, 2.87, -0.66 - 2.87 / 2, -0.45, true, this.root);
+  }
+
+  /** Ce que le pinceau peut toucher (la coiffure bloque : on ne peint pas les cheveux) */
+  targets(): THREE.Object3D[] {
+    return this.hair ? [...this.paintable, this.hair] : this.paintable;
+  }
+  /** Position de repos (repère de la peinture) du point touché, interpolée sur le triangle. */
+  restPoint(h: THREE.Intersection): THREE.Vector3 | null {
+    const m = h.object as THREE.Mesh;
+    const rest = m.geometry.getAttribute('rest') as THREE.BufferAttribute | undefined;
+    if (!rest || !h.face) return m.worldToLocal(h.point.clone());
+    const local = m.worldToLocal(h.point.clone());
+    const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const a = new THREE.Vector3().fromBufferAttribute(pos, h.face.a);
+    const b = new THREE.Vector3().fromBufferAttribute(pos, h.face.b);
+    const c = new THREE.Vector3().fromBufferAttribute(pos, h.face.c);
+    const w = new THREE.Triangle(a, b, c).getBarycoord(local, new THREE.Vector3());
+    if (!w) return null;
+    return new THREE.Vector3().fromBufferAttribute(rest, h.face.a).multiplyScalar(w.x)
+      .add(new THREE.Vector3().fromBufferAttribute(rest, h.face.b).multiplyScalar(w.y))
+      .add(new THREE.Vector3().fromBufferAttribute(rest, h.face.c).multiplyScalar(w.z));
+  }
+
+  /** Les feuilles de peinture ont changé (chargement, coup de pinceau) : textures à renvoyer à la carte graphique. */
+  refreshPaint() {
+    for (const t of Object.values(this.sheetTex)) t.needsUpdate = true;
+    for (const t of this.flatTex) t.needsUpdate = true;
   }
 
   /** Coiffure n° `n` (0 = chauve) : chargée si besoin. */
@@ -354,6 +489,7 @@ export class BouilleV2 {
     geo.computeBoundingBox();
     this.top = Math.max(1.02, geo.boundingBox!.max.y);
     const m = new THREE.Mesh(geo, this.mat);
+    m.name = `hair_${n}`;
     const out = new THREE.Mesh(geo, this.outMat);
     out.renderOrder = -1;
     m.add(out);
@@ -364,14 +500,16 @@ export class BouilleV2 {
   /** Couleurs et visage d'une Bouille (la coiffure : setHair). */
   set(b: BouilleData, expr: Expression = 'neutral') {
     const c = this.u.uColors.value;
-    c[ZONE_SKIN].set(SKIN[b.face.c] ?? SKIN[1]);
+    c[ZONE_SKIN].set(colorOf(b.face, SKIN, 1));
     c[ZONE_NOSE].copy(c[ZONE_SKIN]).lerp(new THREE.Color('#f58a6a'), 0.35);
-    c[ZONE_HAIR].set(HAIR[b.hair.c] ?? HAIR[1]);
-    c[ZONE_SHIRT].set(CLOTH[b.body.c] ?? CLOTH[2]);
-    c[ZONE_PANTS].set(PANTS[b.body.p] ?? PANTS[0]);
+    c[ZONE_HAIR].set(colorOf(b.hair, HAIR, 1));
+    c[ZONE_SHIRT].set(shirtOf(b));
+    c[ZONE_PANTS].set(pantsOf(b));
     c[ZONE_SHOE].set('#a5603e');
     c.forEach((col, i) => this.u.uShadow.value[i].copy(shadowOf(col, i)));
     this.u.uHairDeep.value.copy(c[ZONE_HAIR]).multiplyScalar(0.5);
+    if (this.nose) this.nose.visible = b.nose.s >= 0;
+    this.flatTop = b.flatFace || b.flatHead ? (100 - FLAT_HEAD_BOX.y) / 74 : 0;
     drawFace(this.faceCanvas.getContext('2d')!, b, expr);
     this.faceTex.needsUpdate = true;
   }

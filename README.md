@@ -44,6 +44,7 @@ Les comptes sont **facultatifs** (pseudo + mot de passe, sans e-mail ; question 
 | [`social-3.sql`](supabase/social-3.sql) | notifications |
 | [`social-4.sql`](supabase/social-4.sql) | salons publics, favoris, signalements, modération |
 | [`social-5.sql`](supabase/social-5.sql) | défis de la semaine, humeur des publications |
+| [`social-6.sql`](supabase/social-6.sql) | dessins envoyés en message privé : hors du fil |
 
 Pour nommer un modérateur (page « Modération » dans la barre de gauche) :
 

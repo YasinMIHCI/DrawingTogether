@@ -1,5 +1,5 @@
 import { hair2d } from './hair2d';
-import { CLOTH, EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, PANTS, SKIN, isSafePaint, type BouilleData, type Category, type Part } from './model';
+import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
 /**
  * Dessin d'une Bouille en SVG (chaîne). Repère : tête centrée en (100, 100), crâne de 38 à 162 en x,
@@ -269,7 +269,7 @@ function mark(p: Part, skin: string, eyeY: number, dx: number): string {
 // ---------- Corps ----------
 
 function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: number } {
-  const shirt = CLOTH[b.body.c] ?? CLOTH[0];
+  const shirt = shirtOf(b);
   const sl = OUT;
   const neck = `<path d="M86 150V188H114V150Z" fill="${shade(skin, -0.12)}"/>`;
   // T-shirt uni, comme sur les planches
@@ -288,7 +288,7 @@ function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: 
   const sw = 34 * bw;
   const ww = 31 * bw;
   const legL = 44 * hf;
-  const pants = PANTS[b.body.p] ?? PANTS[0];
+  const pants = pantsOf(b);
   const pl = OUT;
   const arm = (side: 1 | -1) => {
     const x = 100 + side * (sw + 6);
@@ -322,8 +322,8 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   const view = opt.view ?? 'bust';
   const turn = Math.max(-1, Math.min(1, opt.turn ?? 0));
   const only = opt.only;
-  const skin = SKIN[b.face.c] ?? SKIN[0];
-  const hairC = HAIR[b.hair.c] ?? HAIR[0];
+  const skin = colorOf(b.face, SKIN);
+  const hairC = colorOf(b.hair, HAIR);
   const face = facePath(b.face.s);
   const show = (c: Category) => !only || only === c;
   const ex = EXPR[opt.expr ?? 'neutral'] ?? EXPR.neutral;
@@ -370,6 +370,9 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
       `<g transform="translate(${100 + side * (FACES[b.face.s]?.[0] ?? 58) + side * 4 - turn * 4} 114)"><ellipse rx="9" ry="13.5" fill="${skin}" stroke="${skinLine}" stroke-width="2.2"/>` +
       `<path d="M${side * 1} -6Q${side * 5} 0 ${side * 1} 6" fill="none" stroke="${shade(skin, -0.3)}" stroke-width="1.8" stroke-linecap="round"/></g>`;
     parts.push(ear(-1) + ear(1));
+    // La peinture du visage couvre aussi les oreilles
+    const earX = (FACES[b.face.s]?.[0] ?? 58) + 4;
+    const earClip = ([-1, 1] as const).map((sd) => `<ellipse cx="${100 + sd * earX - turn * 4}" cy="114" rx="9" ry="13.5"/>`).join('');
     parts.push(
       `<radialGradient id="${id}s" cx="50%" cy="38%" r="70%"><stop offset=".6" stop-color="${skin}"/><stop offset="1" stop-color="${shade(skin, -0.09)}"/></radialGradient>` +
         `<path d="${face.d}" fill="url(#${id}s)" stroke="${skinLine}" stroke-width="2.3"/>` +
@@ -378,28 +381,28 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     );
     if (b.paint && isSafePaint(b.paint) && !opt.noPaint && (!only || only === 'face')) {
       parts.push(
-        `<clipPath id="${id}p"><path d="${face.d}"/></clipPath><image href="${b.paint}" x="${PAINT_BOX.x}" y="${PAINT_BOX.y}" width="${PAINT_BOX.s}" height="${PAINT_BOX.s}" ` +
+        `<clipPath id="${id}p"><path d="${face.d}"/>${earClip}</clipPath><image href="${b.paint}" x="${PAINT_BOX.x}" y="${PAINT_BOX.y}" width="${PAINT_BOX.s}" height="${PAINT_BOX.s}" ` +
           `preserveAspectRatio="none" clip-path="url(#${id}p)" style="image-rendering:pixelated"/>`,
       );
     }
   }
   const feats: string[] = [];
   if (show('mark') && only !== 'face') feats.push(mark(b.mark, skin, eyeY, eyeDx));
-  if (show('beard') && only !== 'face') feats.push(beard(b.beard.s, hairC, face.d, face.chin, id));
-  if (show('eyes')) {
+  if (show('beard') && only !== 'face') feats.push(beard(b.beard.s, b.beard.k ?? hairC, face.d, face.chin, id));
+  if (show('eyes') && b.eyes.s >= 0) {
     feats.push(pairOf((side) => {
       if (opt.expr === 'wink' && side === 1) return `<path d="M-9 2Q0 -8 9 2" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
-      const inner = eye(b.eyes.s, EYE[b.eyes.c] ?? EYE[0], `${id}e${side}`);
+      const inner = eye(b.eyes.s, colorOf(b.eyes, EYE), `${id}e${side}`);
       return ex.eyeY === 1 && ex.eyeK === 1 ? inner : `<g transform="scale(${ex.eyeK} ${ex.eyeY * ex.eyeK})">${inner}</g>`;
     }, eyeDx, eyeY, b.eyes.z + 2.8, b.eyes.r));
   }
-  if (show('brows')) feats.push(pairOf(() => brow(b.brows.s, HAIR[b.brows.c] ?? HAIR[0]), browDx, browY + ex.browY, b.brows.z, b.brows.r + ex.browR));
-  if (show('nose')) feats.push(`<g transform="translate(${100 + turn * 3} ${noseY}) scale(${k(b.nose.z)})">${nose(b.nose.s, skin)}</g>`);
-  if (show('mouth')) feats.push(`<g transform="translate(100 ${mouthY}) scale(${k(b.mouth.z)})">${mouth(ex.mouth ?? b.mouth.s, LIP[b.mouth.c] ?? LIP[0])}</g>`);
-  if (show('must')) feats.push(`<g transform="translate(100 ${mustY}) scale(${k(b.must.z)})">${mustache(b.must.s, hairC)}</g>`);
+  if (show('brows') && b.brows.s >= 0) feats.push(pairOf(() => brow(b.brows.s, colorOf(b.brows, HAIR)), browDx, browY + ex.browY, b.brows.z, b.brows.r + ex.browR));
+  if (show('nose') && b.nose.s >= 0) feats.push(`<g transform="translate(${100 + turn * 3} ${noseY}) scale(${k(b.nose.z)})">${nose(b.nose.s, skin)}</g>`);
+  if (show('mouth') && b.mouth.s >= 0) feats.push(`<g transform="translate(100 ${mouthY}) scale(${k(b.mouth.z)})">${mouth(ex.mouth ?? b.mouth.s, colorOf(b.mouth, LIP))}</g>`);
+  if (show('must')) feats.push(`<g transform="translate(100 ${mustY}) scale(${k(b.must.z)})">${mustache(b.must.s, b.must.k ?? hairC)}</g>`);
   if (feats.length) parts.push(`<g transform="translate(${tx} 0)">${feats.join('')}</g>`);
   if (!fo && (!only || only === 'hair')) parts.push(`<g transform="translate(${turn * 3} 0) ${flip}">${hair.front}</g>`);
-  if (!fo && show('glasses')) parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${k(b.glasses.z)})">${glasses(b.glasses.s, GLASS[b.glasses.c] ?? GLASS[0], eyeDx / k(b.glasses.z))}</g>`);
+  if (!fo && show('glasses')) parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${k(b.glasses.z)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / k(b.glasses.z))}</g>`);
 
   // Calque plat du visage : posé par-dessus tout, il peut dépasser de la tête
   if (!fo && b.flatFace && isSafePaint(b.flatFace) && (!only || only === 'face')) {

@@ -899,4 +899,13 @@ export const fr = {
   'aside.noFriends': "Pas encore d'amis : ajoute-les par leur pseudo.",
   'aside.allFriends': "Tous mes amis →",
   'aside.draw': "Dessiner",
+  'bou.anyColor': "Couleur au choix",
+  'paint.tiltUp': "Pencher vers le haut",
+  'paint.tiltDown': "Pencher vers le bas",
+  'paint.zoomIn': "Zoomer",
+  'paint.zoomOut': "Dézoomer",
+  'paint.feet': "Voir les pieds",
+  'paint.resetView': "Vue de départ",
+  'paint.navHint': "1 doigt : peindre · 2 doigts : zoomer et déplacer · clic droit ou Maj : tourner",
+  'plaza.dim': "Affichage des Bouilles",
 } as const;

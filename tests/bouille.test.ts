@@ -37,9 +37,13 @@ describe('Bouille', () => {
     expect(isSafePaint('https://evil.com/a.png" onload="x')).toBe(false);
     expect(parseBouille({ paint: 'javascript:alert(1)' })!.paint).toBeUndefined();
   });
-  it('dessine chaque expression et retire la peinture locale pour les salles', () => {
+  it('dessine chaque expression ; garde une petite peinture locale pour les salles, retire une trop lourde', () => {
     const b = { ...defaultBouille(), paint: 'data:image/png;base64,iVBORw0KGgo=' };
     for (const e of EXPRESSIONS) expect(renderBouille(b, { expr: e })).toContain('<image');
-    expect(JSON.parse(presenceBouille(stringifyBouille(b))!).paint).toBeUndefined();
+    expect(JSON.parse(presenceBouille(stringifyBouille(b))!).paint).toBe(b.paint);
+    const heavy = { ...b, paintBody: 'data:image/png;base64,' + 'A'.repeat(40000) };
+    const shared = JSON.parse(presenceBouille(stringifyBouille(heavy))!);
+    expect(shared.paintBody).toBeUndefined();
+    expect(shared.paint).toBe(b.paint);
   });
 });

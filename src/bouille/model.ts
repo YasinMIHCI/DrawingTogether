@@ -2,8 +2,11 @@
 
 /** Réglages d'une partie : modèle, couleur, taille, hauteur, écart, rotation (en crans). */
 export interface Part {
+  /** Modèle ; -1 = aucun (pour les parties retirables : voir REMOVABLE) */
   s: number;
   c: number;
+  /** Couleur libre (#rrggbb) choisie au nuancier : remplace la couleur de la palette `c` */
+  k?: string;
   z: number;
   y: number;
   x: number;
@@ -22,7 +25,7 @@ export interface BouilleData {
   must: Part;
   glasses: Part;
   mark: Part; // grain de beauté, taches de rousseur, joues…
-  body: { h: number; w: number; c: number; p: number }; // taille, carrure, haut, bas
+  body: { h: number; w: number; c: number; p: number; ck?: string; pk?: string }; // taille, carrure, haut, bas (+ couleurs libres)
   /** Peinture sur le visage : image PNG (data URL en local, ou adresse publique une fois envoyée) */
   paint?: string;
   /** Peinture de l'arrière de la tête, du corps (devant) et du dos — mêmes formats */
@@ -71,6 +74,17 @@ export const LIP = ['#d9776f', '#c75b5b', '#b04a5e', '#e39a8a', '#8d4a3d', '#e26
 export const GLASS = ['#2b2b2b', '#7a4a2a', '#c23b3b', '#2f6fd0', '#3c9a3c', '#d4a12a', '#9a9aa2', '#e07aa8'];
 export const CLOTH = ['#e2483d', '#f08a2c', '#f2c933', '#9bd33f', '#3c9a3c', '#2f6fd0', '#5cb8e6', '#ef8fb7', '#8a5ad0', '#8a5a3a', '#f4f4f4', '#3a3a3a'];
 export const PANTS = ['#3b4a6b', '#2b2b2b', '#6b5a48', '#8b8f96', '#c8b08a', '#5a3d6b', '#4271b8'];
+
+/** Parties qu'on peut retirer (tête vide) : s = -1. Les numéros existants ne changent pas. */
+export const REMOVABLE = new Set<Category>(['brows', 'eyes', 'nose', 'mouth']);
+
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Couleur d'une partie : la couleur libre si elle existe, sinon celle de la palette. */
+export function colorOf(p: { c: number; k?: string }, palette: string[], fallback = 0): string {
+  return p.k && HEX.test(p.k) ? p.k : (palette[p.c] ?? palette[fallback]);
+}
+export const shirtOf = (b: BouilleData) => (b.body.ck && HEX.test(b.body.ck) ? b.body.ck : (CLOTH[b.body.c] ?? CLOTH[0]));
+export const pantsOf = (b: BouilleData) => (b.body.pk && HEX.test(b.body.pk) ? b.body.pk : (PANTS[b.body.p] ?? PANTS[0]));
 
 /** Nombre de modèles par partie (le 0 vaut « aucun » pour les parties facultatives). */
 export const COUNT: Record<Exclude<Category, 'body'>, number> = {
@@ -138,11 +152,13 @@ const clamp = (v: unknown, lo: number, hi: number, d = 0) => {
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
 };
 
-function cleanPart(p: Partial<Part> | undefined, count: number, colors: number, d: Part): Part {
-  return {
-    s: clamp(p?.s, 0, count - 1, d.s), c: clamp(p?.c, 0, Math.max(0, colors - 1), d.c),
+function cleanPart(p: Partial<Part> | undefined, count: number, colors: number, d: Part, removable = false): Part {
+  const out: Part = {
+    s: clamp(p?.s, removable ? -1 : 0, count - 1, d.s), c: clamp(p?.c, 0, Math.max(0, colors - 1), d.c),
     z: clamp(p?.z, -RANGE.z, RANGE.z), y: clamp(p?.y, -RANGE.y, RANGE.y), x: clamp(p?.x, -RANGE.x, RANGE.x), r: clamp(p?.r, -RANGE.r, RANGE.r),
   };
+  if (typeof p?.k === 'string' && HEX.test(p.k)) out.k = p.k.toLowerCase();
+  return out;
 }
 
 /** Lit une Bouille (venue du stockage ou du réseau) en corrigeant toute valeur invalide. */
@@ -160,13 +176,15 @@ export function parseBouille(raw: unknown): BouilleData | null {
   for (const k of cats) {
     const colors = (COLORS[k] ?? [''])
       .length;
-    (out[k] as Part) = cleanPart(o[k] as Partial<Part>, COUNT[k], colors, d[k] as Part);
+    (out[k] as Part) = cleanPart(o[k] as Partial<Part>, COUNT[k], colors, d[k] as Part, REMOVABLE.has(k));
   }
   out.hair = { ...out.hair, f: !!(o.hair as { f?: boolean } | undefined)?.f };
   out.body = {
     h: clamp(o.body?.h, -4, 4), w: clamp(o.body?.w, -4, 4),
     c: clamp(o.body?.c, 0, CLOTH.length - 1, d.body.c), p: clamp(o.body?.p, 0, PANTS.length - 1),
   };
+  if (typeof o.body?.ck === 'string' && HEX.test(o.body.ck)) out.body.ck = o.body.ck.toLowerCase();
+  if (typeof o.body?.pk === 'string' && HEX.test(o.body.pk)) out.body.pk = o.body.pk.toLowerCase();
   for (const s of Object.values(PAINT_SHEETS)) {
     const v = (o as Record<string, unknown>)[s.key];
     if (isSafePaint(v)) (out as unknown as Record<string, string>)[s.key] = v;
@@ -176,13 +194,23 @@ export function parseBouille(raw: unknown): BouilleData | null {
 
 export const stringifyBouille = (b: BouilleData) => JSON.stringify(b);
 
-/** Bouille à partager dans une salle : sans peinture intégrée (trop lourde), seulement une adresse en ligne. */
+/** Taille maximale d'une Bouille partagée dans une salle (voir supabaseTransport.ts) */
+export const PRESENCE_MAX = 32000;
+
+/**
+ * Bouille à partager dans une salle. Les peintures en ligne (adresses) passent toujours ; les peintures encore
+ * locales (data URL, comptes invités) passent tant que le total reste sous PRESENCE_MAX, les plus lourdes partent en premier.
+ */
 export function presenceBouille(json: string | null | undefined = undefined): string | null {
   const b = parseBouille(json === undefined ? loadLocal() : json);
   if (!b) return null;
-  for (const s of Object.values(PAINT_SHEETS)) {
-    const k = s.key as keyof BouilleData;
-    if (typeof b[k] === 'string' && (b[k] as string).startsWith('data:')) delete b[k];
+  const local = Object.values(PAINT_SHEETS)
+    .map((s) => s.key as keyof BouilleData)
+    .filter((k) => typeof b[k] === 'string' && (b[k] as string).startsWith('data:'))
+    .sort((x, y) => (b[y] as string).length - (b[x] as string).length);
+  for (const k of local) {
+    if (stringifyBouille(b).length <= PRESENCE_MAX) break;
+    delete b[k];
   }
   return stringifyBouille(b);
 }

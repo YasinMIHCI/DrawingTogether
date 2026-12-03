@@ -9,8 +9,10 @@
    * Bouille en pied sur la place : planche 3D de marche (jouée image par image en CSS) seulement pendant le déplacement,
    * image fixe à l'arrêt, et un geste joué une fois (`gesture`, puis `ondone`). Sans 3D : petits sautillements du dessin.
    */
-  let { bouille, expr = 'neutral', dir = 1, moving = false, gesture = null, ondone, w = 96, h = 126 }: {
+  let { bouille, expr = 'neutral', dir = 1, moving = false, gesture = null, ondone, w = 96, h = 126, three }: {
     bouille: BouilleData; expr?: Expression; dir?: 1 | -1; moving?: boolean;
+    /** 3D (true) ou dessin 2D (false) ; sinon le réglage général */
+    three?: boolean;
     /** Geste en cours (`id` change à chaque clic) */
     gesture?: { name: GestureName; id: number } | null;
     ondone?: () => void;
@@ -21,7 +23,10 @@
   let walkSheet = $state<string | null>(null);
   $effect(() => {
     const data = bouille;
-    if (!stills3d()) return;
+    if (!(three ?? stills3d())) {
+      walkSheet = null;
+      return;
+    }
     let alive = true;
     bouilleWalk($state.snapshot(data) as BouilleData, { w: w * 2, h: h * 2 }).then((u) => alive && (walkSheet = u));
     return () => (alive = false);
@@ -34,7 +39,7 @@
     if (!g) return;
     let alive = true;
     const done = (url: string | null) => alive && (gestureSheet = { id: g.id, url });
-    if (!stills3d()) done(null);
+    if (!(three ?? stills3d())) done(null);
     else bouilleGesture($state.snapshot(bouille) as BouilleData, g.name, { yaw, w: w * 2, h: h * 2 }).then(done);
     return () => (alive = false);
   });
@@ -48,7 +53,7 @@
 <!-- L'image fixe reste toujours montée (pas de retour au dessin 2D le temps d'un nouveau rendu) ; les planches se posent par-dessus -->
 <div class="still" class:hidden={sheetGesture || walking} class:hop={moving && !walkSheet && !gesture} class:pop={gesture && ready && !ready.url}
   onanimationend={(e) => e.animationName.endsWith('pop') && ondone?.()}>
-  <BouilleImg {bouille} view="full" {expr} {yaw} {w} {h} />
+  <BouilleImg {bouille} view="full" {expr} {yaw} {w} {h} {three} />
 </div>
 {#if sheetGesture && gesture && g}
   <div class="gesture" aria-hidden="true" style:top="{-GESTURE_ABOVE * 100}%" style:height="{(1 + GESTURE_ABOVE) * 100}%">

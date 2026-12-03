@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CLOTH, FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SHEETS, PANTS, SKIN, type BouilleData, type PaintSheet } from './model';
+import { FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SHEETS, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
 import { buildHairGeometries } from './hair3d';
 import { FACE_SHAPES, eyeLayout, faceOutline, renderBouille, shade, toDataUrl, type Expression, type View } from './render';
 import META from './body-meta.json';
@@ -192,13 +192,13 @@ function addMesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: TH
 function buildHair(root: THREE.Object3D, b: BouilleData, outline: THREE.Material) {
   const geos = buildHairGeometries(b.hair.s, b.face.s);
   if (!geos.length) return;
-  const color = new THREE.Color(HAIR[b.hair.c] ?? HAIR[0]);
+  const color = new THREE.Color(colorOf(b.hair, HAIR));
   // Couleurs de sommets = ombre des sillons entre les mèches
   const m = toon({ color, side: THREE.FrontSide, vertexColors: true });
   const group = new THREE.Group();
   if (b.hair.f) group.scale.x = -1;
   root.add(group);
-  const skin = new THREE.Color(SKIN[b.face.c] ?? SKIN[0]);
+  const skin = new THREE.Color(colorOf(b.face, SKIN));
   for (const g of geos) {
     // Cheveux rasés : la peau transparaît
     const mm = g.userData.skin ? toon({ color: color.clone().lerp(skin, g.userData.skin), side: THREE.FrontSide, vertexColors: true }) : m;
@@ -216,7 +216,7 @@ function buildGlasses(root: THREE.Object3D, b: BouilleData) {
   const s = b.glasses.s;
   if (!s) return;
   const { dx, glassY, glassK } = eyeLayout(b);
-  const frame = mat(GLASS[b.glasses.c] ?? GLASS[0], 0.35);
+  const frame = mat(colorOf(b.glasses, GLASS), 0.35);
   const y = toY(glassY);
   const z = Math.max(surfaceZ(100 - dx, glassY, b.face.s), surfaceZ(100 + dx, glassY, b.face.s)) + 0.07;
   const square = s === 2 || s === 6 || s === 8;
@@ -435,9 +435,22 @@ export class Bouille3D {
   };
   private t0 = performance.now();
   /** Personnage v2 (copie de la référence, voir v2.ts) : affiché partout sauf pendant la peinture sur le modèle */
-  private v2 = new BouilleV2();
+  private v2 = new BouilleV2(this.sheets.canvases);
   private get v2On() {
-    return this.idle;
+    return true;
+  }
+  /** Navigation libre (surtout pour peindre) : zoom, inclinaison (tangage), déplacement de la vue */
+  zoom = 1;
+  pitch = 0;
+  pan = new THREE.Vector2();
+  private camBase = new THREE.Vector3();
+  private lookBase = new THREE.Vector3();
+  /** Revient à la vue de départ */
+  resetView() {
+    this.yaw = 0;
+    this.zoom = 1;
+    this.pitch = 0;
+    this.pan.set(0, 0);
   }
   /** Contour : épaisseur en pixels (rendu), taille du rendu */
   private outlineU: OutlineUniforms = { uOutPx: { value: 1.5 }, uRes: { value: new THREE.Vector2(1, 1) } };
@@ -517,7 +530,7 @@ export class Bouille3D {
     const full = this.view === 'full';
     const headOnly = this.view === 'head';
     const v2 = this.v2On;
-    const topY = v2 ? this.v2.top + 0.06 : this.topY;
+    const topY = v2 ? Math.max(this.v2.top, this.v2.flatTop) + 0.06 : this.topY;
     const top = headOnly ? Math.min(topY, v2 ? 2.2 : 1.6) : topY;
     const bottom = v2 ? (full ? V2_BOTTOM - 0.05 : headOnly ? -1.12 : -1.95) : full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
     const h = top - bottom;
@@ -528,6 +541,17 @@ export class Bouille3D {
     const d = Math.max(fitH, fitW) * 1.06 + 1;
     this.camera.position.set(0, mid + (headOnly ? 0.1 : 0.35), d);
     this.camera.lookAt(0, mid, 0);
+    this.camera.zoom = 1;
+    this.camera.updateProjectionMatrix();
+    this.camBase.copy(this.camera.position);
+    this.lookBase.set(0, mid, 0);
+  }
+
+  /** Applique zoom et déplacement à la caméra de base (vue interactive seulement). */
+  private applyNav() {
+    this.camera.zoom = this.zoom;
+    this.camera.position.set(this.camBase.x + this.pan.x, this.camBase.y + this.pan.y, this.camBase.z);
+    this.camera.lookAt(this.lookBase.x + this.pan.x, this.lookBase.y + this.pan.y, 0);
     this.camera.updateProjectionMatrix();
   }
 
@@ -539,6 +563,7 @@ export class Bouille3D {
     this.v2.root.visible = v2;
     this.v2.setOutline(size.x, size.y);
     this.v2.root.rotation.y = this.char.rotation.y;
+    this.v2.root.rotation.x = this.char.rotation.x;
     this.v2.root.position.y = this.char.position.y;
     this.outlineU.uOutPx.value = outline ? Math.max(1.2, Math.min(size.x, size.y) / 150) : 0;
     this.renderer.render(this.scene, cam);
@@ -571,7 +596,7 @@ export class Bouille3D {
     const k = HEAD_TEX / 200;
     const h = this.headCanvas.getContext('2d')!;
     h.imageSmoothingEnabled = false;
-    h.fillStyle = SKIN[b.face.c] ?? SKIN[0];
+    h.fillStyle = colorOf(b.face, SKIN);
     h.fillRect(0, 0, this.headCanvas.width, this.headCanvas.height);
     // Visage : peinture (découpée au contour du visage) puis traits
     h.save();
@@ -594,6 +619,7 @@ export class Bouille3D {
     c.drawImage(this.sheets.canvases.back, BODY_TEX.w, 0, BODY_TEX.w, BODY_TEX.h);
     this.bodyTex.needsUpdate = true;
     for (const f of Object.values(this.flats)) f.tex.needsUpdate = true;
+    this.v2.refreshPaint();
   }
 
   /** Reconstruit le personnage (rapide) ; les images (traits, peintures, corps) se chargent en parallèle. */
@@ -611,7 +637,7 @@ export class Bouille3D {
       this.headGroup.remove(o);
       this.dispose3D(o);
     }
-    const skin = SKIN[b.face.c] ?? SKIN[0];
+    const skin = colorOf(b.face, SKIN);
     this.headMesh = addMesh(this.headGroup, sphericalNormals(shellGeometry(b.face.s), new THREE.Vector3(0, toY(108), -0.35)), toon({ map: this.headTex }));
     withOutline(this.headMesh, this.outlineHead);
     const cw = FACE_SHAPES[b.face.s]?.[0] ?? 58;
@@ -627,7 +653,7 @@ export class Bouille3D {
       o.morphTargetDictionary = this.body.morphTargetDictionary;
     }
     (this.body.material as THREE.Material).dispose();
-    this.body.material = bodyMaterial(skin, CLOTH[b.body.c] ?? CLOTH[0], PANTS[b.body.p] ?? PANTS[0], this.bodyTex, this.poseU);
+    this.body.material = bodyMaterial(skin, shirtOf(b), pantsOf(b), this.bodyTex, this.poseU);
     const dict = this.body.morphTargetDictionary ?? {};
     const inf = this.body.morphTargetInfluences ?? [];
     const hk = b.body.h / 4;
@@ -662,24 +688,29 @@ export class Bouille3D {
 
   // ---------- Peinture directement sur le modèle ----------
 
-  /** Point du modèle sous le doigt → feuille et pixel. */
+  /** Point du modèle sous le doigt → feuille et pixel (même projection que l'affichage : voir v2.ts). */
   private hit(clientX: number, clientY: number): { sheet: PaintSheet; x: number; y: number } | null {
     const r = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera);
-    const targets = [this.headMesh, this.body].filter(Boolean) as THREE.Mesh[];
-    const h = this.ray.intersectObjects(targets, false)[0];
-    if (!h?.uv) return null;
-    const { x: u, y: v } = h.uv;
-    if (h.object === this.headMesh) {
-      const sheet: PaintSheet = u < 0.5 ? 'face' : 'head';
-      const sx = (u < 0.5 ? u : u - 0.5) * 400; // px du dessin 2D (0..200)
-      const sy = (1 - v) * 200;
+    const h = this.ray.intersectObjects(this.v2.targets(), false)[0];
+    if (!h || h.faceIndex == null) return null;
+    const p = this.v2.restPoint(h);
+    if (!p) return null;
+    const name = h.object.name;
+    if (name === 'head' || name === 'ears' || name === 'nose') {
+      const sheet: PaintSheet = name === 'head' && p.z < -0.05 ? 'head' : 'face';
+      const xs = sheet === 'head' ? 100 - p.x * 62 : 100 + p.x * 62;
+      const ys = 100 - p.y * 74;
       const s = PAINT_SHEETS[sheet];
-      return { sheet, x: ((sx - PAINT_BOX.x) / PAINT_BOX.s) * s.w, y: ((sy - PAINT_BOX.y) / PAINT_BOX.s) * s.h };
+      return { sheet, x: ((xs - PAINT_BOX.x) / PAINT_BOX.s) * s.w, y: ((ys - PAINT_BOX.y) / PAINT_BOX.s) * s.h };
     }
-    const sheet: PaintSheet = u < 0.5 ? 'body' : 'back';
+    if (name.startsWith('hair_')) return null;
+    const back = (h.face?.normal.z ?? 1) < 0;
+    const sheet: PaintSheet = back ? 'back' : 'body';
+    const ox = p.x * 1.244;
+    const oz = (p.y + 0.86) * 1.244;
     const s = PAINT_SHEETS[sheet];
-    return { sheet, x: (u < 0.5 ? u : u - 0.5) * 2 * s.w, y: v * s.h };
+    return { sheet, x: (((back ? -ox : ox) + 1) / 2) * s.w, y: (1 - (oz + 3.15) / 3.25) * s.h };
   }
 
   private last: { sheet: PaintSheet; x: number; y: number } | null = null;
@@ -776,6 +807,8 @@ export class Bouille3D {
     const sway = this.idle ? 1 : 0;
     this.char.rotation.y = this.shownYaw + Math.sin(t * 0.8) * 0.04 * sway;
     this.char.position.y = Math.sin(t * 1.6) * 0.015 * sway;
+    this.char.rotation.x = this.pitch;
+    this.applyNav();
     this.draw();
   }
 

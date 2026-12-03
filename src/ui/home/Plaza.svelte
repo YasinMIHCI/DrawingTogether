@@ -51,6 +51,22 @@
   }
 
   let el = $state<HTMLElement>();
+  /** Bouilles de la place en 3D (plus lourd) ou en dessin 2D : 2D par défaut, réglage propre à la place */
+  const P3D = 'dt.plaza3d';
+  let plaza3d = $state(false);
+  try {
+    plaza3d = localStorage.getItem(P3D) === '1';
+  } catch {
+    /* stockage indisponible : 2D */
+  }
+  function setPlaza3d(on: boolean) {
+    plaza3d = on;
+    try {
+      localStorage.setItem(P3D, on ? '1' : '0');
+    } catch {
+      /* rien */
+    }
+  }
   let narrow = $state(false);
   let walkers = $state<Walker[]>([]);
   let bubbleImg = $state<Record<string, string>>({});
@@ -301,7 +317,7 @@
         {#if w.img}
           <DrawnWalker src={w.img} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} />
         {:else}
-          <BouilleWalk bouille={w.b} expr={w.emo} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} w={96} h={126} />
+          <BouilleWalk bouille={w.b} expr={w.emo} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} w={96} h={126} three={plaza3d} />
         {/if}
       </button>
     </div>
@@ -322,6 +338,11 @@
       <button type="button" onclick={hideHint} aria-label={t('plaza.hint.ok')}>{t('plaza.hint.ok')}</button>
     </div>
   {/if}
+  <!-- 2D (léger) ou 3D -->
+  <div class="dim" role="group" aria-label={t('plaza.dim')}>
+    <button type="button" aria-pressed={!plaza3d} onclick={() => setPlaza3d(false)}>2D</button>
+    <button type="button" aria-pressed={plaza3d} onclick={() => setPlaza3d(true)}>3D</button>
+  </div>
   {#if peek}
     <ProfilePeek bouille={peek.w.b} img={peek.w.img} name={peek.w.name} id={peek.w.me || !peek.w.username ? undefined : peek.w.key} username={peek.w.username}
       me={peek.w.me} from={peek.from} {narrow} onclose={closePeek} />
@@ -376,7 +397,11 @@
   .body :global(img) { -webkit-user-drag: none; -webkit-touch-callout: none; }
   /* Pendant l'appui long : elle grossit jusqu'à l'ouverture de la fiche */
   .body.pressing { transform: translateY(6.5%) scale(1.18); transition: transform 0.48s ease-in; }
-  .name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 0.7rem; font-weight: 800; background: #5d6268; color: #fff; padding: 0 6px; border-radius: 6px; white-space: nowrap; }
+  /* Pseudo : garde une taille lisible quelle que soit la profondeur (la Bouille rapetisse au loin) */
+  .name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%) scale(calc(1 / var(--k))); transform-origin: 50% 100%; margin-bottom: 3px; font-size: 0.82rem; font-weight: 800; background: #5d6268; color: #fff; padding: 1px 8px; border-radius: 8px; white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  .dim { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 7000; display: grid; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+  .dim button { font: inherit; font-weight: 800; font-size: 0.85rem; min-width: 44px; min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); cursor: pointer; }
+  .dim button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
   .me .name { background: var(--accent); }
   /* Personnage dessiné (image carrée posée au sol) : étiquette juste au-dessus de la tête */
   .walker.drawn .name { bottom: 76%; }

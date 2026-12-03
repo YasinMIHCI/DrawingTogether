@@ -85,6 +85,22 @@
     refresh();
   }
 
+
+  /** Ctrl+Z (⌘Z) annule, Ctrl+Y ou Ctrl+Maj+Z rétablit — sauf pendant la saisie dans un champ texte. */
+  function keys(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const tgt = e.target as HTMLElement | null;
+    if (tgt && (tgt.tagName === 'TEXTAREA' || (tgt.tagName === 'INPUT' && (tgt as HTMLInputElement).type === 'text'))) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      undo();
+    } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      redo();
+    }
+  }
+
   function dot(x: number, y: number) {
     const x0 = x - Math.floor(size / 2);
     const y0 = y - Math.floor(size / 2);
@@ -205,6 +221,8 @@
     ['picker', 'paint.picker', 'M14 4l6 6-2 2-6-6zM12 8l-8 8v4h4l8-8'],
   ];
 </script>
+
+<svelte:window onkeydown={keys} />
 
 <div class="fp">
   <header class="bar">

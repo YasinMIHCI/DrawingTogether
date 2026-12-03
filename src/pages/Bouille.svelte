@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    ADJUST, CLOTH, COLORS, COUNT, PANTS, RANGE, defaultBouille, parseBouille, randomBouille, stringifyBouille,
+    ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
     type BouilleData, type Category, type Part,
   } from '../bouille/model';
   import { bouillePng, renderBouille, type View } from '../bouille/render';
@@ -157,6 +157,25 @@
     future = future.slice(0, -1);
   }
 
+
+  /** Ctrl+Z (⌘Z) annule, Ctrl+Y ou Ctrl+Maj+Z rétablit — sauf pendant la saisie dans un champ texte. */
+  function keys(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const tgt = e.target as HTMLElement | null;
+    if (tgt && (tgt.tagName === 'TEXTAREA' || (tgt.tagName === 'INPUT' && (tgt as HTMLInputElement).type === 'text'))) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      if (painting) return;
+      if (painting3d) undoStroke();
+      else undo();
+    } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      if (painting || painting3d) return;
+      redo();
+    }
+  }
+
   const partOf = (c: Category) => b[c as Exclude<Category, 'body'>] as Part;
   const preview = $derived(renderBouille(b, { view, turn, expr }));
 
@@ -243,6 +262,15 @@
   const range = (k: 'z' | 'y' | 'x' | 'r') => RANGE[k];
 </script>
 
+{#snippet picker(custom: string | undefined, current: string, set: (v: string) => void)}
+  <!-- Couleur libre : n'importe quelle teinte (peau bleue, cheveux verts…) -->
+  <label class="sw custom" class:on={!!custom} style:--c={custom ?? 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)'} title={t('bou.anyColor')}>
+    <input type="color" value={custom ?? current} aria-label={t('bou.anyColor')} onfocus={remember} onclick={remember} oninput={(e) => set(e.currentTarget.value)} />
+  </label>
+{/snippet}
+
+<svelte:window onkeydown={keys} />
+
 <main class="maker" class:paint3d={painting3d}>
   <h1 class="sr-only">{t('bou.title')}</h1>
   <header class="bar">
@@ -278,6 +306,7 @@
         <Bouille3DView label="{t('bou.title')} — {t('bou.hint')}" bouille={b} {view} {expr} bind:yaw bind:engine brush={brush3d} onstroke={snapshot3d}>{@html preview}</Bouille3DView>
         {#if brush3d}
           <div class="p3d" role="toolbar" aria-label={t('paint.title')}>
+            <p class="navhint">{t('paint.navHint')}</p>
             <div class="p3d-row">
               {#each PALETTE as c (c)}
                 <button class="sw3" class:on={!eraser3d && color3d === c} style:--c={c} aria-label={c} onclick={() => ((color3d = c), (eraser3d = false))}></button>
@@ -292,6 +321,13 @@
               <button class="b3" class:on={mirror3d} onclick={() => (mirror3d = !mirror3d)} title={t('paint.mirror')} aria-label={t('paint.mirror')}>⇋</button>
               <button class="b3" onclick={() => (yaw -= Math.PI / 4)} title={t('paint.turnLeft')} aria-label={t('paint.turnLeft')}>⟲</button>
               <button class="b3" onclick={() => (yaw += Math.PI / 4)} title={t('paint.turnRight')} aria-label={t('paint.turnRight')}>⟳</button>
+              <!-- Navigation libre : pencher, zoomer, revenir -->
+              <button class="b3" onclick={() => engine && (engine.pitch = Math.max(-1.2, engine.pitch - 0.35))} title={t('paint.tiltUp')} aria-label={t('paint.tiltUp')}>⤒</button>
+              <button class="b3" onclick={() => engine && (engine.pitch = Math.min(1.2, engine.pitch + 0.35))} title={t('paint.tiltDown')} aria-label={t('paint.tiltDown')}>⤓</button>
+              <button class="b3" onclick={() => engine && (engine.zoom = Math.min(4, engine.zoom * 1.25))} title={t('paint.zoomIn')} aria-label={t('paint.zoomIn')}>＋</button>
+              <button class="b3" onclick={() => engine && (engine.zoom = Math.max(0.6, engine.zoom / 1.25))} title={t('paint.zoomOut')} aria-label={t('paint.zoomOut')}>－</button>
+              <button class="b3" onclick={() => { view = 'full'; if (engine) { engine.pitch = -0.5; engine.zoom = 1.6; engine.pan.set(0, -1.3); } }} title={t('paint.feet')} aria-label={t('paint.feet')}>👟</button>
+              <button class="b3" onclick={() => { engine?.resetView(); yaw = 0; }} title={t('paint.resetView')} aria-label={t('paint.resetView')}>⌂</button>
               <button class="b3" onclick={undoStroke} title={t('bou.undo')} aria-label={t('bou.undo')}>↶</button>
               <span class="grow"></span>
               <button class="b3 txt" onclick={() => finish3d(false)}>{t('bou.cancel')}</button>
@@ -340,6 +376,11 @@
     <div class="options">
       {#if cat !== 'body'}
         <div class="grid">
+          {#if REMOVABLE.has(cat)}
+            <!-- Tête vide : la partie peut être retirée -->
+            <button class="opt" class:on={partOf(cat).s === -1} aria-pressed={partOf(cat).s === -1} aria-label={t('bou.none')}
+              onclick={() => edit(() => (partOf(cat).s = -1))}><span class="none">{t('bou.none')}</span></button>
+          {/if}
           {#each thumbs as svg, s (s)}
             <button class="opt" class:on={partOf(cat).s === s} aria-pressed={partOf(cat).s === s} aria-label="{t(`bou.cat.${cat}` as Key)} {s + 1}"
               onclick={() => edit(() => (partOf(cat).s = s))}>
@@ -361,11 +402,18 @@
           <h3>{cat === 'face' ? t('bou.skin') : t('bou.color')}</h3>
           <div class="swatches">
             {#each COLORS[cat]! as col, i (col)}
-              <button class="sw" class:on={partOf(cat).c === i} style:--c={col} aria-label="{t('bou.color')} {i + 1}" aria-pressed={partOf(cat).c === i}
-                onclick={() => edit(() => (partOf(cat).c = i))}></button>
+              <button class="sw" class:on={!partOf(cat).k && partOf(cat).c === i} style:--c={col} aria-label="{t('bou.color')} {i + 1}" aria-pressed={!partOf(cat).k && partOf(cat).c === i}
+                onclick={() => edit(() => { partOf(cat).c = i; delete partOf(cat).k; })}></button>
             {/each}
+            {@render picker(partOf(cat).k, colorOf(partOf(cat), COLORS[cat]!), (v) => (partOf(cat).k = v))}
           </div>
         {:else if cat === 'beard' || cat === 'must'}
+          <h3>{t('bou.color')}</h3>
+          <div class="swatches">
+            <button class="sw" class:on={!partOf(cat).k} style:--c={colorOf(b.hair, HAIR)} aria-label={t('bou.hairColor')} aria-pressed={!partOf(cat).k}
+              onclick={() => edit(() => delete partOf(cat).k)}></button>
+            {@render picker(partOf(cat).k, colorOf(b.hair, HAIR), (v) => (partOf(cat).k = v))}
+          </div>
           <p class="note">{t('bou.hairColor')}</p>
         {/if}
         {#each ADJUST[cat] as k (k)}
@@ -381,14 +429,16 @@
         <h3>{t('bou.shirt')}</h3>
         <div class="swatches">
           {#each CLOTH as col, i (col)}
-            <button class="sw" class:on={b.body.c === i} style:--c={col} aria-label="{t('bou.shirt')} {i + 1}" aria-pressed={b.body.c === i} onclick={() => edit(() => (b.body.c = i))}></button>
+            <button class="sw" class:on={!b.body.ck && b.body.c === i} style:--c={col} aria-label="{t('bou.shirt')} {i + 1}" aria-pressed={!b.body.ck && b.body.c === i} onclick={() => edit(() => { b.body.c = i; delete b.body.ck; })}></button>
           {/each}
+          {@render picker(b.body.ck, shirtOf(b), (v) => (b.body.ck = v))}
         </div>
         <h3>{t('bou.pants')}</h3>
         <div class="swatches">
           {#each PANTS as col, i (col)}
-            <button class="sw" class:on={b.body.p === i} style:--c={col} aria-label="{t('bou.pants')} {i + 1}" aria-pressed={b.body.p === i} onclick={() => edit(() => (b.body.p = i))}></button>
+            <button class="sw" class:on={!b.body.pk && b.body.p === i} style:--c={col} aria-label="{t('bou.pants')} {i + 1}" aria-pressed={!b.body.pk && b.body.p === i} onclick={() => edit(() => { b.body.p = i; delete b.body.pk; })}></button>
           {/each}
+          {@render picker(b.body.pk, pantsOf(b), (v) => (b.body.pk = v))}
         </div>
         {#each [['h', 'bou.height'], ['w', 'bou.build']] as const as [k, label] (k)}
           <div class="adj">
@@ -467,6 +517,7 @@
   .paint3d .sw3 { flex: none; }
   .p3d { position: absolute; left: 10px; right: 10px; bottom: 10px; display: grid; gap: 6px; padding: 8px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); }
   .preview { position: relative; }
+  .navhint { margin: 0; font-size: 0.75rem; color: #6a5a40; text-align: center; }
   .p3d-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
   .sw3 { position: relative; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; background: var(--c); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); cursor: pointer; padding: 0; }
   .sw3.on { outline: 3px solid var(--orange); }
@@ -521,6 +572,8 @@
   .none { font-weight: 800; color: #9a8a6a; }
   h3 { margin: 6px 0 0; font-size: 0.95rem; }
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sw.custom { position: relative; overflow: hidden; background: var(--c); }
+  .sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .sw { width: 40px; height: 40px; border-radius: 50% 50% 46% 54% / 55% 48% 52% 45%; border: 3px solid #fff; background: var(--c); cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); }
   .sw.on { outline: 4px solid var(--orange); outline-offset: 1px; }
   .check { display: flex; gap: 8px; align-items: center; font-weight: 700; }
