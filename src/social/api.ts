@@ -233,6 +233,8 @@ export interface PostOptions {
   community?: string | null;
   challenge?: string | null;
   mood?: string | null;
+  /** Envoyé seulement en message privé : jamais dans le fil (social-6.sql) */
+  dmOnly?: boolean;
 }
 export async function createPost(png: Blob | null, width: number, height: number, opt: PostOptions = {}): Promise<string> {
   const title = opt.title ?? '';
@@ -250,7 +252,13 @@ export async function createPost(png: Blob | null, width: number, height: number
   if (opt.community) row.community_id = opt.community;
   if (opt.challenge) row.challenge = opt.challenge;
   if (opt.mood && opt.mood !== 'neutral') row.mood = opt.mood;
+  if (opt.dmOnly) row.dm_only = true;
   let r = await client.from('posts').insert(row);
+  // Colonne « dm_only » absente tant que social-6.sql n'est pas lancé
+  if (r.error && 'dm_only' in row && /dm_only/i.test(r.error.message)) {
+    delete row.dm_only;
+    r = await client.from('posts').insert(row);
+  }
   // Colonnes « challenge » / « mood » absentes tant que social-5.sql n'est pas lancé : on publie sans
   if (r.error && ('challenge' in row || 'mood' in row) && /challenge|mood|column/i.test(r.error.message)) {
     delete row.challenge;
@@ -264,6 +272,8 @@ export async function createPost(png: Blob | null, width: number, height: number
 // Colonnes ajoutées par les scripts social-2 / social-4 : on se replie si elles n'existent pas encore
 const COLSETS = ['body, community_id, hidden, challenge, mood, ', 'body, community_id, hidden, ', 'body, ', ''];
 let colset = 0;
+/** La colonne « dm_only » existe-t-elle ? (social-6.sql) */
+let dmCol = true;
 export interface FeedOptions {
   owner?: string;
   /** Seulement ces auteurs (le fil : moi et mes amis) */
@@ -287,9 +297,16 @@ export async function feed(options: FeedOptions = {}): Promise<Post[]> {
     if (options.community) q = q.eq('community_id', options.community);
     if (options.challenge) q = q.eq('challenge', options.challenge);
     if (options.before) q = q.lt('created_at', options.before);
+    // Les dessins envoyés en message privé ne vont pas dans les listes (fil, profils, salons) ; ils restent
+    // lisibles quand on les demande par leur numéro (les messages)
+    if (dmCol && !options.ids) q = q.eq('dm_only', false);
     return q;
   };
   let r = await run(COLSETS[colset]);
+  if (r.error && dmCol && /dm_only/i.test(r.error.message)) {
+    dmCol = false;
+    r = await run(COLSETS[colset]);
+  }
   // Repli sur moins de colonnes seulement si l'erreur vient bien d'une colonne absente du SELECT
   // (un filtre « challenge » sur une base sans la colonne échoue aussi : on le laisse remonter)
   while (r.error && !options.challenge && /column|does not exist|schema cache/i.test(r.error.message) && colset < COLSETS.length - 1) {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    ADJUST, CLOTH, COLORS, COUNT, PANTS, RANGE, defaultBouille, parseBouille, randomBouille, stringifyBouille,
+    ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
     type BouilleData, type Category, type Part,
   } from '../bouille/model';
   import { bouillePng, renderBouille, type View } from '../bouille/render';
@@ -15,6 +15,7 @@
   import FacePaint from '../ui/bouille/FacePaint.svelte';
   import Bouille3DView from '../ui/bouille/Bouille3DView.svelte';
   import { bouilleStill } from '../bouille/stills';
+  import BouilleImg from '../components/BouilleImg.svelte';
   import { PAINT_SHEETS, type PaintSheet } from '../bouille/model';
   import type { Bouille3D, Brush } from '../bouille/three3d';
   import { EXPRESSIONS, type Expression } from '../bouille/render';
@@ -32,19 +33,19 @@
   let cat = $state<Category>('face');
   let view = $state<View>('bust');
   let turn = $state(0);
-  // 3D par défaut (choix mémorisé), 2D si l'appareil ne la gère pas
+  // 2D par défaut (dessin fidèle aux planches), 3D au choix (mémorisé)
   let mode3d = $state(readMode());
   let yaw = $state(0);
   function readMode(): boolean {
     try {
-      return localStorage.getItem('dt.bouille3d') !== '0';
+      return localStorage.getItem('dt.bouille3d.v2') === '1';
     } catch {
-      return true;
+      return false;
     }
   }
   $effect(() => {
     try {
-      localStorage.setItem('dt.bouille3d', mode3d ? '1' : '0');
+      localStorage.setItem('dt.bouille3d.v2', mode3d ? '1' : '0');
     } catch {
       /* rien */
     }
@@ -156,6 +157,25 @@
     future = future.slice(0, -1);
   }
 
+
+  /** Ctrl+Z (⌘Z) annule, Ctrl+Y ou Ctrl+Maj+Z rétablit — sauf pendant la saisie dans un champ texte. */
+  function keys(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const tgt = e.target as HTMLElement | null;
+    if (tgt && (tgt.tagName === 'TEXTAREA' || (tgt.tagName === 'INPUT' && (tgt as HTMLInputElement).type === 'text'))) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      if (painting) return;
+      if (painting3d) undoStroke();
+      else undo();
+    } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      if (painting || painting3d) return;
+      redo();
+    }
+  }
+
   const partOf = (c: Category) => b[c as Exclude<Category, 'body'>] as Part;
   const preview = $derived(renderBouille(b, { view, turn, expr }));
 
@@ -169,6 +189,18 @@
   }
   const icon = (c: Category) =>
     c === 'body' ? renderBouille(b, { view: 'full' }) : OPTIONAL.has(c) && partOf(c).s === 0 ? thumb(c, 1) : renderBouille(b, { only: c });
+  /**
+   * Vignettes 3D des coiffures (la 3D a ses propres coiffures) : tête neutre avec ma forme de visage, ma peau et
+   * ma couleur de cheveux, pour que le cache serve tant qu'on ne change que les yeux, la bouche…
+   */
+  function hairThumb(s: number): BouilleData {
+    const n = defaultBouille();
+    n.face = { ...n.face, s: b.face.s, c: b.face.c };
+    n.hair = { ...n.hair, s, c: b.hair.c, f: b.hair.f };
+    n.brows = { ...n.brows, c: b.hair.c };
+    return n;
+  }
+  const hair3d = $derived(cat === 'hair' && mode3d);
   const thumbs = $derived(cat === 'body' ? [] : Array.from({ length: COUNT[cat] }, (_, s) => (OPTIONAL.has(cat) && s === 0 ? '' : thumb(cat, s))));
 
   // Glisser l'aperçu pour tourner la tête
@@ -208,11 +240,39 @@
     leave();
   }
 
+  // Rangée d'onglets : estompée du côté où il en reste à voir
+  let tabsEl = $state<HTMLElement>();
+  let tabsLeft = $state(false);
+  let tabsRight = $state(false);
+  function tabsEdges() {
+    const el = tabsEl;
+    if (!el) return;
+    tabsLeft = el.scrollLeft > 4;
+    tabsRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+  }
+  $effect(() => {
+    if (!tabsEl) return;
+    tabsEdges();
+    const ro = new ResizeObserver(tabsEdges);
+    ro.observe(tabsEl);
+    return () => ro.disconnect();
+  });
+
   const adjKey = (k: 'z' | 'y' | 'x' | 'r') => `bou.${k}` as Key;
   const range = (k: 'z' | 'y' | 'x' | 'r') => RANGE[k];
 </script>
 
-<div class="maker" class:paint3d={painting3d}>
+{#snippet picker(custom: string | undefined, current: string, set: (v: string) => void)}
+  <!-- Couleur libre : n'importe quelle teinte (peau bleue, cheveux verts…) -->
+  <label class="sw custom" class:on={!!custom} style:--c={custom ?? 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)'} title={t('bou.anyColor')}>
+    <input type="color" value={custom ?? current} aria-label={t('bou.anyColor')} onfocus={remember} onclick={remember} oninput={(e) => set(e.currentTarget.value)} />
+  </label>
+{/snippet}
+
+<svelte:window onkeydown={keys} />
+
+<main class="maker" class:paint3d={painting3d}>
+  <h1 class="sr-only">{t('bou.title')}</h1>
   <header class="bar">
     <button class="tool" onclick={undo} disabled={!past.length} title={t('bou.undo')} aria-label={t('bou.undo')}>
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -230,18 +290,23 @@
       <button aria-pressed={view === 'full'} onclick={() => (view = 'full')}>{t('bou.full')}</button>
     </div>
     <span class="grow"></span>
+    <!-- Une seule action principale ; la sortie sans enregistrer reste discrète (confirmée s'il y a des changements) -->
     <div class="finish">
-      <button class="pill done" onclick={done} disabled={busy}>＋ {t('bou.done')}</button>
-      <button class="pill quit" onclick={quit}>－ {t('bou.quit')}</button>
+      <button class="cancel" onclick={quit}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>
+        <span>{t('bou.cancel')}</span>
+      </button>
+      <button class="pill done" onclick={done} disabled={busy}>✓ {t('bou.save')}</button>
     </div>
   </header>
 
   <section class="stage">
     {#if mode3d}
-      <div class="preview" aria-label={t('bou.title')}>
-        <Bouille3DView bouille={b} {view} {expr} bind:yaw bind:engine brush={brush3d} onstroke={snapshot3d}>{@html preview}</Bouille3DView>
+      <div class="preview">
+        <Bouille3DView label="{t('bou.title')} — {t('bou.hint')}" bouille={b} {view} {expr} bind:yaw bind:engine brush={brush3d} onstroke={snapshot3d}>{@html preview}</Bouille3DView>
         {#if brush3d}
           <div class="p3d" role="toolbar" aria-label={t('paint.title')}>
+            <p class="navhint">{t('paint.navHint')}</p>
             <div class="p3d-row">
               {#each PALETTE as c (c)}
                 <button class="sw3" class:on={!eraser3d && color3d === c} style:--c={c} aria-label={c} onclick={() => ((color3d = c), (eraser3d = false))}></button>
@@ -256,9 +321,16 @@
               <button class="b3" class:on={mirror3d} onclick={() => (mirror3d = !mirror3d)} title={t('paint.mirror')} aria-label={t('paint.mirror')}>⇋</button>
               <button class="b3" onclick={() => (yaw -= Math.PI / 4)} title={t('paint.turnLeft')} aria-label={t('paint.turnLeft')}>⟲</button>
               <button class="b3" onclick={() => (yaw += Math.PI / 4)} title={t('paint.turnRight')} aria-label={t('paint.turnRight')}>⟳</button>
+              <!-- Navigation libre : pencher, zoomer, revenir -->
+              <button class="b3" onclick={() => engine && (engine.pitch = Math.max(-1.2, engine.pitch - 0.35))} title={t('paint.tiltUp')} aria-label={t('paint.tiltUp')}>⤒</button>
+              <button class="b3" onclick={() => engine && (engine.pitch = Math.min(1.2, engine.pitch + 0.35))} title={t('paint.tiltDown')} aria-label={t('paint.tiltDown')}>⤓</button>
+              <button class="b3" onclick={() => engine && (engine.zoom = Math.min(4, engine.zoom * 1.25))} title={t('paint.zoomIn')} aria-label={t('paint.zoomIn')}>＋</button>
+              <button class="b3" onclick={() => engine && (engine.zoom = Math.max(0.6, engine.zoom / 1.25))} title={t('paint.zoomOut')} aria-label={t('paint.zoomOut')}>－</button>
+              <button class="b3" onclick={() => { view = 'full'; if (engine) { engine.pitch = -0.5; engine.zoom = 1.6; engine.pan.set(0, -1.3); } }} title={t('paint.feet')} aria-label={t('paint.feet')}>👟</button>
+              <button class="b3" onclick={() => { engine?.resetView(); yaw = 0; }} title={t('paint.resetView')} aria-label={t('paint.resetView')}>⌂</button>
               <button class="b3" onclick={undoStroke} title={t('bou.undo')} aria-label={t('bou.undo')}>↶</button>
               <span class="grow"></span>
-              <button class="b3 txt" onclick={() => finish3d(false)}>{t('bou.quit')}</button>
+              <button class="b3 txt" onclick={() => finish3d(false)}>{t('bou.cancel')}</button>
               <button class="b3 txt ok" onclick={() => finish3d(true)}>{t('bou.done')}</button>
             </div>
           </div>
@@ -284,9 +356,10 @@
   </section>
 
   <section class="panel-side">
-    <div class="tabs" role="tablist">
+    <div class="tabs" role="group" aria-label={t('bou.parts')} bind:this={tabsEl} onscroll={tabsEdges}
+      class:fade-l={tabsLeft} class:fade-r={tabsRight}>
       {#each CATS as c (c)}
-        <button role="tab" aria-selected={cat === c} onclick={() => (cat = c)} title={t(`bou.cat.${c}` as Key)}>
+        <button aria-pressed={cat === c} onclick={(e) => ((cat = c), e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }))} title={t(`bou.cat.${c}` as Key)}>
           <span class="ti">{@html icon(c)}</span>
           <span>{t(`bou.cat.${c}` as Key)}</span>
         </button>
@@ -303,10 +376,16 @@
     <div class="options">
       {#if cat !== 'body'}
         <div class="grid">
+          {#if REMOVABLE.has(cat)}
+            <!-- Tête vide : la partie peut être retirée -->
+            <button class="opt" class:on={partOf(cat).s === -1} aria-pressed={partOf(cat).s === -1} aria-label={t('bou.none')}
+              onclick={() => edit(() => (partOf(cat).s = -1))}><span class="none">{t('bou.none')}</span></button>
+          {/if}
           {#each thumbs as svg, s (s)}
             <button class="opt" class:on={partOf(cat).s === s} aria-pressed={partOf(cat).s === s} aria-label="{t(`bou.cat.${cat}` as Key)} {s + 1}"
               onclick={() => edit(() => (partOf(cat).s = s))}>
-              {#if svg}{@html svg}{:else}<span class="none">{t('bou.none')}</span>{/if}
+              {#if hair3d && s > 0}<span class="t3d"><BouilleImg bouille={hairThumb(s)} view="head" yaw={-0.35} w={72} h={72} /></span>
+              {:else if svg}{@html svg}{:else}<span class="none">{t('bou.none')}</span>{/if}
             </button>
           {/each}
         </div>
@@ -323,11 +402,18 @@
           <h3>{cat === 'face' ? t('bou.skin') : t('bou.color')}</h3>
           <div class="swatches">
             {#each COLORS[cat]! as col, i (col)}
-              <button class="sw" class:on={partOf(cat).c === i} style:--c={col} aria-label="{t('bou.color')} {i + 1}" aria-pressed={partOf(cat).c === i}
-                onclick={() => edit(() => (partOf(cat).c = i))}></button>
+              <button class="sw" class:on={!partOf(cat).k && partOf(cat).c === i} style:--c={col} aria-label="{t('bou.color')} {i + 1}" aria-pressed={!partOf(cat).k && partOf(cat).c === i}
+                onclick={() => edit(() => { partOf(cat).c = i; delete partOf(cat).k; })}></button>
             {/each}
+            {@render picker(partOf(cat).k, colorOf(partOf(cat), COLORS[cat]!), (v) => (partOf(cat).k = v))}
           </div>
         {:else if cat === 'beard' || cat === 'must'}
+          <h3>{t('bou.color')}</h3>
+          <div class="swatches">
+            <button class="sw" class:on={!partOf(cat).k} style:--c={colorOf(b.hair, HAIR)} aria-label={t('bou.hairColor')} aria-pressed={!partOf(cat).k}
+              onclick={() => edit(() => delete partOf(cat).k)}></button>
+            {@render picker(partOf(cat).k, colorOf(b.hair, HAIR), (v) => (partOf(cat).k = v))}
+          </div>
           <p class="note">{t('bou.hairColor')}</p>
         {/if}
         {#each ADJUST[cat] as k (k)}
@@ -343,14 +429,16 @@
         <h3>{t('bou.shirt')}</h3>
         <div class="swatches">
           {#each CLOTH as col, i (col)}
-            <button class="sw" class:on={b.body.c === i} style:--c={col} aria-label="{t('bou.shirt')} {i + 1}" aria-pressed={b.body.c === i} onclick={() => edit(() => (b.body.c = i))}></button>
+            <button class="sw" class:on={!b.body.ck && b.body.c === i} style:--c={col} aria-label="{t('bou.shirt')} {i + 1}" aria-pressed={!b.body.ck && b.body.c === i} onclick={() => edit(() => { b.body.c = i; delete b.body.ck; })}></button>
           {/each}
+          {@render picker(b.body.ck, shirtOf(b), (v) => (b.body.ck = v))}
         </div>
         <h3>{t('bou.pants')}</h3>
         <div class="swatches">
           {#each PANTS as col, i (col)}
-            <button class="sw" class:on={b.body.p === i} style:--c={col} aria-label="{t('bou.pants')} {i + 1}" aria-pressed={b.body.p === i} onclick={() => edit(() => (b.body.p = i))}></button>
+            <button class="sw" class:on={!b.body.pk && b.body.p === i} style:--c={col} aria-label="{t('bou.pants')} {i + 1}" aria-pressed={!b.body.pk && b.body.p === i} onclick={() => edit(() => { b.body.p = i; delete b.body.pk; })}></button>
           {/each}
+          {@render picker(b.body.pk, pantsOf(b), (v) => (b.body.pk = v))}
         </div>
         {#each [['h', 'bou.height'], ['w', 'bou.build']] as const as [k, label] (k)}
           <div class="adj">
@@ -364,7 +452,7 @@
       {/if}
     </div>
   </section>
-</div>
+</main>
 
 <style>
   .maker {
@@ -395,10 +483,17 @@
   .seg button { border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 800; background: none; color: var(--ink-b); cursor: pointer; }
   .seg [aria-pressed='true'] { background: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); color: #a14f00; }
   .grow { flex: 1; }
-  .finish { display: grid; gap: 6px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .t3d { display: block; width: 100%; aspect-ratio: 1; }
+  .finish { display: flex; align-items: center; gap: 6px; }
   .pill { border: 0; border-radius: 14px; padding: 6px 22px; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); min-width: 150px; }
-  .done { background: #f7c96b; color: #fff; background: linear-gradient(#f6a83a, var(--orange)); }
-  .quit { background: #f9d37a; color: var(--ink-b); }
+  /* Blanc sur orange foncé : lisible (texte gras) */
+  .done { color: #fff; background: linear-gradient(#e2780c, #c15f00); }
+  .cancel {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px;
+    background: none; color: var(--ink-b); font: inherit; font-weight: 700; cursor: pointer;
+  }
+  .cancel:hover { background: rgba(0, 0, 0, 0.06); }
   .pill:disabled { opacity: 0.6; }
 
   .stage { position: relative; display: grid; grid-template-rows: 1fr auto auto; padding: 14px; min-height: 0; }
@@ -422,6 +517,7 @@
   .paint3d .sw3 { flex: none; }
   .p3d { position: absolute; left: 10px; right: 10px; bottom: 10px; display: grid; gap: 6px; padding: 8px; border-radius: 16px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); }
   .preview { position: relative; }
+  .navhint { margin: 0; font-size: 0.75rem; color: #6a5a40; text-align: center; }
   .p3d-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
   .sw3 { position: relative; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; background: var(--c); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); cursor: pointer; padding: 0; }
   .sw3.on { outline: 3px solid var(--orange); }
@@ -456,7 +552,11 @@
     flex: none; width: 74px; display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border: 0; border-radius: 16px;
     background: #fff; color: var(--ink-b); font: inherit; font-size: 0.72rem; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
   }
-  .tabs [aria-selected='true'] { background: var(--orange); color: #2c2a33; }
+  .tabs [aria-pressed='true'] { background: var(--orange); color: #2c2a33; }
+  /* Bords estompés tant qu'il reste des onglets à faire défiler */
+  .tabs.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+  .tabs.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+  .tabs.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
   .paint-tab .ti { font-size: 1.6rem; background: linear-gradient(#fff, #fde7c4); }
   .ti { width: 46px; height: 40px; display: grid; place-items: center; background: #fff; border-radius: 10px; }
   .ti :global(svg) { width: 100%; height: 100%; }
@@ -472,6 +572,8 @@
   .none { font-weight: 800; color: #9a8a6a; }
   h3 { margin: 6px 0 0; font-size: 0.95rem; }
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sw.custom { position: relative; overflow: hidden; background: var(--c); }
+  .sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .sw { width: 40px; height: 40px; border-radius: 50% 50% 46% 54% / 55% 48% 52% 45%; border: 3px solid #fff; background: var(--c); cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); }
   .sw.on { outline: 4px solid var(--orange); outline-offset: 1px; }
   .check { display: flex; gap: 8px; align-items: center; font-weight: 700; }
@@ -491,13 +593,13 @@
     .panel-side { padding: 8px 10px 0; }
     .tool { height: 44px; min-width: 44px; }
     .pill { min-width: 110px; padding: 4px 12px; }
-    .finish { grid-template-columns: 1fr 1fr; }
     .bar .grow { display: none; }
     .bar { gap: 6px; padding: 6px 8px; }
     .lbl { display: none; }
     .tool.wide { padding: 0 12px; }
     .seg button { padding: 8px 8px; font-size: 0.85rem; }
     .finish { width: 100%; }
+    .finish .done { flex: 1; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
   }
 </style>

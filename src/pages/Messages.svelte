@@ -159,7 +159,7 @@
 </script>
 
 <main class="soc wide" class:thread-open={!!current}>
-  <RequireAccount>
+  <RequireAccount topic="messages" heading={t('msg.title')}>
     {#if error}<p class="error">{error}</p>{/if}
     <div class="layout">
       <aside class="card list">
@@ -297,7 +297,7 @@
   .dialog { background: var(--surface); border-radius: 16px; padding: 16px; width: min(440px, 100%); max-height: 100%; overflow: auto; }
   label.person { cursor: pointer; }
   @media (max-width: 760px) {
-    .layout { grid-template-columns: 1fr; height: calc(100dvh - 40px); }
+    .layout { grid-template-columns: 1fr; height: calc(100dvh - 40px - var(--tab-h)); }
     .thread-open .list { display: none; }
     .back { display: inline-flex; }
     .placeholder { display: none; }

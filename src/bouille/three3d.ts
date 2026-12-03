@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CLOTH, FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SHEETS, PANTS, SKIN, type BouilleData, type PaintSheet } from './model';
+import { FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SHEETS, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
 import { buildHairGeometries } from './hair3d';
-import { FACE_SHAPES, HAIR_STYLES, eyeLayout, faceOutline, renderBouille, shade, toDataUrl, type Expression, type View } from './render';
+import { FACE_SHAPES, eyeLayout, faceOutline, renderBouille, shade, toDataUrl, type Expression, type View } from './render';
 import META from './body-meta.json';
+import type { Pose } from './poses';
+import { BouilleV2, V2_BOTTOM } from './v2';
 
 /**
  * Bouille en 3D (three.js). Tête et cheveux sont calculés ici (leur forme suit le dessin 2D) ;
@@ -102,7 +104,79 @@ function surfaceZ(xSvg: number, ySvg: number, shape: number): number {
   return Math.sqrt(Math.max(0, r * r - x * x)) * FRONT_DEPTH;
 }
 
-const mat = (color: string, rough = 0.6) => new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: rough, metalness: 0 });
+// ---------- Rendu cartoon (planches de docs/bouille-refs) ----------
+
+/** Ombrage en aplats doux : trois tons (ombre, mi-teinte, lumière) plutôt qu'un dégradé plastique. */
+let toonRamp: THREE.DataTexture | null = null;
+function ramp(): THREE.DataTexture {
+  if (toonRamp) return toonRamp;
+  // Avec les lumières de Bouille3D (ambiance 1 + lampe 2,14 ≈ π), le ton clair rend exactement la couleur choisie
+  const tones = [173, 218, 255];
+  const data = new Uint8Array(tones.length * 4);
+  tones.forEach((v, i) => data.set([v, v, v, 255], i * 4));
+  toonRamp = new THREE.DataTexture(data, tones.length, 1, THREE.RGBAFormat);
+  toonRamp.minFilter = toonRamp.magFilter = THREE.NearestFilter;
+  toonRamp.needsUpdate = true;
+  return toonRamp;
+}
+// Couleurs franches : pas de compression de tons (toneMapped) sur les aplats
+const toon = (p: THREE.MeshToonMaterialParameters = {}) => new THREE.MeshToonMaterial({ gradientMap: ramp(), toneMapped: false, ...p });
+const mat = (color: string, _rough = 0.6) => toon({ color: new THREE.Color(color) });
+
+/** Couleur du contour : brun foncé chaud, comme sur les planches */
+const OUTLINE = '#3b2620';
+interface OutlineUniforms {
+  uOutPx: { value: number };
+  uRes: { value: THREE.Vector2 };
+}
+/**
+ * Contour par « coque inversée » : une copie de la pièce, faces arrière seulement, poussée vers l'extérieur
+ * d'une épaisseur constante en pixels (pas en unités 3D : même trait quelle que soit la taille de l'image).
+ * `pose` : le corps se déforme (marche, gestes) ; son contour doit suivre.
+ */
+function outlineMaterial(u: OutlineUniforms, pose?: PoseUniforms): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(OUTLINE), side: THREE.BackSide });
+  m.userData.shared = true;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u, pose ?? {});
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform float uOutPx; uniform vec2 uRes;\n${pose ? POSE_GLSL : ''}`)
+      .replace('#include <project_vertex>', `${pose ? 'transformed = bodyPose(transformed, position, 1.0);' : ''}
+#include <project_vertex>
+vec3 oN = ${pose ? 'bodyPose(normal, position, 0.0)' : 'normal'};
+vec4 oC = projectionMatrix * vec4(normalMatrix * oN, 0.0);
+float oL = length(oC.xy);
+if (oL > 1e-5) gl_Position.xy += oC.xy / oL * uOutPx * 2.0 / uRes * gl_Position.w;
+// Coque un peu reculée : visible au bord de la silhouette, pas dans les creux entre les mèches
+gl_Position.z += 0.006 * gl_Position.w;`);
+  };
+  m.customProgramCacheKey = () => (pose ? 'outline-pose' : 'outline');
+  return m;
+}
+/**
+ * Normales « sphère » (astuce du dessin animé) : la tête est éclairée comme une boule, sans marche d'ombre
+ * sur la mâchoire ni le menton ; l'ombre ne vient que sur le bord opposé à la lumière.
+ */
+function sphericalNormals(g: THREE.BufferGeometry, center: THREE.Vector3): THREE.BufferGeometry {
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const n = g.getAttribute('normal') as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).sub(center).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  n.needsUpdate = true;
+  return g;
+}
+
+/** Ajoute le contour d'une pièce (enfant de la pièce : il en suit la position et l'échelle). */
+function withOutline(mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh {
+  const o = new THREE.Mesh(mesh.geometry, material);
+  o.userData.outline = true;
+  o.renderOrder = -1;
+  mesh.add(o);
+  return o;
+}
 
 function addMesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material, p: [number, number, number] = [0, 0, 0], s?: [number, number, number], r?: [number, number, number]) {
   const m = new THREE.Mesh(geo, material);
@@ -115,21 +189,25 @@ function addMesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: TH
 
 // ---------- Cheveux (voir hair3d.ts) ----------
 
-function buildHair(root: THREE.Object3D, b: BouilleData) {
-  const [cap, back] = HAIR_STYLES[b.hair.s] ?? HAIR_STYLES[0];
-  const geos = buildHairGeometries(cap, back, b.face.s);
+function buildHair(root: THREE.Object3D, b: BouilleData, outline: THREE.Material) {
+  const geos = buildHairGeometries(b.hair.s, b.face.s);
   if (!geos.length) return;
-  const color = new THREE.Color(HAIR[b.hair.c] ?? HAIR[0]);
-  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, metalness: 0, sheen: 0.6, sheenRoughness: 0.4, sheenColor: color.clone().lerp(new THREE.Color('#ffffff'), 0.35), side: THREE.FrontSide });
+  const color = new THREE.Color(colorOf(b.hair, HAIR));
+  // Couleurs de sommets = ombre des sillons entre les mèches
+  const m = toon({ color, side: THREE.FrontSide, vertexColors: true });
   const group = new THREE.Group();
   if (b.hair.f) group.scale.x = -1;
   root.add(group);
+  const skin = new THREE.Color(colorOf(b.face, SKIN));
   for (const g of geos) {
-    const mesh = new THREE.Mesh(g, m);
-    if (b.hair.f) g.scale(1, 1, 1);
+    // Cheveux rasés : la peau transparaît
+    const mm = g.userData.skin ? toon({ color: color.clone().lerp(skin, g.userData.skin), side: THREE.FrontSide, vertexColors: true }) : m;
+    if (b.hair.f) mm.side = THREE.DoubleSide; // miroir : faces retournées
+    const mesh = new THREE.Mesh(g, mm);
     group.add(mesh);
+    withOutline(mesh, outline);
   }
-  if (b.hair.f) m.side = THREE.DoubleSide; // miroir : faces retournées
+  if (b.hair.f) m.side = THREE.DoubleSide;
 }
 
 // ---------- Lunettes ----------
@@ -138,7 +216,7 @@ function buildGlasses(root: THREE.Object3D, b: BouilleData) {
   const s = b.glasses.s;
   if (!s) return;
   const { dx, glassY, glassK } = eyeLayout(b);
-  const frame = mat(GLASS[b.glasses.c] ?? GLASS[0], 0.35);
+  const frame = mat(colorOf(b.glasses, GLASS), 0.35);
   const y = toY(glassY);
   const z = Math.max(surfaceZ(100 - dx, glassY, b.face.s), surfaceZ(100 + dx, glassY, b.face.s)) + 0.07;
   const square = s === 2 || s === 6 || s === 8;
@@ -178,19 +256,71 @@ function loadBody(): Promise<THREE.Mesh> {
 }
 
 /** Matière du corps : la couleur dépend de la zone (cou, mains, haut, bas, chaussures) d'après la pose de base ; peinture par-dessus. */
-function bodyMaterial(skin: string, shirt: string, pants: string, paint: THREE.Texture): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
+/** Pose du corps : uniformes partagés avec le shader (pivots dans le repère déformé par Grandeur / Carrure). */
+interface PoseUniforms {
+  uPose: { value: number };
+  uLeg: { value: THREE.Vector2 };
+  uKneeA: { value: THREE.Vector2 };
+  uArmX: { value: THREE.Vector2 };
+  uArmZ: { value: THREE.Vector2 };
+  uHip: { value: number };
+  uKnee: { value: number };
+  uSh: { value: THREE.Vector2 };
+}
+
+/**
+ * Poses sans squelette (marche, gestes : voir poses.ts) : jambes et bras pivotent (hanches, genoux, épaules) dans le shader.
+ * Les poids viennent de la pose de base : repères hipY, kneeY, shX, shY de body-meta.json (squelette de
+ * tools/blender/build_body.py). Angles par côté : x = gauche (x < 0), y = droite.
+ */
+/** Repères des poses dans le corps de base (tools/blender/build_body.py) */
+const Z = META.zones;
+const f3 = (v: number) => v.toFixed(3);
+const POSE_GLSL = `
+uniform float uPose; uniform vec2 uLeg; uniform vec2 uKneeA; uniform vec2 uArmX; uniform vec2 uArmZ;
+uniform float uHip; uniform float uKnee; uniform vec2 uSh;
+vec3 rotX(vec3 v, float py, float a, float n) {
+  vec2 q = v.yz - vec2(py * n, 0.0);
+  float c = cos(a), s = sin(a);
+  q = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+  return vec3(v.x, q + vec2(py * n, 0.0));
+}
+vec3 rotZ(vec3 v, vec2 p, float a, float n) {
+  vec2 q = v.xy - p * n;
+  float c = cos(a), s = sin(a);
+  q = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+  return vec3(q + p * n, v.z);
+}
+vec3 bodyPose(vec3 v, vec3 b, float n) {
+  if (uPose == 0.0) return v;
+  float ax = abs(b.x);
+  float side = b.x < 0.0 ? -1.0 : 1.0;
+  float r = step(0.0, b.x);
+  float leg = smoothstep(${f3(Z.hipY + 0.06)}, ${f3(Z.hipY - 0.2)}, b.y) * smoothstep(0.02, 0.16, ax) * (1.0 - smoothstep(0.6, 0.68, ax));
+  float shin = smoothstep(${f3(Z.kneeY + 0.08)}, ${f3(Z.kneeY - 0.1)}, b.y) * leg;
+  v = rotX(v, uKnee, mix(uKneeA.x, uKneeA.y, r) * shin, n);
+  v = rotX(v, uHip, -mix(uLeg.x, uLeg.y, r) * leg, n);
+  float arm = smoothstep(${f3(Z.shX - 0.06)}, ${f3(Z.shX + 0.08)}, ax) * smoothstep(${f3(Z.shY + 0.06)}, ${f3(Z.shY - 0.24)}, b.y);
+  v = rotX(v, uSh.y, mix(uArmX.x, uArmX.y, r) * arm, n);
+  v = rotZ(v, vec2(side * uSh.x, uSh.y), side * mix(uArmZ.x, uArmZ.y, r) * arm, n);
+  return v;
+}`;
+
+function bodyMaterial(skin: string, shirt: string, pants: string, paint: THREE.Texture, pose: PoseUniforms): THREE.MeshToonMaterial {
+  const m = toon();
   const z = META.zones;
   const col = (c: string) => new THREE.Color(c);
   m.defines = { USE_UV: '' };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uSkin: { value: col(skin) }, uNeck: { value: col(shade(skin, -0.06)) }, uShirt: { value: col(shirt) },
-      uPants: { value: col(pants) }, uShoes: { value: col('#4a3b33') }, uPaint: { value: paint },
+      uPants: { value: col(pants) }, uShoes: { value: col('#7a4528') }, uPaint: { value: paint }, ...pose,
     });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBase;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBase = position;');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vBase;\n${POSE_GLSL}`)
+      .replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\nobjectNormal = bodyPose(objectNormal, position, 0.0);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBase = position;')
+      .replace('#include <project_vertex>', 'transformed = bodyPose(transformed, position, 1.0);\n#include <project_vertex>');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vBase;
@@ -289,9 +419,43 @@ export class Bouille3D {
   /** Rotation (radians) autour de l'axe vertical. */
   yaw = 0;
   /** Balancement automatique (désactivé pendant la peinture). */
-  idle = true;
+  get idle() {
+    return this.idleOn;
+  }
+  set idle(v: boolean) {
+    if (v === this.idleOn) return;
+    this.idleOn = v;
+    this.frameCamera();
+  }
+  private idleOn = true;
   private shownYaw = 0;
+  private poseU: PoseUniforms = {
+    uPose: { value: 0 }, uLeg: { value: new THREE.Vector2() }, uKneeA: { value: new THREE.Vector2() }, uArmX: { value: new THREE.Vector2() },
+    uArmZ: { value: new THREE.Vector2() }, uHip: { value: META.zones.hipY }, uKnee: { value: META.zones.kneeY }, uSh: { value: new THREE.Vector2(META.zones.shX, META.zones.shY) },
+  };
   private t0 = performance.now();
+  /** Personnage v2 (copie de la référence, voir v2.ts) : affiché partout sauf pendant la peinture sur le modèle */
+  private v2 = new BouilleV2(this.sheets.canvases);
+  private get v2On() {
+    return true;
+  }
+  /** Navigation libre (surtout pour peindre) : zoom, inclinaison (tangage), déplacement de la vue */
+  zoom = 1;
+  pitch = 0;
+  pan = new THREE.Vector2();
+  private camBase = new THREE.Vector3();
+  private lookBase = new THREE.Vector3();
+  /** Revient à la vue de départ */
+  resetView() {
+    this.yaw = 0;
+    this.zoom = 1;
+    this.pitch = 0;
+    this.pan.set(0, 0);
+  }
+  /** Contour : épaisseur en pixels (rendu), taille du rendu */
+  private outlineU: OutlineUniforms = { uOutPx: { value: 1.5 }, uRes: { value: new THREE.Vector2(1, 1) } };
+  private outlineHead = outlineMaterial(this.outlineU);
+  private outlineBody = outlineMaterial(this.outlineU, this.poseU);
 
   constructor(private canvas: HTMLCanvasElement, animate = true) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -303,9 +467,10 @@ export class Bouille3D {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
     this.scene.environmentIntensity = 0.55;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xcabfa8, 0.6));
-    const key = new THREE.DirectionalLight(0xffffff, 1.5);
-    key.position.set(2.5, 4, 5);
+    // Lumière presque de face (le visage reste d'une couleur, l'ombre vient sur les côtés et dessous)
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xe8ddd0, 1.0));
+    const key = new THREE.DirectionalLight(0xffffff, 2.14);
+    key.position.set(1.6, 2.6, 6);
     this.scene.add(key);
     this.headCanvas.width = HEAD_TEX * 2;
     this.headCanvas.height = HEAD_TEX;
@@ -319,6 +484,7 @@ export class Bouille3D {
     this.bodyTex.magFilter = THREE.NearestFilter;
     this.bodyTex.flipY = false; // les UV glTF ont l'origine en haut
     this.scene.add(this.char);
+    this.scene.add(this.v2.root);
     this.char.add(this.headGroup);
     // Calques : plans transparents (pixels nets), dessin visible seulement côté extérieur
     const fh = FLAT_HEAD_BOX;
@@ -329,7 +495,7 @@ export class Bouille3D {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.LinearFilter;
-      const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, roughness: 0.8 });
+      const m = toon({ map: tex, transparent: true, alphaTest: 0.5 });
       const head = k === 'flatFace' || k === 'flatHead';
       const box = META.box;
       const geo = head ? new THREE.PlaneGeometry(headSize, headSize) : new THREE.PlaneGeometry((box.x1 - box.x0) * 1.4, (box.z1 - box.z0) * 1.1);
@@ -363,8 +529,10 @@ export class Bouille3D {
   private frameCamera() {
     const full = this.view === 'full';
     const headOnly = this.view === 'head';
-    const top = headOnly ? Math.min(this.topY, 1.6) : this.topY;
-    const bottom = full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
+    const v2 = this.v2On;
+    const topY = v2 ? Math.max(this.v2.top, this.v2.flatTop) + 0.06 : this.topY;
+    const top = headOnly ? Math.min(topY, v2 ? 2.2 : 1.6) : topY;
+    const bottom = v2 ? (full ? V2_BOTTOM - 0.05 : headOnly ? -1.12 : -1.95) : full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
     const h = top - bottom;
     const mid = (top + bottom) / 2;
     const fov = (this.camera.fov * Math.PI) / 180;
@@ -373,15 +541,40 @@ export class Bouille3D {
     const d = Math.max(fitH, fitW) * 1.06 + 1;
     this.camera.position.set(0, mid + (headOnly ? 0.1 : 0.35), d);
     this.camera.lookAt(0, mid, 0);
+    this.camera.zoom = 1;
     this.camera.updateProjectionMatrix();
+    this.camBase.copy(this.camera.position);
+    this.lookBase.set(0, mid, 0);
+  }
+
+  /** Applique zoom et déplacement à la caméra de base (vue interactive seulement). */
+  private applyNav() {
+    this.camera.zoom = this.zoom;
+    this.camera.position.set(this.camBase.x + this.pan.x, this.camBase.y + this.pan.y, this.camBase.z);
+    this.camera.lookAt(this.lookBase.x + this.pan.x, this.lookBase.y + this.pan.y, 0);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Rendu d'une image : le contour garde la même épaisseur à l'écran quelle que soit la taille. */
+  private draw(cam: THREE.Camera = this.camera, outline = true) {
+    const size = this.renderer.getDrawingBufferSize(this.outlineU.uRes.value);
+    const v2 = this.v2On && cam === this.camera;
+    this.char.visible = !v2;
+    this.v2.root.visible = v2;
+    this.v2.setOutline(size.x, size.y);
+    this.v2.root.rotation.y = this.char.rotation.y;
+    this.v2.root.rotation.x = this.char.rotation.x;
+    this.v2.root.position.y = this.char.position.y;
+    this.outlineU.uOutPx.value = outline ? Math.max(1.2, Math.min(size.x, size.y) / 150) : 0;
+    this.renderer.render(this.scene, cam);
   }
 
   private dispose3D(o: THREE.Object3D) {
     o.traverse((x) => {
       const m = x as THREE.Mesh;
-      if (m.geometry && m !== this.body) m.geometry.dispose();
+      if (m.geometry && m !== this.body && !m.userData.outline) m.geometry.dispose();
       const mm = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (mm) for (const one of Array.isArray(mm) ? mm : [mm]) one.dispose();
+      if (mm) for (const one of Array.isArray(mm) ? mm : [mm]) if (!one.userData.shared) one.dispose();
     });
   }
 
@@ -403,7 +596,7 @@ export class Bouille3D {
     const k = HEAD_TEX / 200;
     const h = this.headCanvas.getContext('2d')!;
     h.imageSmoothingEnabled = false;
-    h.fillStyle = SKIN[b.face.c] ?? SKIN[0];
+    h.fillStyle = colorOf(b.face, SKIN);
     h.fillRect(0, 0, this.headCanvas.width, this.headCanvas.height);
     // Visage : peinture (découpée au contour du visage) puis traits
     h.save();
@@ -426,13 +619,14 @@ export class Bouille3D {
     c.drawImage(this.sheets.canvases.back, BODY_TEX.w, 0, BODY_TEX.w, BODY_TEX.h);
     this.bodyTex.needsUpdate = true;
     for (const f of Object.values(this.flats)) f.tex.needsUpdate = true;
+    this.v2.refreshPaint();
   }
 
   /** Reconstruit le personnage (rapide) ; les images (traits, peintures, corps) se chargent en parallèle. */
   async set(b: BouilleData, opt: Options3D, keepSheets = false): Promise<void> {
     const seq = ++this.seq;
     this.view = opt.view;
-    const [img, body] = await Promise.all([this.features(b, opt.expr), loadBody(), keepSheets ? null : this.sheets.load(b)]);
+    const [img, body] = await Promise.all([this.features(b, opt.expr), loadBody(), keepSheets ? null : this.sheets.load(b), this.v2.ready.then(() => this.v2.setHair(b.hair.s))]);
     if (seq !== this.seq) return;
     this.bouille = b;
     this.featuresImg = img;
@@ -443,19 +637,23 @@ export class Bouille3D {
       this.headGroup.remove(o);
       this.dispose3D(o);
     }
-    const skin = SKIN[b.face.c] ?? SKIN[0];
-    this.headMesh = addMesh(this.headGroup, shellGeometry(b.face.s), new THREE.MeshStandardMaterial({ map: this.headTex, roughness: 0.55 }));
+    const skin = colorOf(b.face, SKIN);
+    this.headMesh = addMesh(this.headGroup, sphericalNormals(shellGeometry(b.face.s), new THREE.Vector3(0, toY(108), -0.35)), toon({ map: this.headTex }));
+    withOutline(this.headMesh, this.outlineHead);
     const cw = FACE_SHAPES[b.face.s]?.[0] ?? 58;
-    for (const side of [-1, 1]) addMesh(this.headGroup, new THREE.SphereGeometry(1, 20, 14), mat(skin, 0.55), [side * (cw / S + 0.02), toY(113), -0.02], [0.11, 0.2, 0.09]);
-    buildHair(this.headGroup, b);
+    for (const side of [-1, 1]) withOutline(addMesh(this.headGroup, new THREE.SphereGeometry(1, 20, 14), mat(skin, 0.55), [side * (cw / S + 0.02), toY(113), -0.02], [0.11, 0.2, 0.09]), this.outlineHead);
+    buildHair(this.headGroup, b, this.outlineHead);
     buildGlasses(this.headGroup, b);
     // Corps : formes Grandeur / Carrure, posé sous le menton
     if (!this.body) {
       this.body = body.clone();
       this.char.add(this.body);
+      const o = withOutline(this.body, this.outlineBody);
+      o.morphTargetInfluences = this.body.morphTargetInfluences;
+      o.morphTargetDictionary = this.body.morphTargetDictionary;
     }
     (this.body.material as THREE.Material).dispose();
-    this.body.material = bodyMaterial(skin, CLOTH[b.body.c] ?? CLOTH[0], PANTS[b.body.p] ?? PANTS[0], this.bodyTex);
+    this.body.material = bodyMaterial(skin, shirtOf(b), pantsOf(b), this.bodyTex, this.poseU);
     const dict = this.body.morphTargetDictionary ?? {};
     const inf = this.body.morphTargetInfluences ?? [];
     const hk = b.body.h / 4;
@@ -464,6 +662,12 @@ export class Bouille3D {
     inf[dict.short] = Math.max(0, -hk);
     inf[dict.wide] = Math.max(0, wk);
     inf[dict.thin] = Math.max(0, -wk);
+    // Pivots de la marche, déplacés comme le corps par Grandeur / Carrure
+    const kh = 1 + 0.48 * hk;
+    const stretch = (y: number) => -META.neck + (y + META.neck) * kh;
+    this.poseU.uHip.value = stretch(META.zones.hipY);
+    this.poseU.uKnee.value = stretch(META.zones.kneeY);
+    this.poseU.uSh.value.set(META.zones.shX * (1 + 0.4 * wk), stretch(META.zones.shY));
     const chinY = toY(FACE_SHAPES[b.face.s]?.[2] ?? 174);
     this.body.position.y = chinY + 0.28;
     const bottomAt = (v: number, plus: number, minus: number) => (v >= 0 ? META.bottom + (plus - META.bottom) * v : META.bottom + (minus - META.bottom) * -v);
@@ -478,29 +682,35 @@ export class Bouille3D {
       m.position.y = this.body.position.y + 0.25 - (hgt * sy) / 2;
     }
     this.composite();
+    this.v2.set(b, opt.expr);
     this.frameCamera();
   }
 
   // ---------- Peinture directement sur le modèle ----------
 
-  /** Point du modèle sous le doigt → feuille et pixel. */
+  /** Point du modèle sous le doigt → feuille et pixel (même projection que l'affichage : voir v2.ts). */
   private hit(clientX: number, clientY: number): { sheet: PaintSheet; x: number; y: number } | null {
     const r = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera);
-    const targets = [this.headMesh, this.body].filter(Boolean) as THREE.Mesh[];
-    const h = this.ray.intersectObjects(targets, false)[0];
-    if (!h?.uv) return null;
-    const { x: u, y: v } = h.uv;
-    if (h.object === this.headMesh) {
-      const sheet: PaintSheet = u < 0.5 ? 'face' : 'head';
-      const sx = (u < 0.5 ? u : u - 0.5) * 400; // px du dessin 2D (0..200)
-      const sy = (1 - v) * 200;
+    const h = this.ray.intersectObjects(this.v2.targets(), false)[0];
+    if (!h || h.faceIndex == null) return null;
+    const p = this.v2.restPoint(h);
+    if (!p) return null;
+    const name = h.object.name;
+    if (name === 'head' || name === 'ears' || name === 'nose') {
+      const sheet: PaintSheet = name === 'head' && p.z < -0.05 ? 'head' : 'face';
+      const xs = sheet === 'head' ? 100 - p.x * 62 : 100 + p.x * 62;
+      const ys = 100 - p.y * 74;
       const s = PAINT_SHEETS[sheet];
-      return { sheet, x: ((sx - PAINT_BOX.x) / PAINT_BOX.s) * s.w, y: ((sy - PAINT_BOX.y) / PAINT_BOX.s) * s.h };
+      return { sheet, x: ((xs - PAINT_BOX.x) / PAINT_BOX.s) * s.w, y: ((ys - PAINT_BOX.y) / PAINT_BOX.s) * s.h };
     }
-    const sheet: PaintSheet = u < 0.5 ? 'body' : 'back';
+    if (name.startsWith('hair_')) return null;
+    const back = (h.face?.normal.z ?? 1) < 0;
+    const sheet: PaintSheet = back ? 'back' : 'body';
+    const ox = p.x * 1.244;
+    const oz = (p.y + 0.86) * 1.244;
     const s = PAINT_SHEETS[sheet];
-    return { sheet, x: (u < 0.5 ? u : u - 0.5) * 2 * s.w, y: v * s.h };
+    return { sheet, x: (((back ? -ox : ox) + 1) / 2) * s.w, y: (1 - (oz + 3.15) / 3.25) * s.h };
   }
 
   private last: { sheet: PaintSheet; x: number; y: number } | null = null;
@@ -581,7 +791,7 @@ export class Bouille3D {
     }
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(s.w * 3, s.h * 3, false);
-    this.renderer.render(this.scene, cam);
+    this.draw(cam, false);
     const url = this.canvas.toDataURL('image/png');
     this.headGroup.visible = saved.head;
     Object.values(this.flats).forEach((f, i) => (f.mesh.visible = saved.flats[i]));
@@ -597,7 +807,9 @@ export class Bouille3D {
     const sway = this.idle ? 1 : 0;
     this.char.rotation.y = this.shownYaw + Math.sin(t * 0.8) * 0.04 * sway;
     this.char.position.y = Math.sin(t * 1.6) * 0.015 * sway;
-    this.renderer.render(this.scene, this.camera);
+    this.char.rotation.x = this.pitch;
+    this.applyNav();
+    this.draw();
   }
 
   /** Image fixe (PNG en data URL) de la Bouille : vue, expression, rotation, taille en pixels. */
@@ -610,8 +822,61 @@ export class Bouille3D {
     this.char.rotation.y = opt.yaw ?? 0;
     this.char.position.y = 0;
     this.renderer.setClearColor(opt.background ?? 0x000000, opt.background ? 1 : 0);
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     return this.canvas.toDataURL('image/png');
+  }
+
+  /** Applique une pose (voir poses.ts) ; sans argument, revient à la pose de base. */
+  private applyPose(p: Pose | null, yaw: number) {
+    const u = this.poseU;
+    u.uPose.value = p ? 1 : 0;
+    u.uLeg.value.fromArray(p?.leg ?? [0, 0]);
+    u.uKneeA.value.fromArray(p?.knee ?? [0, 0]);
+    u.uArmX.value.fromArray(p?.armX ?? [0, 0]);
+    u.uArmZ.value.fromArray(p?.armZ ?? [0, 0]);
+    this.char.rotation.y = yaw + (p?.rotY ?? 0);
+    this.char.position.y = p?.y ?? 0;
+    this.headGroup.rotation.set(p?.headX ?? 0, 0, p?.headZ ?? 0);
+    this.v2.pose(p);
+  }
+
+  /**
+   * Planche d'animation (data URL) : une ligne par rotation, `frames` images par ligne (t = f / frames).
+   * Rendue une seule fois puis jouée en CSS : rien à calculer pendant que les Bouilles bougent.
+   * `above` : hauteur en plus au-dessus du cadre habituel (fraction de h), pour les sauts et les bras levés ;
+   * le cadre habituel reste en bas de chaque image, à l'identique de l'image fixe.
+   */
+  async animSheet(
+    b: BouilleData,
+    opt: { expr: Expression; yaws: number[]; frames: number; w: number; h: number; above?: number; pose: (t: number, yaw: number) => Pose },
+  ): Promise<string> {
+    await this.set(b, { view: 'full', expr: opt.expr });
+    const { w, h, frames, yaws } = opt;
+    const extra = Math.round(h * (opt.above ?? 0));
+    const fh = h + extra;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, fh, false);
+    this.camera.aspect = w / h;
+    this.frameCamera();
+    if (extra) this.camera.setViewOffset(w, h, 0, -extra, w, fh);
+    this.renderer.setClearColor(0x000000, 0);
+    const out = document.createElement('canvas');
+    out.width = w * frames;
+    out.height = fh * yaws.length;
+    const ctx = out.getContext('2d')!;
+    try {
+      yaws.forEach((yaw, row) => {
+        for (let f = 0; f < frames; f++) {
+          this.applyPose(opt.pose(f / frames, yaw), yaw);
+          this.draw();
+          ctx.drawImage(this.canvas, f * w, row * fh, w, fh);
+        }
+      });
+    } finally {
+      this.applyPose(null, 0);
+      this.camera.clearViewOffset();
+    }
+    return out.toDataURL('image/webp');
   }
 
   dispose() {

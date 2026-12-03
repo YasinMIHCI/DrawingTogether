@@ -14,6 +14,13 @@
   import SimpleEditor from './SimpleEditor.svelte';
   import Timer from './Timer.svelte';
   import EntryView from './EntryView.svelte';
+  import { appChrome } from '../../lib/appChrome.svelte';
+
+  // Plein écran : pas de navigation par-dessus le dessin
+  onMount(() => {
+    appChrome.fullscreen = true;
+    return () => (appChrome.fullscreen = false);
+  });
 
   let { game, task, total }: { game: Game; task: Task; total: number } = $props();
   // L'écran est recréé à chaque tour : la tâche est lue une fois.

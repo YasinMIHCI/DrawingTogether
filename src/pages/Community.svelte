@@ -125,7 +125,7 @@
   .weeks [aria-selected='true'] { background: var(--green-soft); color: var(--accent-text); border-color: var(--green-bright); }
   .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-bottom: 80px; }
   .publish {
-    position: fixed; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30;
+    position: fixed; right: 0; bottom: calc(var(--tab-h) + max(16px, env(safe-area-inset-bottom))); z-index: 30;
     display: inline-flex; align-items: center; gap: 10px; font: inherit; font-weight: 800; font-size: 1.1rem;
     padding: 16px 28px 16px 22px; border: 1px solid var(--line); border-right: 0; border-radius: 30px 0 0 30px;
     background: var(--surface); color: var(--ink); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); cursor: pointer;

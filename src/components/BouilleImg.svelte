@@ -4,15 +4,20 @@
   import { bouilleStill, stills3d } from '../bouille/stills';
 
   /** Bouille affichée en image 3D (rendu mis en cache) ; le dessin 2D s'affiche en attendant ou sans 3D. */
-  let { bouille, view = 'head', expr = 'neutral', yaw = 0, w = 120, h = 120 }: {
+  let { bouille, view = 'head', expr = 'neutral', yaw = 0, w = 120, h = 120, three }: {
     bouille: BouilleData | string | unknown; view?: View; expr?: Expression; yaw?: number; w?: number; h?: number;
+    /** Forcer la 3D (true) ou le dessin 2D (false) ; sinon le réglage général */
+    three?: boolean;
   } = $props();
   const b = $derived(typeof bouille === 'object' && bouille && 'face' in (bouille as object) ? (bouille as BouilleData) : parseBouille(bouille));
   let img = $state<string | null>(null);
   $effect(() => {
     const data = b;
     // On garde l'image précédente pendant le rendu de la nouvelle (pas de clignotement)
-    if (!data || !stills3d()) return;
+    if (!data || !(three ?? stills3d())) {
+      img = null;
+      return;
+    }
     let alive = true;
     bouilleStill($state.snapshot(data) as BouilleData, { view, expr, yaw, w: w * 2, h: h * 2 }).then((u) => alive && (img = u));
     return () => (alive = false);

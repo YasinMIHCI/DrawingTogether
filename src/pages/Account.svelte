@@ -3,13 +3,14 @@
   import { MIN_PASSWORD } from '../social/username';
   import { pickFile } from '../lib/download';
   import { settings } from '../lib/settings.svelte';
+  import { router } from '../lib/router.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
   import Avatar from '../components/Avatar.svelte';
   import AvatarEditor from '../ui/social/AvatarEditor.svelte';
 
   type Tab = 'signin' | 'signup' | 'forgot';
-  let tab = $state<Tab>('signin');
+  let tab = $state<Tab>(router.param === 'signup' ? 'signup' : 'signin');
   let username = $state('');
   let password = $state('');
   let password2 = $state('');

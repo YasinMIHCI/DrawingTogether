@@ -15,30 +15,35 @@ scene = bpy.context.scene
 BOX = {'x0': -1.0, 'x1': 1.0, 'z0': -3.15, 'z1': 0.1}
 
 def skeleton(hf, bw):
-    """Points (position, rayons x/y) et liaisons. Le cou garde la même longueur quelle que soit la grandeur."""
+    """Points (position, rayons x/y) et liaisons. Le cou garde la même longueur quelle que soit la grandeur.
+    Proportions de la Bouille de référence (docs/bouille-refs/01) : corps trapu, jambes courtes, membres épais,
+    mains rondes avec un pouce, grosses chaussures arrondies."""
     neck = 0.2
     tz = lambda d: -neck - d * hf
     P = {
-        'neck_top': ((0, 0.03, 0.0), (0.19, 0.18)),
-        'neck': ((0, 0.03, -neck), (0.21, 0.19)),
-        'chest': ((0, 0.03, tz(0.32)), (0.52 * bw, 0.33 * bw)),
-        'waist': ((0, 0.03, tz(0.85)), (0.5 * bw, 0.32 * bw)),
-        'hip': ((0, 0.03, tz(1.08)), (0.5 * bw, 0.32 * bw)),
+        'neck_top': ((0, 0.03, 0.0), (0.2, 0.19)),
+        'neck': ((0, 0.03, -neck), (0.23, 0.21)),
+        'chest': ((0, 0.03, tz(0.3)), (0.56 * bw, 0.38 * bw)),
+        'waist': ((0, 0.03, tz(0.74)), (0.56 * bw, 0.37 * bw)),
+        'hip': ((0, 0.03, tz(0.96)), (0.55 * bw, 0.36 * bw)),
     }
     for sd, k in ((-1, 'L'), (1, 'R')):
-        P['sh' + k] = ((sd * 0.56 * bw, 0.03, tz(0.16)), (0.2 * bw, 0.2 * bw))
-        P['el' + k] = ((sd * 0.7 * bw, 0.03, tz(0.6)), (0.17 * bw, 0.17 * bw))
-        P['wr' + k] = ((sd * 0.76 * bw, 0.03, tz(1.0)), (0.15 * bw, 0.15 * bw))
-        P['ha' + k] = ((sd * 0.78 * bw, 0.0, tz(1.14)), (0.19, 0.16))
-        P['th' + k] = ((sd * 0.25 * bw, 0.03, tz(1.22)), (0.23 * bw, 0.23 * bw))
-        P['kn' + k] = ((sd * 0.25 * bw, 0.03, tz(1.62)), (0.2 * bw, 0.2 * bw))
-        P['an' + k] = ((sd * 0.25 * bw, 0.03, tz(2.0)), (0.17 * bw, 0.17 * bw))
-        P['to' + k] = ((sd * 0.26 * bw, -0.2, tz(2.08)), (0.19 * bw, 0.14))
+        P['sh' + k] = ((sd * 0.62 * bw, 0.03, tz(0.15)), (0.24 * bw, 0.24 * bw))
+        P['el' + k] = ((sd * 0.78 * bw, 0.03, tz(0.52)), (0.21 * bw, 0.21 * bw))
+        P['wr' + k] = ((sd * 0.88 * bw, 0.0, tz(0.86)), (0.19 * bw, 0.19 * bw))
+        P['ha' + k] = ((sd * 0.93 * bw, -0.02, tz(1.02)), (0.23, 0.2))
+        P['tb' + k] = ((sd * 0.82 * bw, -0.16, tz(0.94)), (0.09, 0.09))
+        P['th' + k] = ((sd * 0.27 * bw, 0.03, tz(1.1)), (0.27 * bw, 0.27 * bw))
+        P['kn' + k] = ((sd * 0.27 * bw, 0.03, tz(1.38)), (0.25 * bw, 0.25 * bw))
+        P['an' + k] = ((sd * 0.27 * bw, 0.03, tz(1.62)), (0.23 * bw, 0.23 * bw))
+        P['to' + k] = ((sd * 0.28 * bw, -0.26, tz(1.72)), (0.25 * bw, 0.19))
     E = [('neck_top', 'neck'), ('neck', 'chest'), ('chest', 'waist'), ('waist', 'hip')]
     for k in 'LR':
-        E += [('chest', 'sh' + k), ('sh' + k, 'el' + k), ('el' + k, 'wr' + k), ('wr' + k, 'ha' + k),
+        E += [('chest', 'sh' + k), ('sh' + k, 'el' + k), ('el' + k, 'wr' + k), ('wr' + k, 'ha' + k), ('wr' + k, 'tb' + k),
               ('hip', 'th' + k), ('th' + k, 'kn' + k), ('kn' + k, 'an' + k), ('an' + k, 'to' + k)]
-    zones = {'neck': -neck + 0.02, 'waist': tz(0.9), 'wrist': tz(0.98), 'feet': tz(1.92), 'hand': 0.62 * bw, 'bottom': tz(2.2)}
+    zones = {'neck': -neck + 0.02, 'waist': tz(0.78), 'wrist': tz(0.92), 'feet': tz(1.55), 'hand': 0.66 * bw, 'bottom': tz(1.94),
+             # Repères des poses (marche, gestes) : hanches, genoux, épaules (x, y)
+             'hipY': tz(0.96), 'kneeY': tz(1.38), 'shX': 0.62 * bw, 'shY': tz(0.15)}
     return P, E, zones
 
 def build(name, hf, bw):

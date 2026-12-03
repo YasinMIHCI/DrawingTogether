@@ -33,9 +33,39 @@
   });
   const active = (i: (typeof items)[number]) => router.route === i.route || !!i.also?.includes(router.route);
 
+  // Téléphone : barre d'onglets en bas (Accueil, Fil, Messages, Moi, Plus) ; le reste dans le panneau « Plus »
+  const TABS: Route[] = ['home', 'feed', 'messages'];
+  const tabs = $derived(items.filter((i) => TABS.includes(i.route)));
+  const more = $derived(items.filter((i) => !TABS.includes(i.route)));
+  const moreBadge = $derived(more.reduce((n, i) => n + (i.badge?.() ?? 0), 0));
+  const moreOn = $derived(more.some(active) || router.route === 'moderation');
+  let moreOpen = $state(false);
+  $effect(() => {
+    void router.route;
+    moreOpen = false;
+  });
+  $effect(() => {
+    if (!moreOpen) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && (moreOpen = false);
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  });
+
+  /**
+   * « Retour » remonte d'un niveau dans le site (publication → fil, salon → salons, conversation → messages…)
+   * au lieu de rejouer l'historique du navigateur, qui pouvait faire sortir du site.
+   */
+  function parent(): string {
+    const r = router.route;
+    if (r === 'post') return href('feed');
+    if (r === 'c') return href('communities');
+    if (r === 'u') return href('friends');
+    if (r === 'pen-test') return href('settings');
+    if (r === 'messages' && router.param) return href('messages');
+    return href('home');
+  }
   function back() {
-    if (history.length > 1) history.back();
-    else location.hash = href('home');
+    location.hash = parent();
   }
 </script>
 
@@ -67,6 +97,47 @@
     <span class="label">{t('nav.back')}</span>
   </button>
 </nav>
+
+{#snippet icon(path: string, n = 0)}
+  <span class="ico">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d={path} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    {#if n}<span class="dot">{n > 99 ? '99+' : n}</span>{/if}
+  </span>
+{/snippet}
+
+<nav class="tabs" aria-label={t('nav.menu')}>
+  {#each tabs as i (i.route)}
+    <a class="tab" class:on={active(i) && !moreOpen} href={href(i.route)} aria-current={active(i) ? 'page' : undefined}>
+      {@render icon(i.icon, i.badge?.() ?? 0)}
+      <span class="label">{t(i.label)}</span>
+    </a>
+  {/each}
+  <a class="tab" class:on={meOn && !moreOpen} href={meHref} aria-current={meOn ? 'page' : undefined}>
+    <span class="ico me-ico">{#if mine}<span class="bq small"><BouilleImg bouille={mine} view="head" w={28} h={28} /></span>{:else}<Avatar id={settings.avatar} {url} size={28} />{/if}</span>
+    <span class="label">{auth.profile ? t('nav.me') : t('nav.signin')}</span>
+  </a>
+  <button type="button" class="tab" class:on={moreOn || moreOpen} aria-expanded={moreOpen} aria-controls="more-sheet" onclick={() => (moreOpen = !moreOpen)}>
+    {@render icon('M5 12h.01M12 12h.01M19 12h.01', moreOpen ? 0 : moreBadge)}
+    <span class="label">{t('nav.more')}</span>
+  </button>
+</nav>
+{#if moreOpen}
+  <button type="button" class="sheet-bg" tabindex="-1" aria-hidden="true" onclick={() => (moreOpen = false)}></button>
+  <div class="sheet" id="more-sheet" role="dialog" aria-label={t('nav.more')}>
+    {#each more as i (i.route)}
+      <a class="cell" class:on={active(i)} href={href(i.route)} aria-current={active(i) ? 'page' : undefined}>
+        {@render icon(i.icon, i.badge?.() ?? 0)}
+        <span class="label">{t(i.label)}</span>
+      </a>
+    {/each}
+    {#if mod}
+      <a class="cell" class:on={router.route === 'moderation'} href={href('moderation')}>
+        {@render icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4')}
+        <span class="label">{t('nav.moderation')}</span>
+      </a>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .side {
@@ -103,11 +174,39 @@
     .me { min-height: 76px; }
     .back { min-height: 60px; }
   }
-  /* Téléphone : barre plus étroite */
+  /* Téléphone : onglets en bas à la place de la barre latérale */
+  .tabs, .sheet, .sheet-bg { display: none; }
   @media (max-width: 640px) {
-    .item { min-height: 64px; padding: 6px 2px; }
-    .label { font-size: 0.62rem; }
-    .me { min-height: 72px; }
-    .ico svg { width: 26px; height: 26px; }
+    .side { display: none; }
+    .tabs {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(5, 1fr);
+      height: var(--tab-h); padding-bottom: env(safe-area-inset-bottom);
+      background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -1px 0 var(--line), 0 -4px 18px rgba(0, 0, 0, 0.08);
+    }
+    .tab {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0;
+      color: var(--ink-soft); text-decoration: none; border: 0; background: none; font: inherit; cursor: pointer; padding: 4px 2px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tab .label { font-size: 0.66rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tab.on { color: var(--accent-text); }
+    .tab.on .ico::after { content: ''; position: absolute; inset: -4px -12px; border-radius: 14px; background: var(--green-soft); z-index: -1; }
+    .ico { z-index: 0; }
+    .me-ico { width: 28px; height: 28px; }
+    .bq.small { width: 28px; height: 28px; border-radius: 8px; }
+    .tab .dot { top: -6px; right: -14px; }
+    .sheet-bg { display: block; position: fixed; inset: 0; z-index: 48; border: 0; padding: 0; background: rgba(0, 0, 0, 0.3); }
+    .sheet {
+      position: fixed; left: 8px; right: 8px; bottom: calc(var(--tab-h) + 8px); z-index: 49; display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 6px; padding: 10px; border-radius: 20px; background: var(--surface); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+      animation: up 0.18s ease-out;
+    }
+    .cell {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px;
+      border-radius: 14px; color: var(--ink); text-decoration: none; background: var(--surface-2);
+    }
+    .cell .label { font-size: 0.8rem; font-weight: 700; }
+    .cell.on { color: var(--accent-text); background: var(--green-soft); }
   }
+  @keyframes up { from { opacity: 0; transform: translateY(12px); } }
 </style>

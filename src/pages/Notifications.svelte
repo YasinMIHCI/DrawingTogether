@@ -9,6 +9,7 @@
   import type { Key } from '../lib/i18n/i18n.svelte';
   import Avatar from '../components/Avatar.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
+  import SocialAside from '../ui/social/SocialAside.svelte';
   import EmptyState from '../components/EmptyState.svelte';
 
   let list = $state<Notification[] | null>(null);
@@ -48,11 +49,12 @@
   const ICON: Record<Notification['kind'], string> = { friend_request: '👋', friend_accept: '🤝', like: '😊', comment: '💬', group_add: '👥' };
 </script>
 
+<div class="withside">
 <main class="soc">
   <h1 class="band">{t('notif.title')}
     {#if list?.length}<button class="clear" onclick={async () => { await clearNotifications(); list = []; }}>{t('notif.clear')}</button>{/if}
   </h1>
-  <RequireAccount>
+  <RequireAccount topic="notifications">
     {#if error}<p class="error">{error}</p>{/if}
     {#if list && !list.length}<EmptyState text={t('notif.empty')} expr="happy" seed={3} />{/if}
     {#if list?.length}
@@ -72,6 +74,8 @@
     {/if}
   </RequireAccount>
 </main>
+<SocialAside />
+</div>
 
 <style>
   .clear { font: inherit; font-size: 0.85rem; font-weight: 700; padding: 4px 12px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.25); color: #fff; cursor: pointer; }

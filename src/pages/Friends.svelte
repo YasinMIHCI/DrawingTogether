@@ -61,7 +61,7 @@
 
 <main class="soc">
   <h1 class="band">{t('fr.title')}</h1>
-  <RequireAccount>
+  <RequireAccount topic="friends">
     {#if error}<p class="error">{error}</p>{/if}
     <section class="card">
       <input type="search" bind:value={query} placeholder={t('fr.search')} aria-label={t('fr.search')} autocapitalize="none" spellcheck="false" />

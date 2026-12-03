@@ -3,6 +3,7 @@
   import { auth } from '../social/auth.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
+  import SocialAside from '../ui/social/SocialAside.svelte';
   import PostCard from '../ui/social/PostCard.svelte';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -38,10 +39,11 @@
   });
 </script>
 
+<div class="withside">
 <main class="soc">
   <h1 class="band">{t('feed.title')}</h1>
-  <a class="challenge" href="#/c/defis">🏆 {t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
-  <RequireAccount>
+  <a class="challenge narrow-only" href="#/c/defis">🏆 {t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
+  <RequireAccount topic="feed">
     {#if error}<p class="error">{error}</p>{/if}
     {#if posts && !posts.length}<EmptyState text={t('feed.empty')} />{/if}
     <div class="list">
@@ -52,6 +54,8 @@
     {#if more}<button class="btn" style="justify-self: center" onclick={loadMore}>{t('feed.more')}</button>{/if}
   </RequireAccount>
 </main>
+<SocialAside />
+</div>
 
 {#if auth.userId}
   <button class="publish" onclick={() => (sharing = true)}>
@@ -67,7 +71,7 @@
   .challenge span { font-weight: 800; }
   .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-bottom: 80px; }
   .publish {
-    position: fixed; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30;
+    position: fixed; right: 0; bottom: calc(var(--tab-h) + max(16px, env(safe-area-inset-bottom))); z-index: 30;
     display: inline-flex; align-items: center; gap: 10px; font: inherit; font-weight: 800; font-size: 1.1rem;
     padding: 16px 28px 16px 22px; border: 1px solid var(--line); border-right: 0; border-radius: 30px 0 0 30px;
     background: var(--surface); color: var(--ink); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); cursor: pointer;

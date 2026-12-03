@@ -22,6 +22,8 @@
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.06), 0 4px 14px rgba(0, 0, 0, 0.07);
   --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect x='5' y='5' width='54' height='54' rx='14' fill='%23000' fill-opacity='.028'/%3E%3C/svg%3E");
   --side-w: 104px;
+  /* Hauteur de la barre d'onglets du téléphone (0 ailleurs) */
+  --tab-h: 0px;
   --header-h: 0px;
   color-scheme: light;
 }
@@ -100,6 +102,12 @@ button, input, select { font: inherit; color: inherit; }
 /* Pages du réseau social (amis, messages, fil, profil) */
 .soc { max-width: 760px; margin: 0 auto; padding: 8px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .soc > * { min-width: 0; }
+/* Grand écran : contenu + colonne utile à droite (voir SocialAside) */
+@media (min-width: 1100px) {
+  .withside { display: grid; grid-template-columns: minmax(0, 760px) 300px; gap: 22px; justify-content: center; padding: 8px 16px 0; align-items: start; }
+  .withside > .soc { margin: 0; padding: 0 0 40px; max-width: none; }
+  .narrow-only { display: none !important; }
+}
 .soc h1, .soc h2, .soc h3 { margin: 0; }
 .soc h2 { font-size: 1.05rem; }
 .soc .muted { margin: 0; color: var(--ink-soft); }
@@ -145,4 +153,4 @@ button, input, select { font: inherit; color: inherit; }
 .avatar-frame :global(img), .avatar-frame img, .avatar-frame svg { border-radius: 11px !important; }
 
 @media (min-width: 1100px) { :root { --side-w: 220px; } }
-@media (max-width: 640px) { :root { --side-w: 76px; } }
+@media (max-width: 640px) { :root { --side-w: 0px; --tab-h: calc(62px + env(safe-area-inset-bottom)); } }

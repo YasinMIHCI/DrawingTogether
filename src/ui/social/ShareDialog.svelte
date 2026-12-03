@@ -75,7 +75,8 @@
         if (png) img = { png, width: 640, height: 360 };
       }
       if (mode !== 'text' && !img) throw new Error('image');
-      const id = await createPost(img?.png ?? null, img?.width ?? 0, img?.height ?? 0, { title, body, community: room || null, challenge, mood });
+      // Envoyé depuis une discussion : réservé aux messages, pas dans le fil
+      const id = await createPost(img?.png ?? null, img?.width ?? 0, img?.height ?? 0, { title, body, community: room || null, challenge, mood, dmOnly: !!conversation });
       for (const c of targets) await sendMessage(c, '', id);
       ondone?.(id);
       onclose();

@@ -103,7 +103,7 @@
       {#if post.body}<p class="body">{post.body}</p>{/if}
       {#if post.image_path}<PostImage path={post.image_path} width={post.width} height={post.height} alt={post.title} />{/if}
       <div class="actions">
-        <button class="yeah" class:on={liked} aria-pressed={liked} onclick={toggleLike} disabled={mine} title={mine ? '' : t('feed.like')}>
+        <button class="yeah" class:on={liked} aria-pressed={liked} onclick={toggleLike} title={t('feed.like')}>
           {#if myB}<span class="me">{@html renderBouille(myB, { view: 'head', expr: liked ? 'happy' : 'neutral', viewBox: '30 50 140 130' })}</span>
           {:else}<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="2"/><path d="M8.5 13.5q3.5 4 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="15" cy="10" r="1.3" fill="currentColor"/></svg>{/if}
           {t('feed.like')}

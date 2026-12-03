@@ -2,9 +2,12 @@
   import { onMount } from 'svelte';
   import { parseBouille, randomBouille, seeded, type BouilleData } from '../../bouille/model';
   import type { Expression } from '../../bouille/render';
-  import BouilleImg from '../../components/BouilleImg.svelte';
+  import BouilleWalk from '../../components/BouilleWalk.svelte';
+  import DrawnWalker from '../../components/DrawnWalker.svelte';
+  import ProfilePeek from './ProfilePeek.svelte';
+  import { GESTURE_NAMES, type GestureName } from '../../bouille/poses';
   import { feed, friendState, postImage, profilesWithBouille, type Post } from '../../social/api';
-  import { auth } from '../../social/auth.svelte';
+  import { auth, customAvatar } from '../../social/auth.svelte';
   import { settings } from '../../lib/settings.svelte';
   import { reducedMotion } from '../../lib/motion.svelte';
   import { href, type Route } from '../../lib/router.svelte';
@@ -28,6 +31,8 @@
   interface Walker {
     key: string;
     b: BouilleData;
+    /** Personnage dessiné (avatar importé ou dessiné) : affiché à la place de la Bouille */
+    img?: string | null;
     name: string;
     username?: string;
     me?: boolean;
@@ -38,10 +43,30 @@
     moving: boolean;
     next: number;
     emo: Expression;
+    /** Geste joué après un clic */
+    gesture: { name: GestureName; id: number } | null;
+    /** Numéro du déplacement en cours (les minuteries d'un déplacement interrompu n'arrêtent pas le suivant) */
+    move: number;
     bubble: Post | null;
   }
 
   let el = $state<HTMLElement>();
+  /** Bouilles de la place en 3D (plus lourd) ou en dessin 2D : 2D par défaut, réglage propre à la place */
+  const P3D = 'dt.plaza3d';
+  let plaza3d = $state(false);
+  try {
+    plaza3d = localStorage.getItem(P3D) === '1';
+  } catch {
+    /* stockage indisponible : 2D */
+  }
+  function setPlaza3d(on: boolean) {
+    plaza3d = on;
+    try {
+      localStorage.setItem(P3D, on ? '1' : '0');
+    } catch {
+      /* rien */
+    }
+  }
   let narrow = $state(false);
   let walkers = $state<Walker[]>([]);
   let bubbleImg = $state<Record<string, string>>({});
@@ -53,15 +78,20 @@
   function walker(key: string, b: BouilleData, name: string, extra: Partial<Walker> = {}): Walker {
     const s = spot();
     return {
-      key, b, name, ...s, dir: Math.random() < 0.5 ? 1 : -1, dur: 0, moving: false, next: Date.now() + rand(300, 4000), bubble: null,
-      emo: 'neutral', ...extra,
+      key, b, name, ...s, dir: Math.random() < 0.5 ? 1 : -1, dur: 0, moving: false, next: Date.now() + rand(1000, 6000), bubble: null,
+      emo: 'neutral', gesture: null, move: 0, ...extra,
     };
   }
 
   async function populate() {
     const list: Walker[] = [];
+    // Moi : mon avatar actuel (ma Bouille, ou mon personnage dessiné s'il l'a remplacée)
     const mine = parseBouille(settings.bouille);
-    if (mine) list.push(walker('me', mine, auth.profile?.display_name || settings.nickname || t('nav.profile'), { me: true, username: auth.profile?.username }));
+    const myImg = customAvatar(auth.profile?.avatar_url ?? settings.avatarUrl, !!mine);
+    if (mine || myImg) {
+      list.push(walker('me', mine ?? randomBouille(seeded(999)), auth.profile?.display_name || settings.nickname || t('nav.profile'),
+        { me: true, username: auth.profile?.username, img: myImg }));
+    }
     let friendPosts: Post[] = [];
     if (auth.userId) {
       try {
@@ -69,7 +99,8 @@
         const ids = fs.friends.map((f) => f.id);
         for (const p of await profilesWithBouille(ids)) {
           const b = parseBouille(p.bouille);
-          if (b) list.push(walker(p.id, b, p.display_name || p.username, { username: p.username }));
+          const img = customAvatar(p.avatar_url, !!b);
+          if (b || img) list.push(walker(p.id, b ?? randomBouille(seeded(999)), p.display_name || p.username, { username: p.username, img }));
         }
         friendPosts = (await feed({ limit: 12 })).filter((p) => p.owner_id !== auth.userId);
       } catch {
@@ -97,7 +128,7 @@
         w.emo = EMOTES[Math.floor(Math.random() * EMOTES.length)];
         setTimeout(() => (w.emo = 'neutral'), 2200);
       }
-      if (now < w.next) continue;
+      if (now < w.next || w.gesture) continue;
       const s = spot();
       const dist = Math.hypot(s.x - w.x, (s.y - w.y) * 0.7);
       w.dur = Math.max(1.5, dist / 6);
@@ -105,9 +136,121 @@
       w.x = s.x;
       w.y = s.y;
       w.moving = true;
-      w.next = now + w.dur * 1000 + rand(1500, 6000);
-      setTimeout(() => (w.moving = false), w.dur * 1000);
+      // Des pauses un peu plus longues que les marches
+      w.next = now + w.dur * 1000 + rand(3000, 9000);
+      const move = ++w.move;
+      // Filet de sécurité si la fin de transition n'arrive pas (onglet en arrière-plan…)
+      setTimeout(() => arrive(w, move), w.dur * 1000 + 250);
     }
+  }
+
+  /** Fin du déplacement : on repasse à l'image fixe. */
+  function arrive(w: Walker, move: number) {
+    if (w.move === move) w.moving = false;
+  }
+
+  let gestureId = 0;
+  /** Arrête une Bouille là où elle est (au milieu d'un déplacement aussi). */
+  function halt(w: Walker, target: EventTarget | null) {
+    const node = (target as HTMLElement | null)?.closest('.walker') as HTMLElement | null;
+    if (w.moving && node && el) {
+      const cs = getComputedStyle(node);
+      w.x = (parseFloat(cs.left) / el.clientWidth) * 100;
+      w.y = (parseFloat(cs.top) / el.clientHeight) * 100;
+      w.dur = 0;
+      w.move++;
+      w.moving = false;
+    }
+  }
+
+  /** Clic sur une Bouille : elle s'arrête sur place et fait un geste au hasard. */
+  function poke(w: Walker, e: MouseEvent) {
+    if (longPressed) return void (longPressed = false);
+    if (reducedMotion() || w.gesture) return;
+    halt(w, e.currentTarget);
+    setTimeout(() => hint && (hintStep = 2), 1600);
+    w.gesture = { name: GESTURE_NAMES[Math.floor(Math.random() * GESTURE_NAMES.length)], id: ++gestureId };
+  }
+  // Appui long : la Bouille grossit un peu sous le doigt, puis sa fiche s'ouvre
+  const LONG_PRESS = 480;
+  let press: { w: Walker; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  let pressing = $state<string | null>(null);
+  let longPressed = false;
+  let peek = $state<{ w: Walker; from: DOMRect } | null>(null);
+
+  function pressStart(w: Walker, e: PointerEvent) {
+    if (e.button !== 0 || peek) return;
+    pressCancel();
+    longPressed = false;
+    const target = e.currentTarget as HTMLElement;
+    pressing = w.key;
+    press = {
+      w, x: e.clientX, y: e.clientY,
+      timer: setTimeout(() => {
+        press = null;
+        pressing = null;
+        longPressed = true;
+        halt(w, target);
+        w.gesture = null;
+        w.next = Infinity;
+        peek = { w, from: target.getBoundingClientRect() };
+        hideHint();
+      }, LONG_PRESS),
+    };
+  }
+  function pressMove(e: PointerEvent) {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) pressCancel();
+  }
+  function pressCancel() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+    pressing = null;
+  }
+  /** Ouvre la fiche sans appui long (clavier, lecteur d'écran) */
+  function openPeek(w: Walker) {
+    const node = el?.querySelector(`[data-walker="${CSS.escape(w.key)}"] .body`) as HTMLElement | null;
+    if (!node) return;
+    opener = document.activeElement as HTMLElement | null;
+    halt(w, node);
+    w.gesture = null;
+    w.next = Infinity;
+    peek = { w, from: node.getBoundingClientRect() };
+    hideHint();
+  }
+  let opener: HTMLElement | null = null;
+
+  // Astuce de la première visite : on peut toucher les Bouilles
+  const HINT_KEY = 'dt.plazaHint';
+  let hint = $state(false);
+  /** 1 : toucher une Bouille ; 2 (après un toucher) : rester appuyé */
+  let hintStep = $state(1);
+  try {
+    hint = localStorage.getItem(HINT_KEY) !== '1';
+  } catch {
+    hint = true;
+  }
+  function hideHint() {
+    if (!hint) return;
+    hint = false;
+    try {
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      /* stockage indisponible : l'astuce reviendra */
+    }
+  }
+  const named = $derived(walkers.filter((w) => w.me || w.username));
+
+  function closePeek() {
+    if (!peek) return;
+    peek.w.next = Date.now() + rand(1500, 4000);
+    peek = null;
+    opener?.focus();
+    opener = null;
+  }
+
+  function gestureDone(w: Walker) {
+    w.gesture = null;
+    w.next = Date.now() + rand(2500, 6000);
   }
 
   async function nextBubble() {
@@ -136,7 +279,7 @@
   // Repeuplée quand on se connecte, crée sa Bouille, ou change de taille d'écran
   let lastKey = '';
   $effect(() => {
-    const key = `${auth.userId}|${settings.bouille?.length ?? 0}|${narrow}`;
+    const key = `${auth.userId}|${settings.bouille?.length ?? 0}|${auth.profile?.avatar_url ?? settings.avatarUrl ?? ''}|${narrow}`;
     if (lastKey && key !== lastKey) populate();
     lastKey = key;
   });
@@ -146,8 +289,9 @@
 
 <section class="plaza" bind:this={el} aria-label={t('app.tagline')}>
   <div class="floor" aria-hidden="true"></div>
+  <!-- Les tuiles passent devant les Bouilles : une Bouille cliquable ne doit jamais cacher un mode -->
   {#each tiles as tile, i (tile.route)}
-    <a class="tile" href={tileHref(tile.route)} style:left="{pos[i][0]}%" style:top="{pos[i][1]}%" style:z-index={Math.round(pos[i][1] * 10) + 5}
+    <a class="tile" href={tileHref(tile.route)} style:left="{pos[i][0]}%" style:top="{pos[i][1]}%" style:z-index={2000 + Math.round(pos[i][1] * 10)}
       style:--c1={tile.c1} style:--c2={tile.c2} style:animation-delay="{i * -0.7}s">
       <span class="glass">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tile.icon} fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -156,9 +300,9 @@
     </a>
   {/each}
   {#each walkers as w (w.key)}
-    <div class="walker" class:moving={w.moving} class:me={w.me}
+    <div class="walker" data-walker={w.key} class:moving={w.moving} class:me={w.me} class:drawn={!!w.img}
       style:left="{w.x}%" style:top="{w.y}%" style:z-index={w.bubble ? 5000 : Math.round(w.y * 10)}
-      style:transition-duration="{w.dur}s" style:--k={0.55 + w.y / 220}>
+      style:transition-duration="{w.dur}s" ontransitionend={(e) => e.target === e.currentTarget && arrive(w, w.move)} style:--k={0.55 + w.y / 220}>
       {#if w.bubble}
         <a class="bubble" class:l={w.x < 32} class:r={w.x > 68} href="#/u/{w.username}">
           <b>{w.name}</b>
@@ -167,17 +311,52 @@
         </a>
       {/if}
       {#if w.me || w.username}<span class="name">{w.name}</span>{/if}
-      <div class="body"><BouilleImg bouille={w.b} view="full" expr={w.emo} yaw={w.dir * 0.6} w={96} h={126} /></div>
+      <button type="button" class="body" class:pressing={pressing === w.key} tabindex="-1" aria-hidden="true" onclick={(e) => poke(w, e)}
+        onpointerdown={(e) => pressStart(w, e)} onpointermove={pressMove} onpointerup={pressCancel} onpointercancel={pressCancel} onpointerleave={pressCancel}
+        oncontextmenu={(e) => e.preventDefault()}>
+        {#if w.img}
+          <DrawnWalker src={w.img} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} />
+        {:else}
+          <BouilleWalk bouille={w.b} expr={w.emo} dir={w.dir} moving={w.moving} gesture={w.gesture} ondone={() => gestureDone(w)} w={96} h={126} three={plaza3d} />
+        {/if}
+      </button>
     </div>
   {/each}
+  {#if named.length}
+    <!-- Clavier et lecteurs d'écran : les Bouilles qui ont un profil, sans appui long -->
+    <nav class="onplaza" aria-label={t('plaza.here')}>
+      <h2>{t('plaza.here')}</h2>
+      <ul>
+        {#each named as w (w.key)}<li><button type="button" onclick={() => openPeek(w)}>{w.name}</button></li>{/each}
+      </ul>
+    </nav>
+  {/if}
+  {#if hint && !peek && !reducedMotion()}
+    <div class="hint" role="note">
+      <span class="hand" aria-hidden="true">👆</span>
+      <span>{hintStep === 1 ? t('plaza.hint.tap') : t('plaza.hint.hold')}</span>
+      <button type="button" onclick={hideHint} aria-label={t('plaza.hint.ok')}>{t('plaza.hint.ok')}</button>
+    </div>
+  {/if}
+  <!-- 2D (léger) ou 3D -->
+  <div class="dim" role="group" aria-label={t('plaza.dim')}>
+    <button type="button" aria-pressed={!plaza3d} onclick={() => setPlaza3d(false)}>2D</button>
+    <button type="button" aria-pressed={plaza3d} onclick={() => setPlaza3d(true)}>3D</button>
+  </div>
+  {#if peek}
+    <ProfilePeek bouille={peek.w.b} img={peek.w.img} name={peek.w.name} id={peek.w.me || !peek.w.username ? undefined : peek.w.key} username={peek.w.username}
+      me={peek.w.me} from={peek.from} {narrow} onclose={closePeek} />
+  {/if}
 </section>
 
 <style>
   .plaza {
-    position: relative; height: max(520px, calc(100dvh - 40px)); overflow: hidden; border-radius: 26px;
+    position: relative; height: max(520px, calc(100dvh - 40px - var(--tab-h))); overflow: hidden; border-radius: 26px;
     background: radial-gradient(ellipse at 50% 30%, #ffffff 0%, #f1f3f1 45%, #dde2de 100%);
     box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
     user-select: none;
+    /* Les z-index des tuiles et des Bouilles restent dans la place (pas au-dessus des menus) */
+    isolation: isolate;
   }
   .floor {
     position: absolute; left: -50%; right: -50%; top: 30%; bottom: -40%;
@@ -209,12 +388,23 @@
     transform-origin: 50% 100%; transition-property: left, top; transition-timing-function: linear; pointer-events: none;
   }
   .walker::before { content: ''; position: absolute; left: 14%; right: 14%; bottom: -3px; height: 8px; border-radius: 50%; background: rgba(0, 0, 0, 0.12); }
-  .body { width: 100%; height: 100%; }
-  .body :global(svg) { width: 100%; height: 100%; }
-  .moving .body { animation: walk 0.42s ease-in-out infinite; }
-  @keyframes walk { 50% { transform: translateY(-4px) rotate(2deg); } }
-  .name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 0.7rem; font-weight: 800; background: #5d6268; color: #fff; padding: 0 6px; border-radius: 6px; white-space: nowrap; }
+  /* Décalée vers le bas : les pieds (pas le bas de l'image, qui a une marge) touchent l'ombre */
+  .body {
+    position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit;
+    transform: translateY(6.5%); pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none; touch-action: manipulation; transition: transform 0.15s ease-out;
+  }
+  .body :global(img) { -webkit-user-drag: none; -webkit-touch-callout: none; }
+  /* Pendant l'appui long : elle grossit jusqu'à l'ouverture de la fiche */
+  .body.pressing { transform: translateY(6.5%) scale(1.18); transition: transform 0.48s ease-in; }
+  /* Pseudo : garde une taille lisible quelle que soit la profondeur (la Bouille rapetisse au loin) */
+  .name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%) scale(calc(1 / var(--k))); transform-origin: 50% 100%; margin-bottom: 3px; font-size: 0.82rem; font-weight: 800; background: #5d6268; color: #fff; padding: 1px 8px; border-radius: 8px; white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+  .dim { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 7000; display: grid; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+  .dim button { font: inherit; font-weight: 800; font-size: 0.85rem; min-width: 44px; min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); cursor: pointer; }
+  .dim button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
   .me .name { background: var(--accent); }
+  /* Personnage dessiné (image carrée posée au sol) : étiquette juste au-dessus de la tête */
+  .walker.drawn .name { bottom: 76%; }
   .bubble {
     position: absolute; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%) scale(calc(1 / var(--k)));
     transform-origin: 50% 100%; width: 170px; display: grid; gap: 4px; padding: 8px; border-radius: 14px; background: #fff; color: #2f3438;
@@ -229,6 +419,23 @@
   .bubble img { width: 100%; max-height: 90px; object-fit: contain; border-radius: 8px; background: #fff; }
   .bubble span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   @keyframes pop { from { opacity: 0; transform: translateX(-50%) scale(0.6); } }
+
+  /* Liste cachée, visible dès qu'on y arrive au clavier */
+  .onplaza { position: absolute; left: 12px; top: 12px; z-index: 8000; padding: 10px 12px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); clip-path: inset(50%); opacity: 0; }
+  .onplaza:focus-within { clip-path: none; opacity: 1; }
+  .onplaza h2 { margin: 0 0 6px; font-size: 0.85rem; color: var(--ink-soft); }
+  .onplaza ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .onplaza button { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 6px 10px; background: var(--surface-2); color: var(--ink); cursor: pointer; width: 100%; text-align: left; }
+  .hint {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8000; width: max-content; max-width: calc(100% - 24px);
+    display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 16px;
+    background: var(--surface); color: var(--ink); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16); font-size: 0.9rem; font-weight: 600;
+    animation: hint-in 0.4s 1.2s ease-out both;
+  }
+  .hint .hand { font-size: 1.3rem; animation: tap 1.6s ease-in-out infinite; }
+  .hint button { font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 6px 12px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  @keyframes hint-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+  @keyframes tap { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(4px) scale(0.92); } }
 
   :global(:root[data-theme='dark']) .plaza { background: radial-gradient(ellipse at 50% 30%, #3a403b 0%, #2a2f2b 50%, #1e221f 100%); }
   @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .plaza { background: radial-gradient(ellipse at 50% 30%, #3a403b 0%, #2a2f2b 50%, #1e221f 100%); } }

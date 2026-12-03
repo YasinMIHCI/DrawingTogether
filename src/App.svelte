@@ -2,7 +2,9 @@
   import { fade } from 'svelte/transition';
   import Sidebar from './components/Sidebar.svelte';
   import Home from './pages/Home.svelte';
-  import { router } from './lib/router.svelte';
+  import { router, type Route } from './lib/router.svelte';
+  import { t } from './lib/i18n/t.svelte';
+  import type { Key } from './lib/i18n/i18n.svelte';
   import { settings } from './lib/settings.svelte';
   import { uiStyle } from './lib/screen.svelte';
   import { appChrome } from './lib/appChrome.svelte';
@@ -41,6 +43,18 @@
   const chrome = $derived(router.route !== 'draw' && !appChrome.fullscreen);
   const loader = $derived(router.route === 'home' ? null : pages[router.route]());
 
+  // Titre de l'onglet : la page en cours, puis le nom du site (historique, onglets, lecteurs d'écran)
+  const TITLES: Partial<Record<Route, Key>> = {
+    draw: 'home.draw.title', shared: 'home.shared.title', games: 'home.games.title', gallery: 'home.gallery.title', settings: 'nav.settings',
+    account: 'nav.account', friends: 'nav.friends', messages: 'nav.messages', feed: 'nav.feed', post: 'nav.feed', bouille: 'bou.title',
+    notifications: 'nav.notifications', communities: 'nav.communities', c: 'nav.communities', moderation: 'nav.moderation',
+  };
+  $effect(() => {
+    const key = TITLES[router.route];
+    const page = router.route === 'u' && router.param ? `@${router.param}` : key ? t(key) : '';
+    document.title = page ? `${page} · ${t('app.name')}` : t('app.name');
+  });
+
   $effect(() => {
     const root = document.documentElement;
     root.lang = settings.locale;
@@ -66,5 +80,5 @@
 
 <style>
   .page { display: block; }
-  .page.chrome { margin-left: var(--side-w); min-height: 100dvh; padding-top: max(12px, env(safe-area-inset-top)); }
+  .page.chrome { margin-left: var(--side-w); min-height: 100dvh; padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: var(--tab-h); }
 </style>
