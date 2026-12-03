@@ -580,7 +580,7 @@ export class Bouille3D {
 
   /** Dessine les traits du visage (sans la peinture) en image. */
   private async features(b: BouilleData, expr: Expression): Promise<HTMLImageElement> {
-    const svg = renderBouille({ ...b, paint: undefined }, { featuresOnly: true, expr }).replace('width="100%" height="100%"', `width="${HEAD_TEX}" height="${HEAD_TEX}"`);
+    const svg = renderBouille({ ...b, paint: undefined }, { featuresOnly: true, expr, withGlasses: true }).replace('width="100%" height="100%"', `width="${HEAD_TEX}" height="${HEAD_TEX}"`);
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     const img = new Image();
     img.src = url;
@@ -682,7 +682,7 @@ export class Bouille3D {
       m.position.y = this.body.position.y + 0.25 - (hgt * sy) / 2;
     }
     this.composite();
-    this.v2.set(b, opt.expr);
+    this.v2.set(b, opt.expr, img);
     this.frameCamera();
   }
 

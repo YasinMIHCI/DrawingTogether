@@ -498,7 +498,12 @@ export class BouilleV2 {
   }
 
   /** Couleurs et visage d'une Bouille (la coiffure : setHair). */
-  set(b: BouilleData, expr: Expression = 'neutral') {
+  /**
+   * `features` : les traits du visage dessinés par l'éditeur (renderBouille featuresOnly, 0..200 → image carrée) ;
+   * ils sont posés sur la tête avec la même correspondance que la peinture (x = 100 + 62·x, y = 100 − 74·y), donc
+   * styles, tailles, écartements, rotations, marques, barbe et lunettes suivent exactement l'éditeur.
+   */
+  set(b: BouilleData, expr: Expression = 'neutral', features?: HTMLImageElement | null) {
     const c = this.u.uColors.value;
     c[ZONE_SKIN].set(colorOf(b.face, SKIN, 1));
     c[ZONE_NOSE].copy(c[ZONE_SKIN]).lerp(new THREE.Color('#f58a6a'), 0.35);
@@ -508,9 +513,18 @@ export class BouilleV2 {
     c[ZONE_SHOE].set('#a5603e');
     c.forEach((col, i) => this.u.uShadow.value[i].copy(shadowOf(col, i)));
     this.u.uHairDeep.value.copy(c[ZONE_HAIR]).multiplyScalar(0.5);
-    if (this.nose) this.nose.visible = b.nose.s >= 0;
+    // Le nez de l'éditeur est dessiné avec les autres traits : pas de nez en relief en plus
+    if (this.nose) this.nose.visible = !features && b.nose.s >= 0;
     this.flatTop = b.flatFace || b.flatHead ? (100 - FLAT_HEAD_BOX.y) / 74 : 0;
-    drawFace(this.faceCanvas.getContext('2d')!, b, expr);
+    const ctx = this.faceCanvas.getContext('2d')!;
+    if (features) {
+      ctx.clearRect(0, 0, FACE, FACE);
+      // Canevas du visage : px = 512 + 512·x, py = 512 − 512·y ; repère 2D : x = (xs − 100) / 62, y = (100 − ys) / 74
+      const kx = (FACE / 2) / 62;
+      const ky = (FACE / 2) / 74;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(features, FACE / 2 - 100 * kx, FACE / 2 - 100 * ky, 200 * kx, 200 * ky);
+    } else drawFace(ctx, b, expr);
     this.faceTex.needsUpdate = true;
   }
 

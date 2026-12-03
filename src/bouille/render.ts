@@ -22,6 +22,8 @@ export interface RenderOptions {
   noPaint?: boolean;
   /** Seulement les traits du visage, sur fond transparent, cadrés 0 0 200 200 (texture de la Bouille 3D) */
   featuresOnly?: boolean;
+  /** Avec featuresOnly : dessiner aussi les lunettes (la Bouille 3D v2 les porte peintes sur le visage) */
+  withGlasses?: boolean;
 }
 
 export type Expression = 'neutral' | 'happy' | 'surprised' | 'sad' | 'angry' | 'wink';
@@ -402,7 +404,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   if (show('must')) feats.push(`<g transform="translate(100 ${mustY}) scale(${k(b.must.z)})">${mustache(b.must.s, b.must.k ?? hairC)}</g>`);
   if (feats.length) parts.push(`<g transform="translate(${tx} 0)">${feats.join('')}</g>`);
   if (!fo && (!only || only === 'hair')) parts.push(`<g transform="translate(${turn * 3} 0) ${flip}">${hair.front}</g>`);
-  if (!fo && show('glasses')) parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${k(b.glasses.z)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / k(b.glasses.z))}</g>`);
+  if ((!fo || opt.withGlasses) && show('glasses')) parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${k(b.glasses.z)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / k(b.glasses.z))}</g>`);
 
   // Calque plat du visage : posé par-dessus tout, il peut dépasser de la tête
   if (!fo && b.flatFace && isSafePaint(b.flatFace) && (!only || only === 'face')) {
