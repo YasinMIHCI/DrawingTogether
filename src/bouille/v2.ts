@@ -35,7 +35,22 @@ export interface V2Uniforms {
   uPB: { value: THREE.Vector3 };
 }
 
+const BODY_GLSL = /* glsl */ `
+// Grandeur / Carrure : le torse s'allonge depuis le cou (y = −0,86), bras et jambes depuis leur pivot
+uniform vec3 uBody; // x = carrure (largeur), y = grandeur (hauteur), z = finesse des bras et jambes
+vec3 bodyShape(vec3 p) {
+  #if defined(TORSO)
+    return vec3(p.x * uBody.x, -0.86 + (p.y + 0.86) * uBody.y, p.z * uBody.x);
+  #elif defined(LIMB)
+    return vec3(p.x * uBody.z, p.y * uBody.y, p.z * uBody.z);
+  #else
+    return p;
+  #endif
+}
+`;
+
 const vert = /* glsl */ `
+${BODY_GLSL}
 attribute vec4 color;
 attribute vec3 rest;
 varying vec3 vR;
@@ -52,8 +67,9 @@ void main() {
   vRN = normal;
   vUv = uv;
   vN = normalize(normalMatrix * normal);
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vW = (modelMatrix * vec4(position, 1.0)).xyz;
+  vec3 pos = bodyShape(position);
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  vW = (modelMatrix * vec4(pos, 1.0)).xyz;
   gl_Position = projectionMatrix * mv;
 }`;
 
@@ -145,10 +161,11 @@ void main() {
 }`;
 
 const outVert = /* glsl */ `
+${BODY_GLSL}
 uniform float uOutPx;
 uniform vec2 uRes;
 void main() {
-  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 p = projectionMatrix * modelViewMatrix * vec4(bodyShape(position), 1.0);
   vec3 n = normalMatrix * normal;
   vec4 c = projectionMatrix * vec4(n, 0.0);
   float l = length(c.xy);
@@ -328,6 +345,16 @@ export class BouilleV2 {
   private mat: THREE.ShaderMaterial;
   private faceMat: THREE.ShaderMaterial;
   private bodyMat: THREE.ShaderMaterial;
+  private torsoMat: THREE.ShaderMaterial;
+  private limbMat: THREE.ShaderMaterial;
+  private outTorso: THREE.ShaderMaterial;
+  private outLimb: THREE.ShaderMaterial;
+  /** Grandeur / Carrure (voir BODY_GLSL) */
+  private bodyU = { value: new THREE.Vector3(1, 1, 1) };
+  /** Pivots de repos des bras et des jambes (repère three) */
+  private pivotRest: Record<string, THREE.Vector3> = {};
+  /** Bas des pieds (cadrage) */
+  bottom = META.ground;
   private earMat: THREE.ShaderMaterial;
   private outMat: THREE.ShaderMaterial;
   private sheetTex = {} as Record<PaintSheet, THREE.CanvasTexture>;
@@ -371,13 +398,19 @@ export class BouilleV2 {
       this.u.uSBody.value = this.sheetTex.body ?? null;
       this.u.uSBack.value = this.sheetTex.back ?? null;
     }
-    const mk = (part: number, face = 0) =>
-      new THREE.ShaderMaterial({ uniforms: { ...this.u, uUseFace: { value: face }, uPart: { value: sheets ? part : 0 } }, vertexShader: vert, fragmentShader: frag });
+    const mk = (part: number, face = 0, defines: Record<string, string> = {}) =>
+      new THREE.ShaderMaterial({ uniforms: { ...this.u, uBody: this.bodyU, uUseFace: { value: face }, uPart: { value: sheets ? part : 0 } }, vertexShader: vert, fragmentShader: frag, defines });
     this.mat = mk(0);
     this.faceMat = mk(1, 1);
     this.bodyMat = mk(2);
+    this.torsoMat = mk(2, 0, { TORSO: '' });
+    this.limbMat = mk(2, 0, { LIMB: '' });
     this.earMat = mk(3);
-    this.outMat = new THREE.ShaderMaterial({ uniforms: this.outlineU, vertexShader: outVert, fragmentShader: outFrag, side: THREE.BackSide });
+    const out = (defines: Record<string, string> = {}) =>
+      new THREE.ShaderMaterial({ uniforms: { ...this.outlineU, uBody: this.bodyU }, vertexShader: outVert, fragmentShader: outFrag, side: THREE.BackSide, defines });
+    this.outMat = out();
+    this.outTorso = out({ TORSO: '' });
+    this.outLimb = out({ LIMB: '' });
     this.root.add(this.head);
     this.ready = this.build();
   }
@@ -390,6 +423,7 @@ export class BouilleV2 {
     for (const k of ['arm_L', 'arm_R', 'leg_L', 'leg_R'] as const) {
       const g = new THREE.Group();
       g.position.copy(toThree(P[k]));
+      this.pivotRest[k] = g.position.clone();
       this.pivots[k] = g;
       this.root.add(g);
     }
@@ -402,11 +436,12 @@ export class BouilleV2 {
       const name = mesh.name;
       // Position de repos (avant de placer les bras et les jambes sur leur pivot) : sert à poser la peinture
       geo.setAttribute('rest', geo.getAttribute('position').clone());
-      const mat = name === 'head' ? this.faceMat : name === 'ears' || name === 'nose' ? this.earMat : this.bodyMat;
+      const limb = name in this.pivots;
+      const mat = name === 'head' ? this.faceMat : name === 'ears' || name === 'nose' ? this.earMat : name === 'torso' ? this.torsoMat : limb ? this.limbMat : this.bodyMat;
       const m = new THREE.Mesh(geo, mat);
       this.paintable.push(m);
       if (name === 'nose') this.nose = m;
-      const out = new THREE.Mesh(geo, this.outMat);
+      const out = new THREE.Mesh(geo, name === 'torso' ? this.outTorso : limb ? this.outLimb : this.outMat);
       out.renderOrder = -1;
       m.add(out);
       m.name = name;
@@ -513,6 +548,7 @@ export class BouilleV2 {
     this.u.uHairDeep.value.copy(c[ZONE_HAIR]).multiplyScalar(0.5);
     // Le nez de l'éditeur est dessiné avec les autres traits : pas de nez en relief en plus
     if (this.nose) this.nose.visible = !features && b.nose.s >= 0;
+    this.setBody(b.body.h, b.body.w);
     this.flatTop = b.flatFace || b.flatHead ? (100 - FLAT_HEAD_BOX.y) / 74 : 0;
     const ctx = this.faceCanvas.getContext('2d')!;
     if (features) {
@@ -524,6 +560,18 @@ export class BouilleV2 {
       ctx.drawImage(features, FACE / 2 - 100 * kx, FACE / 2 - 100 * ky, 200 * kx, 200 * ky);
     } else drawFace(ctx, b, expr);
     this.faceTex.needsUpdate = true;
+  }
+
+  /** Grandeur (h) et Carrure (w), de −4 à 4 : allonge / élargit le corps ; bras et jambes s'affinent avec la carrure. */
+  setBody(h: number, w: number) {
+    const kh = 1 + h * 0.12;
+    const kw = 1 + w * 0.1;
+    const kl = 1 + w * 0.12;
+    this.bodyU.value.set(kw, kh, kl);
+    for (const [k, rest] of Object.entries(this.pivotRest)) {
+      this.pivots[k as keyof typeof this.pivots].position.set(rest.x * kw, -0.86 + (rest.y + 0.86) * kh, rest.z * kw);
+    }
+    this.bottom = -0.86 + (META.ground + 0.86) * kh;
   }
 
   /** Pose (voir poses.ts) : bras aux épaules, jambes aux hanches, tête ; les pièces bougent en bloc. */
