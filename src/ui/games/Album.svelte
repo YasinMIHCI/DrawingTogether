@@ -2,7 +2,8 @@
   import type { Game } from '../../games/game';
   import { authorOf, getMode } from '../../games/modes';
   import { chainEntries, composeChain, composeStack, entryImage, flipbookGif } from '../../games/media';
-  import { downloadBlob, timestampedName } from '../../lib/download';
+  import { timestampedName } from '../../lib/download';
+  import { saveFile } from '../../lib/platform';
   import { t } from '../../lib/i18n/t.svelte';
   import PlayerAvatar from '../../components/PlayerAvatar.svelte';
   import EntryView from './EntryView.svelte';
@@ -73,10 +74,10 @@
     ) : await composeChain(
       entries.map((e, r) => ({ ...e, author: e.author || author(s.pos.chain, r)?.id || '' })), nameOf, t('games.empty'),
     );
-    canvas.toBlob((b) => b && downloadBlob(b, name), 'image/png');
+    canvas.toBlob((b) => b && void saveFile(b, name), 'image/png');
   }
   async function downloadGif() {
-    downloadBlob(await flipbookGif(entries.filter((e) => e.kind === 'image')), timestampedName(`flipbook-${s.pos.chain + 1}`, '.gif'));
+    await saveFile(await flipbookGif(entries.filter((e) => e.kind === 'image')), timestampedName(`flipbook-${s.pos.chain + 1}`, '.gif'));
   }
   const EMOJIS = ['👍', '😂', '😮', '❤️', '🔥', '👏'];
   // Petit son à chaque révélation et à chaque réaction

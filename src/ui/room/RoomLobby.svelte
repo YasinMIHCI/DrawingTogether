@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appBase, canShare, shareLink } from '../../lib/platform';
   import { onMount, type Snippet } from 'svelte';
   import { MAX_PLAYERS, type Room } from '../../net/room';
   import { t } from '../../lib/i18n/t.svelte';
@@ -43,7 +44,7 @@
     if (count && n > count) play('join');
     count = n;
   });
-  const link = $derived(`${location.origin}${location.pathname}#/${location.hash.includes('/games') ? 'games' : 'shared'}/${room.code}`);
+  const link = $derived(`${appBase()}#/${location.hash.includes('/games') ? 'games' : 'shared'}/${room.code}`);
   let copied = $state(false);
   let showQr = $state(false);
   let password = $state('');
@@ -58,7 +59,7 @@
     }
   }
   function share() {
-    navigator.share?.({ title: 'DrawingTogether', text: t('shared.inviteText'), url: link }).catch(() => {});
+    void shareLink({ title: 'DrawingTogether', text: t('shared.inviteText'), url: link });
   }
   const slots = $derived(Array.from({ length: MAX_PLAYERS }, (_, i) => s.peers[i] ?? null));
 </script>
@@ -74,7 +75,7 @@
     </div>
     <div class="actions">
       <button class="btn primary" onclick={copy}>{copied ? t('shared.copied') : t('shared.copyLink')}</button>
-      {#if 'share' in navigator}<button class="btn" onclick={share}>{t('shared.share')}</button>{/if}
+      {#if canShare}<button class="btn" onclick={share}>{t('shared.share')}</button>{/if}
       <button class="btn" aria-pressed={showQr} onclick={() => (showQr = !showQr)}>{t('shared.qr')}</button>
     </div>
     {#if showQr}<div class="qr"><QrCode text={link} /></div>{/if}

@@ -5,7 +5,8 @@
   import { screen } from '../lib/screen.svelte';
   import { addProject, lastDrawing, loadDrawing, newDrawingId, saveDrawing } from '../lib/gallery';
   import { href, router } from '../lib/router.svelte';
-  import { downloadBlob, pickFile, timestampedName } from '../lib/download';
+  import { pickFile, timestampedName } from '../lib/download';
+  import { saveFile } from '../lib/platform';
   import { t } from '../lib/i18n/t.svelte';
   import EditorView from '../ui/EditorView.svelte';
   import NewDocDialog from '../ui/common/NewDocDialog.svelte';
@@ -111,7 +112,7 @@
     },
     async save() {
       if (!editor) return;
-      downloadBlob(await projectToFile(await saveProject(editor.doc)), timestampedName('dessin', PROJECT_EXTENSION));
+      await saveFile(await projectToFile(await saveProject(editor.doc)), timestampedName('dessin', PROJECT_EXTENSION));
     },
     async importImage() {
       const f = await pickFile('image/*');
@@ -119,7 +120,7 @@
     },
     async exportImage(type) {
       if (!editor) return;
-      downloadBlob(await exportImage(editor.doc, type), timestampedName('dessin', type === 'png' ? '.png' : '.jpg'));
+      await saveFile(await exportImage(editor.doc, type), timestampedName('dessin', type === 'png' ? '.png' : '.jpg'));
     },
     async share() {
       if (!editor) return;

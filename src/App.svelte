@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
   import Sidebar from './components/Sidebar.svelte';
+  import MessageBubbles from './components/MessageBubbles.svelte';
   import Home from './pages/Home.svelte';
   import { router, type Route } from './lib/router.svelte';
   import { t } from './lib/i18n/t.svelte';
@@ -77,6 +78,7 @@
     {/if}
   </div>
 {/key}
+{#if auth.userId}<MessageBubbles />{/if}
 
 <style>
   .page { display: block; }
