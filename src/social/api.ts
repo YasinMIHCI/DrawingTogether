@@ -155,6 +155,11 @@ export async function conversationInfo(conv: string): Promise<{ kind: 'direct' |
   return { ...c, members };
 }
 
+/** Type et nom d'une discussion (sans ses membres), pour les bulles de nouveaux messages. */
+export async function conversationMeta(conv: string): Promise<{ kind: 'direct' | 'group'; name: string }> {
+  return check(await (await sb()).from('conversations').select('kind, name').eq('id', conv).single()) as { kind: 'direct' | 'group'; name: string };
+}
+
 /** Quitter un groupe (ou en retirer quelqu'un, pour le créateur). */
 export async function removeMember(conv: string, userId: string): Promise<void> {
   check(await (await sb()).from('conversation_members').delete().eq('conversation_id', conv).eq('user_id', userId));

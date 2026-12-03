@@ -1,6 +1,7 @@
 import { auth } from './auth.svelte';
 import { friendState, myConversations, subscribeSocial, unreadNotifications, type Message } from './api';
 import { play } from '../lib/sound';
+import { popups, pushPopup } from './popups.svelte';
 
 /** Compteurs du compte (badges) et événements en direct, actifs tant qu'on est connecté. */
 export const social = $state({ unread: 0, requests: 0, notifications: 0 });
@@ -45,6 +46,7 @@ export async function startSocial(): Promise<void> {
   social.unread = 0;
   social.requests = 0;
   social.notifications = 0;
+  popups.splice(0);
   if (!auth.userId) return;
   await refreshCounts();
   stop = await subscribeSocial(
@@ -52,6 +54,7 @@ export async function startSocial(): Promise<void> {
       if (m.sender_id !== auth.userId && m.conversation_id !== viewing.conversation) {
         social.unread++;
         play('message');
+        pushPopup(m);
       }
       for (const fn of messageListeners) fn(m);
     },

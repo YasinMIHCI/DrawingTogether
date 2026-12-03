@@ -6,6 +6,7 @@
   } from '../social/api';
   import { auth } from '../social/auth.svelte';
   import { onNewMessage, refreshCounts, viewing } from '../social/store.svelte';
+  import { dismissPopup } from '../social/popups.svelte';
   import { router, href } from '../lib/router.svelte';
   import { settings } from '../lib/settings.svelte';
   import { t } from '../lib/i18n/t.svelte';
@@ -14,6 +15,8 @@
   import PostCard from '../ui/social/PostCard.svelte';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import BouilleLinkCard from '../ui/social/BouilleLinkCard.svelte';
+  import { relativeTime } from '../lib/time';
 
   let convs = $state<ConversationSummary[]>([]);
   let error = $state<string | null>(null);
@@ -26,6 +29,27 @@
   let posts = $state<Record<string, Post>>({});
   let people = $state<Record<string, PublicProfile>>({});
   let draft = $state('');
+  let input = $state<HTMLInputElement>();
+  /** Brouillons par discussion (gardés le temps de la session, même en changeant de page) */
+  const DRAFTS = 'dt.msgDrafts';
+  const drafts: Record<string, string> = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(DRAFTS) ?? '{}');
+    } catch {
+      return {};
+    }
+  })();
+  let draftFor: string | null = null;
+  function keepDraft() {
+    if (!draftFor) return;
+    if (draft.trim()) drafts[draftFor] = draft;
+    else delete drafts[draftFor];
+    try {
+      sessionStorage.setItem(DRAFTS, JSON.stringify(drafts));
+    } catch {
+      /* rien */
+    }
+  }
   let showInfo = $state(false);
   let sharing = $state(false);
   let scroller = $state<HTMLElement>();
@@ -52,7 +76,11 @@
   }
 
   async function open(id: string) {
+    keepDraft();
+    draftFor = id;
+    draft = drafts[id] ?? '';
     viewing.conversation = id;
+    dismissPopup(id);
     showInfo = false;
     info = null;
     messages = [];
@@ -72,6 +100,8 @@
     refreshList();
     await tick();
     scroller?.scrollTo(0, scroller.scrollHeight);
+    // Avec une souris : on peut écrire tout de suite (sur téléphone, pas de clavier qui surgit)
+    if (matchMedia('(pointer: fine)').matches) input?.focus({ preventScroll: true });
   }
 
   async function older() {
@@ -86,6 +116,8 @@
     if (!auth.userId) return;
     if (id) open(id);
     else {
+      keepDraft();
+      draftFor = null;
       viewing.conversation = null;
       info = null;
       refreshList();
@@ -109,6 +141,7 @@
     });
     return () => {
       off();
+      keepDraft();
       viewing.conversation = null;
     };
   });
@@ -118,6 +151,7 @@
     const body = draft.trim();
     if (!body || !current) return;
     draft = '';
+    keepDraft();
     try {
       const m = await sendMessage(current, body);
       if (!messages.some((x) => x.id === m.id)) messages = [...messages, m];
@@ -149,6 +183,34 @@
     }
   }
 
+  /** Texte d'un message découpé en morceaux : les liens deviennent cliquables (ceux du site s'ouvrent ici même) */
+  const URL_RE = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g;
+  function parts(body: string): { text: string; href?: string; ext?: boolean }[] {
+    const base = location.origin + location.pathname;
+    return body.split(URL_RE).map((text, i) => {
+      if (i % 2 === 0) return { text };
+      if (text.startsWith(base) && text.includes('#/')) return { text, href: text.slice(text.indexOf('#/')) };
+      return { text, href: text, ext: true };
+    });
+  }
+  /** Code de Bouille partagée dans le message (lien #/bouille/B1…) */
+  const bouilleCode = (body: string) => /#\/bouille\/(B1[A-Za-z0-9_-]{8,})/.exec(body)?.[1] ?? null;
+
+  // Petit choix d'emojis pour la discussion
+  const EMOJIS = ['😀', '😂', '🥰', '😎', '🤔', '😮', '😢', '😡', '👍', '👎', '👏', '🙏', '🔥', '✨', '🎉', '❤️', '🎨', '🖌️', '✏️', '🖼️', '😴', '🤣', '😅', '💯'];
+  let emojis = $state(false);
+  function addEmoji(e: string) {
+    const el = input;
+    const at = el?.selectionStart ?? draft.length;
+    draft = draft.slice(0, at) + e + draft.slice(el?.selectionEnd ?? at);
+    keepDraft();
+    emojis = false;
+    tick().then(() => {
+      el?.focus();
+      el?.setSelectionRange(at + e.length, at + e.length);
+    });
+  }
+
   const title = (c: ConversationSummary) => (c.kind === 'direct' ? c.other?.display_name || c.other?.username || '?' : c.name);
   const preview = (c: ConversationSummary) => (c.last_post && !c.last_body ? t('msg.drawing') : c.last_body ?? '');
   const time = (d: string) => new Date(d).toLocaleTimeString(settings.locale, { hour: '2-digit', minute: '2-digit' });
@@ -174,6 +236,7 @@
                 {#if c.kind === 'direct'}<Avatar id={0} url={c.other?.avatar_url ?? null} size={42} />
                 {:else}<span class="group-ico" aria-hidden="true">👥</span>{/if}
                 <span class="who"><b>{title(c)}</b><span>{preview(c)}</span></span>
+                <time class="when" datetime={c.updated_at}>{relativeTime(c.updated_at, settings.locale)}</time>
                 {#if c.unread && c.id !== current}<span class="badge">{c.unread}</span>{/if}
               </a>
             </li>
@@ -226,14 +289,25 @@
                 {#if m.post_id}
                   {#if posts[m.post_id]}<div class="shared"><PostCard post={posts[m.post_id]} compact /></div>{:else}<p class="bubble">{t('msg.drawing')}</p>{/if}
                 {/if}
-                {#if m.body}<p class="bubble">{m.body}<time>{time(m.created_at)}</time></p>{/if}
+                {#if m.body}
+                  <p class="bubble">{#each parts(m.body) as part, j (j)}{#if part.href}<a href={part.href} target={part.ext ? '_blank' : undefined} rel={part.ext ? 'noopener noreferrer' : undefined}>{part.text}</a>{:else}{part.text}{/if}{/each}<time>{time(m.created_at)}</time></p>
+                  {#if bouilleCode(m.body)}<BouilleLinkCard code={bouilleCode(m.body)!} />{/if}
+                {/if}
               </div>
             {/each}
           </div>
 
           <form class="compose" onsubmit={send}>
             <button type="button" class="btn small" title={t('msg.shareDrawing')} aria-label={t('msg.shareDrawing')} onclick={() => (sharing = true)}>🖼</button>
-            <input type="text" bind:value={draft} maxlength="2000" placeholder={t('msg.placeholder')} aria-label={t('msg.placeholder')} />
+            <div class="emo">
+              <button type="button" class="btn small" aria-expanded={emojis} aria-label={t('msg.emoji')} title={t('msg.emoji')} onclick={() => (emojis = !emojis)}>😊</button>
+              {#if emojis}
+                <div class="emo-pop" role="group" aria-label={t('msg.emoji')}>
+                  {#each EMOJIS as e (e)}<button type="button" onclick={() => addEmoji(e)}>{e}</button>{/each}
+                </div>
+              {/if}
+            </div>
+            <input type="text" bind:this={input} bind:value={draft} oninput={keepDraft} maxlength="2000" placeholder={t('msg.placeholder')} aria-label={t('msg.placeholder')} />
             <button class="btn primary" disabled={!draft.trim()}>{t('msg.send')}</button>
           </form>
         </section>
@@ -292,7 +366,13 @@
   .bubble time { margin-left: 8px; font-size: 0.7rem; opacity: 0.7; }
   .shared { width: min(340px, 70vw); }
   .compose { display: flex; gap: 6px; }
-  .compose input { flex: 1; }
+  .compose input { flex: 1; min-width: 0; }
+  .emo { position: relative; }
+  .emo-pop { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 5; display: grid; grid-template-columns: repeat(6, 38px); gap: 2px; padding: 6px; border-radius: 14px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+  .emo-pop button { width: 38px; height: 38px; border: 0; border-radius: 8px; background: none; font-size: 1.3rem; cursor: pointer; }
+  .emo-pop button:hover { background: var(--surface-2); }
+  .bubble a { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }
+  .when { margin-left: auto; flex: none; align-self: flex-start; font-size: 0.72rem; color: var(--ink-soft); padding-top: 4px; }
   .backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 12px; }
   .dialog { background: var(--surface); border-radius: 16px; padding: 16px; width: min(440px, 100%); max-height: 100%; overflow: auto; }
   label.person { cursor: pointer; }

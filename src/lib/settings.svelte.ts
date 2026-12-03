@@ -18,6 +18,10 @@ export interface Settings {
   avatar: number;
   /** Avatar importé (photo ou dessin) du compte connecté, sinon null */
   avatarUrl: string | null;
+  /** Bulles en bas de l'écran à chaque nouveau message (absent = oui) */
+  msgPopups?: boolean;
+  /** Notifications du navigateur quand l'onglet est en arrière-plan */
+  desktopNotif?: boolean;
   /** Personnage créé dans le créateur de Bouille (JSON), sinon null */
   bouille?: string | null;
 }

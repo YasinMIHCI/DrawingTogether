@@ -1,5 +1,5 @@
 import { hair2d } from './hair2d';
-import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
+import { CLOTH, EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, accentOf, accessoryOf, bareLegs, colorOf, proportions, shoeOf, traitScale, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
 /**
  * Dessin d'une Bouille en SVG (chaîne). Repère : tête centrée en (100, 100), crâne de 38 à 162 en x,
@@ -22,6 +22,8 @@ export interface RenderOptions {
   noPaint?: boolean;
   /** Seulement les traits du visage, sur fond transparent, cadrés 0 0 200 200 (texture de la Bouille 3D) */
   featuresOnly?: boolean;
+  /** Avec featuresOnly : dessiner aussi les lunettes (la Bouille 3D v2 les porte peintes sur le visage) */
+  withGlasses?: boolean;
 }
 
 export type Expression = 'neutral' | 'happy' | 'surprised' | 'sad' | 'angry' | 'wink';
@@ -91,16 +93,34 @@ const EYE_SHAPES: { white: string; lid: string; iris: number }[] = [
   { white: '', lid: '', iris: 0 },
   { white: 'M-10 0A10 11 0 1 1 10 0A10 11 0 1 1 -10 0Z', lid: 'M-10 -1A10 11 0 0 1 10 -1', iris: 7 },
   { white: 'M-10 -1Q0 -9 10 -1Q0 7 -10 -1Z', lid: 'M-10 -1Q0 -9 10 -1', iris: 5 },
+  // 12 : grands yeux « anime » (haut, grand iris)
+  { white: 'M-10 1A10 13.5 0 1 1 10 1A10 13.5 0 1 1 -10 1Z', lid: 'M-11 -3Q-6 -14 0 -13Q7 -13 11 -4', iris: 8.6 },
+  // 13 : mi-clos (endormi)
+  { white: 'M-10 0Q0 -2 10 0Q0 8 -10 0Z', lid: 'M-11 0Q0 -2.5 11 0', iris: 5 },
+  // 14 : fermé, arc vers le bas
+  { white: '', lid: 'M-9 -1Q0 5 9 -1', iris: 0 },
+  // 15 : étoile (voir eye())
+  { white: '', lid: '', iris: 0 },
 ];
 /** Styles d'yeux : [forme, cils] */
 const EYES: [number, boolean][] = [
   [0, false], [1, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false], [8, false], [9, false],
   [10, false], [11, false], [0, true], [1, true], [2, true], [3, true], [4, true], [6, true], [10, true], [11, true],
+  [12, true], [12, false], [13, false], [14, false], [15, false],
 ];
 
 function eye(s: number, color: string, clip: string): string {
   const [shape, lashes] = EYES[s] ?? EYES[0];
   const e = EYE_SHAPES[shape];
+  if (shape === 15) {
+    let d = '';
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI * 2 * i) / 10 - Math.PI / 2;
+      const r = i % 2 ? 4.2 : 10;
+      d += `${i ? 'L' : 'M'}${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`;
+    }
+    return `<path d="${d}Z" fill="${color}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="-2" cy="-2.5" r="1.6" fill="#fff"/>`;
+  }
   if (shape === 9) return `<ellipse cx="0" cy="0" rx="3.6" ry="4.8" fill="${INK}"/><circle cx="-1" cy="-1.8" r="1.2" fill="#fff"/><circle cx="1.3" cy="1.6" r=".55" fill="#fff"/>`;
   if (!e.white) return `<path d="${e.lid}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
   // Yeux des planches de référence : iris en dégradé (plus sombre en haut), grande pupille, deux reflets
@@ -186,7 +206,16 @@ function mouth(s: number, lip: string): string {
     case 12: return ln('M-9 0Q-4.5 -3 0 0Q4.5 3 9 0');
     case 13: return `<rect x="-10" y="-4" width="20" height="8" rx="3" fill="#fff" stroke="${INK}" stroke-width="1.8"/><path d="M-10 0H10M-5 -4V4M0 -4V4M5 -4V4" stroke="#bbb" stroke-width="1"/>`;
     case 14: return ln('M-5 0Q0 4 5 0', 2.2);
-    default: return open('M-5 -1Q-5 -7 0 -7Q5 -7 5 -1Q5 8 0 8Q-5 8 -5 -1Z', false, false);
+    case 15: return open('M-5 -1Q-5 -7 0 -7Q5 -7 5 -1Q5 8 0 8Q-5 8 -5 -1Z', false, false);
+    // 16 : sourire en coin
+    case 16: return ln('M-7 1Q1 3 8 -4') + ln('M8 -4L9.5 -2', 2);
+    // 17 : grand sourire, dents visibles
+    case 17: return `<path d="M-12 -3Q0 -1 12 -3Q10 9 0 9Q-10 9 -12 -3Z" fill="#fff" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/><path d="M-11 1.5Q0 3 11 1.5" stroke="#c9c9c9" stroke-width="1"/>`;
+    // 18 : bouche de chat
+    case 18: return ln('M-9 -2Q-4.5 4 0 -0.5Q4.5 4 9 -2', 2.2);
+    // 19 : langue tirée
+    case 19: return ln('M-9 -1Q0 4 9 -1') + `<path d="M-4 1.5Q-4 10 0 10Q4 10 4 1.5Z" fill="#e2607f" stroke="${INK}" stroke-width="1.4"/><path d="M0 2.5V8" stroke="#b03a58" stroke-width="1"/>`;
+    default: return '';
   }
 }
 
@@ -245,11 +274,12 @@ function glasses(s: number, color: string, dx: number): string {
 // ---------- Marques du visage ----------
 
 function mark(p: Part, skin: string, eyeY: number, dx: number): string {
-  const c = shade(skin, -0.32);
+  // Couleur libre (p.k) si elle est choisie, sinon les couleurs habituelles
+  const c = p.k ?? shade(skin, -0.32);
   const x = p.x * 3;
   const y = p.y * 3;
   switch (p.s) {
-    case 1: return `<circle cx="${124 + x}" cy="${150 + y}" r="2.2" fill="#4a3228"/>`;
+    case 1: return `<circle cx="${124 + x}" cy="${150 + y}" r="2.2" fill="${p.k ?? '#4a3228'}"/>`;
     case 2: {
       let dots = '';
       for (const [px, py] of [[-6, 0], [0, 3], [6, -1], [-3, 6], [4, 7]]) {
@@ -257,10 +287,10 @@ function mark(p: Part, skin: string, eyeY: number, dx: number): string {
       }
       return `<g fill="${c}" fill-opacity=".8">${dots}</g>`;
     }
-    case 3: return `<g fill="#ff7b8a" fill-opacity=".38"><ellipse cx="${100 - 34}" cy="134" rx="10" ry="5.5"/><ellipse cx="${100 + 34}" cy="134" rx="10" ry="5.5"/></g>`;
+    case 3: return `<g fill="${p.k ?? '#ff7b8a'}" fill-opacity=".38"><ellipse cx="${100 - 34}" cy="134" rx="10" ry="5.5"/><ellipse cx="${100 + 34}" cy="134" rx="10" ry="5.5"/></g>`;
     case 4: return `<path d="M${100 - 22} 132Q${100 - 30} 146 ${100 - 26} 158M${100 + 22} 132Q${100 + 30} 146 ${100 + 26} 158" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>`;
     case 5: return `<path d="M${100 - dx - 7} ${eyeY + 13}Q${100 - dx} ${eyeY + 17} ${100 - dx + 7} ${eyeY + 13}M${100 + dx - 7} ${eyeY + 13}Q${100 + dx} ${eyeY + 17} ${100 + dx + 7} ${eyeY + 13}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>`;
-    case 6: return `<circle cx="${100 + dx + 9 + x}" cy="${eyeY + 13 + y}" r="1.6" fill="#4a3228"/>`;
+    case 6: return `<circle cx="${100 + dx + 9 + x}" cy="${eyeY + 13 + y}" r="1.6" fill="${p.k ?? '#4a3228'}"/>`;
     case 7: return `<path d="M${100 - 40} 124l-6 -3M${100 - 40} 128l-7 0M${100 + 40} 124l6 -3M${100 + 40} 128l7 0" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>`;
     default: return '';
   }
@@ -268,44 +298,198 @@ function mark(p: Part, skin: string, eyeY: number, dx: number): string {
 
 // ---------- Corps ----------
 
-function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: number } {
+/**
+ * Motif de la tenue (b.body.o) dans la forme du haut `shape` (chemin SVG) : manches d'une autre couleur, costume,
+ * rayures, salopette. `top` / `bottom` : haut et bas du haut ; `sleeves` : zones des manches (x0, x1) en buste.
+ */
+function outfit(b: BouilleData, id: string, shape: string, top: number, bottom: number, full: boolean): string {
+  const o = b.body.o ?? 0;
+  if (!o) return '';
+  const acc = accentOf(b);
+  const clip = `<clipPath id="${id}o"><path d="${shape}"/></clipPath>`;
+  const inner = (() => {
+    switch (o) {
+      case 1: return full ? '' : `<rect x="-10" y="${top}" width="58" height="${bottom - top}" fill="${acc}"/><rect x="152" y="${top}" width="58" height="${bottom - top}" fill="${acc}"/>`;
+      case 2: {
+        const h = Math.min(44, bottom - top - 4);
+        return `<path d="M84 ${top}L100 ${top + h}L116 ${top}Z" fill="#f6f6f4"/>` +
+          `<path d="M96.5 ${top + 4}H103.5L105 ${top + 9}L102.5 ${top + h - 2}L100 ${top + h + 2}L97.5 ${top + h - 2}L95 ${top + 9}Z" fill="${acc}" stroke="${OUT}" stroke-width="0.8"/>` +
+          `<path d="M84 ${top}L100 ${top + h}L116 ${top}" fill="none" stroke="${OUT}" stroke-width="1.2"/>`;
+      }
+      case 3: {
+        let r = '';
+        for (let y = top + 6; y < bottom; y += 12) r += `<rect x="-40" y="${y}" width="280" height="5.5" fill="${acc}"/>`;
+        return r;
+      }
+      case 5: {
+        // Sweat à capuche : cordons et poche ventrale
+        const acc2 = shade(shirtOf(b), -0.18);
+        return `<path d="M94 ${top + 4}V${top + 26}M106 ${top + 4}V${top + 26}" stroke="${acc}" stroke-width="2.4" stroke-linecap="round"/>` +
+          `<circle cx="94" cy="${top + 27}" r="2.2" fill="${acc}"/><circle cx="106" cy="${top + 27}" r="2.2" fill="${acc}"/>` +
+          (full ? `<path d="M76 ${bottom}L80 ${bottom - 20}Q100 ${bottom - 24} 120 ${bottom - 20}L124 ${bottom}Z" fill="${acc2}" stroke="${OUT}" stroke-width="1"/>` : '');
+      }
+      case 6: {
+        // Manteau : boutonnage et revers
+        let r = `<path d="M100 ${top + 6}V${bottom + 2}" stroke="${shade(shirtOf(b), -0.3)}" stroke-width="1.4"/>` +
+          `<path d="M84 ${top}L94 ${top + 16}L100 ${top + 6}L106 ${top + 16}L116 ${top}" fill="${shade(shirtOf(b), -0.12)}" stroke="${OUT}" stroke-width="1"/>`;
+        for (let y = top + 18; y < bottom - 4; y += 14) r += `<circle cx="104" cy="${y}" r="2.6" fill="${acc}" stroke="${OUT}" stroke-width="0.7"/>`;
+        return r;
+      }
+      case 7: // Robe : ceinture
+        return full ? `<rect x="40" y="${bottom - 9}" width="120" height="5" fill="${acc}"/>` : '';
+      case 4: {
+        const pants = pantsOf(b);
+        const bib = top + (bottom - top) * 0.45;
+        return `<rect x="80" y="${top}" width="6" height="${bottom - top}" fill="${pants}" stroke="${OUT}" stroke-width="0.8"/>` +
+          `<rect x="114" y="${top}" width="6" height="${bottom - top}" fill="${pants}" stroke="${OUT}" stroke-width="0.8"/>` +
+          `<rect x="78" y="${bib}" width="44" height="${bottom - bib + 2}" rx="3" fill="${pants}" stroke="${OUT}" stroke-width="1"/>`;
+      }
+      default: return '';
+    }
+  })();
+  return inner ? `${clip}<g clip-path="url(#${id}o)">${inner}</g>` : '';
+}
+
+function body(b: BouilleData, view: View, skin: string, id: string): { svg: string; bottom: number } {
   const shirt = shirtOf(b);
   const sl = OUT;
   const neck = `<path d="M86 150V188H114V150Z" fill="${shade(skin, -0.12)}"/>`;
-  // T-shirt uni, comme sur les planches
-  const pattern = '';
   if (view !== 'full') {
+    const shape = 'M14 226C16 198 46 186 82 182Q100 196 118 182C154 186 184 198 186 226Z';
+    const hoodB = b.body.o === 5 ? `<path d="M64 192Q58 162 100 160Q142 162 136 192Z" fill="${shade(shirt, -0.15)}" stroke="${OUT}" stroke-width="1.6"/>` : '';
     return {
-      svg: neck + `<path d="M14 226C16 198 46 186 82 182Q100 196 118 182C154 186 184 198 186 226Z" fill="${shirt}" stroke="${sl}" stroke-width="1.6"/>` +
-        `<path d="M82 182Q100 200 118 182" fill="none" stroke="${sl}" stroke-width="2"/>` + pattern,
+      svg: hoodB + neck + `<path d="${shape}" fill="${shirt}"/>` + outfit(b, id, shape, 182, 226, false) +
+        `<path d="${shape}" fill="none" stroke="${sl}" stroke-width="1.6"/>` +
+        `<path d="M82 182Q100 200 118 182" fill="none" stroke="${sl}" stroke-width="2"/>` + accessory(b, 182, 226, 62, false),
       bottom: 226,
     };
   }
   const hf = 1 + b.body.h * 0.12;
   const bw = 1 + b.body.w * 0.1;
+  const P = proportions(b);
   const top = 182;
   const tb = top + 54 * hf;
   const sw = 34 * bw;
   const ww = 31 * bw;
-  const legL = 44 * hf;
-  const pants = pantsOf(b);
-  const pl = OUT;
+  const legL = 44 * hf * P.leg;
+  const armL = 46 * hf * P.arm;
+  const bare = bareLegs(b);
+  const pants = bare ? skin : pantsOf(b);
+  const pl = bare ? shade(skin, -0.25) : OUT;
   const arm = (side: 1 | -1) => {
     const x = 100 + side * (sw + 6);
-    return `<g transform="rotate(${side * -8} ${x} ${top + 6})"><rect x="${x - 7}" y="${top + 2}" width="14" height="${46 * hf}" rx="7" fill="${shirt}" stroke="${sl}" stroke-width="1.4"/>` +
-      `<circle cx="${x}" cy="${top + 2 + 46 * hf}" r="7.5" fill="${skin}" stroke="${shade(skin, -0.25)}" stroke-width="1.2"/></g>`;
+    // Manches d'une autre couleur (tenue 1), ou rayées (tenue 3)
+    const sleeve = b.body.o === 1 ? accentOf(b) : shirt;
+    const stripes = b.body.o === 3 ? Array.from({ length: Math.ceil(armL / 12) }, (_, i) => `<rect x="${x - 7}" y="${top + 8 + i * 12}" width="14" height="5.5" fill="${accentOf(b)}"/>`).join('') : '';
+    return `<g transform="rotate(${side * -8} ${x} ${top + 6})"><rect x="${x - 7}" y="${top + 2}" width="14" height="${armL}" rx="7" fill="${sleeve}"/>${stripes}<rect x="${x - 7}" y="${top + 2}" width="14" height="${armL}" rx="7" fill="none" stroke="${sl}" stroke-width="1.4"/>` +
+      `<circle cx="${x}" cy="${top + 2 + armL}" r="7.5" fill="${skin}" stroke="${shade(skin, -0.25)}" stroke-width="1.2"/></g>`;
   };
   const leg = (side: 1 | -1) => {
     const x = 100 + side * ww * 0.5;
     const w = ww * 0.82;
     return `<rect x="${x - w / 2}" y="${tb - 6}" width="${w}" height="${legL}" rx="6" fill="${pants}" stroke="${pl}" stroke-width="1.4"/>` +
-      `<ellipse cx="${x + side * 2}" cy="${tb - 6 + legL}" rx="${w / 2 + 3}" ry="6.5" fill="#7a4528" stroke="${OUT}" stroke-width="1.4"/>`;
+      `<ellipse cx="${x + side * 2}" cy="${tb - 6 + legL}" rx="${w / 2 + 3}" ry="6.5" fill="${shoeOf(b)}" stroke="${OUT}" stroke-width="1.4"/>`;
   };
-  const svg = neck + arm(-1) + arm(1) + leg(-1) + leg(1) +
-    `<path d="M${100 - sw} ${top + 10}Q${100 - sw} ${top} ${100 - sw + 14} ${top}H${100 + sw - 14}Q${100 + sw} ${top} ${100 + sw} ${top + 10}L${100 + ww} ${tb}H${100 - ww}Z" fill="${shirt}" stroke="${sl}" stroke-width="1.6" stroke-linejoin="round"/>` +
-    `<path d="M84 182Q100 196 116 182" fill="none" stroke="${sl}" stroke-width="2"/>` +
-    `<g transform="translate(0 ${(tb - top - 54) / 2})">${pattern}</g>`;
+  // Bas long par-dessus les jambes : manteau (couleur du haut), robe (évasée), jupe (couleur du bas)
+  const o = b.body.o ?? 0;
+  const skirt = (() => {
+    if (o < 6) return '';
+    const len = o === 6 ? legL * 0.62 : o === 7 ? legL * 0.52 : legL * 0.44;
+    const flare = o === 6 ? 4 : 13;
+    const col = o === 8 ? pantsOf(b) : shirt;
+    const y0 = tb - 8;
+    const d = `M${100 - ww - 1} ${y0}H${100 + ww + 1}L${100 + ww + flare} ${y0 + len}Q100 ${y0 + len + 4} ${100 - ww - flare} ${y0 + len}Z`;
+    const slit = o === 6 ? `<path d="M100 ${y0}V${y0 + len + 2}" stroke="${shade(shirt, -0.3)}" stroke-width="1.4"/>` : '';
+    const pleats = o === 8 ? [-0.5, 0, 0.5].map((f) => `<path d="M${100 + f * ww} ${y0 + 4}L${100 + f * (ww + flare + 4)} ${y0 + len}" stroke="${shade(col, -0.2)}" stroke-width="1.2"/>`).join('') : '';
+    return `<path d="${d}" fill="${col}"/>${slit}${pleats}<path d="${d}" fill="none" stroke="${OUT}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  })();
+  // Capuche du sweat : posée derrière le cou
+  const hood = o === 5 ? `<path d="M70 ${top + 6}Q66 ${top - 18} 100 ${top - 20}Q134 ${top - 18} 130 ${top + 6}Z" fill="${shade(shirt, -0.15)}" stroke="${OUT}" stroke-width="1.6"/>` : '';
+  const torso = `M${100 - sw} ${top + 10}Q${100 - sw} ${top} ${100 - sw + 14} ${top}H${100 + sw - 14}Q${100 + sw} ${top} ${100 + sw} ${top + 10}L${100 + ww} ${tb}H${100 - ww}Z`;
+  const svg = hood + neck + arm(-1) + arm(1) + leg(-1) + leg(1) +
+    `<path d="${torso}" fill="${shirt}"/>` + outfit(b, id, torso, top, tb, true) +
+    `<path d="${torso}" fill="none" stroke="${sl}" stroke-width="1.6" stroke-linejoin="round"/>` + skirt +
+    `<path d="M84 182Q100 196 116 182" fill="none" stroke="${sl}" stroke-width="2"/>` + accessory(b, top, tb, sw, true);
   return { svg, bottom: tb - 6 + legL + 7 };
+}
+
+/** Accessoire (b.body.x) posé sur le haut : écharpe, collier, nœud papillon, cravate, bretelles du sac à dos. */
+function accessory(b: BouilleData, top: number, bottom: number, sw: number, full: boolean): string {
+  const x = b.body.x ?? 0;
+  if (!x) return '';
+  const c = accessoryOf(b);
+  const dk = shade(c, -0.22);
+  const st = `stroke="${OUT}" stroke-width="1.5" stroke-linejoin="round"`;
+  switch (x) {
+    case 1: // écharpe
+      return `<path d="M78 ${top - 8}Q100 ${top + 2} 122 ${top - 8}L124 ${top + 4}Q100 ${top + 16} 76 ${top + 4}Z" fill="${c}" ${st}/>` +
+        `<path d="M106 ${top + 6}L118 ${top + 6}L120 ${top + (full ? 40 : 30)}L106 ${top + (full ? 42 : 32)}Z" fill="${dk}" ${st}/>` +
+        `<path d="M108 ${top + (full ? 36 : 26)}H119" stroke="${c}" stroke-width="2"/>`;
+    case 2: // collier
+      return `<path d="M84 ${top - 1}Q100 ${top + 22} 116 ${top - 1}" fill="none" stroke="${OUT}" stroke-width="3.2"/><path d="M84 ${top - 1}Q100 ${top + 22} 116 ${top - 1}" fill="none" stroke="${c}" stroke-width="1.8"/>` +
+        `<path d="M100 ${top + 9}L106 ${top + 16}L100 ${top + 23}L94 ${top + 16}Z" fill="${c}" ${st}/>`;
+    case 3: // nœud papillon
+      return `<path d="M100 ${top + 4}L84 ${top - 4}V${top + 12}Z" fill="${c}" ${st}/><path d="M100 ${top + 4}L116 ${top - 4}V${top + 12}Z" fill="${c}" ${st}/>` +
+        `<rect x="95.5" y="${top}" width="9" height="8" rx="2.5" fill="${dk}" ${st}/>`;
+    case 4: { // cravate
+      const end = Math.min(bottom - 6, top + 48);
+      return `<path d="M95 ${top - 1}H105L103 ${top + 7}H97Z" fill="${dk}" ${st}/><path d="M97 ${top + 7}H103L107 ${end - 8}L100 ${end}L93 ${end - 8}Z" fill="${c}" ${st}/>`;
+    }
+    case 5: { // sac à dos : bretelles
+      const strap = (sx: number) => `<path d="M${100 + sx * (sw - 12)} ${top - 1}Q${100 + sx * (sw - 6)} ${top + 18} ${100 + sx * (sw - 10)} ${top + (full ? 40 : 46)}" fill="none" stroke="${OUT}" stroke-width="8.5" stroke-linecap="round"/>` +
+        `<path d="M${100 + sx * (sw - 12)} ${top - 1}Q${100 + sx * (sw - 6)} ${top + 18} ${100 + sx * (sw - 10)} ${top + (full ? 40 : 46)}" fill="none" stroke="${c}" stroke-width="5.5" stroke-linecap="round"/>`;
+      return strap(-1) + strap(1);
+    }
+    default: return '';
+  }
+}
+
+// ---------- Couvre-chefs ----------
+
+/** Couvre-chef : `back` derrière la tête (capuche), `front` par-dessus la coiffure. */
+function hatLayers(p: Part, color: string): { back: string; front: string } {
+  if (!p.s) return { back: '', front: '' };
+  const dark = shade(color, -0.25);
+  const light = shade(color, 0.35);
+  const st = `stroke="${OUT}" stroke-width="2.3" stroke-linejoin="round"`;
+  const [sx, sy] = traitScale({ ...p, q: 0 });
+  const tf = (svg: string) =>
+    `<g transform="translate(100 ${70 + p.y * 2.5}) rotate(${p.r * 5}) scale(${sx.toFixed(3)} ${sy.toFixed(3)}) translate(-100 -70)">${svg}</g>`;
+  switch (p.s) {
+    case 1: // casquette
+      return { back: '', front: tf(
+        `<path d="M32 76C28 16 66 4 100 4C134 4 172 16 168 76Z" fill="${color}" ${st}/>` +
+        `<path d="M100 4V72M60 12Q72 40 70 74M140 12Q128 40 130 74" fill="none" stroke="${dark}" stroke-width="1.6"/>` +
+        `<circle cx="100" cy="5" r="5" fill="${dark}" ${st}/>` +
+        `<path d="M36 72Q100 58 164 72Q156 92 100 92Q44 92 36 72Z" fill="${dark}" ${st}/>`) };
+    case 2: // bonnet
+      return { back: '', front: tf(
+        `<path d="M30 80C26 22 64 2 100 2C136 2 174 22 170 80Z" fill="${color}" ${st}/>` +
+        `<path d="M26 64Q100 52 174 64L174 88Q100 78 26 88Z" fill="${light}" ${st}/>` +
+        `<path d="M44 64V86M62 60V82M80 58V80M100 58V80M120 58V80M138 60V82M156 64V86" stroke="${shade(light, -0.12)}" stroke-width="2"/>` +
+        `<circle cx="100" cy="-2" r="14" fill="${light}" ${st}/>`) };
+    case 3: // chapeau
+      return { back: '', front: tf(
+        `<ellipse cx="100" cy="70" rx="88" ry="13" fill="${dark}" ${st}/>` +
+        `<path d="M50 70L58 8Q100 -4 142 8L150 70Q100 80 50 70Z" fill="${color}" ${st}/>` +
+        `<path d="M52 56Q100 64 148 56L150 68Q100 76 50 68Z" fill="${dark}"/>`) };
+    case 4: // serre-tête
+      return { back: '', front: tf(
+        `<path d="M34 96C30 32 66 12 100 12C134 12 170 32 166 96" fill="none" stroke="${OUT}" stroke-width="12" stroke-linecap="round"/>` +
+        `<path d="M34 96C30 32 66 12 100 12C134 12 170 32 166 96" fill="none" stroke="${color}" stroke-width="7.5" stroke-linecap="round"/>`) };
+    case 5: // nœud
+      return { back: '', front: tf(
+        `<g transform="translate(140 26) rotate(18)"><path d="M0 0L-26 -16Q-32 0 -26 16Z" fill="${color}" ${st}/><path d="M0 0L26 -16Q32 0 26 16Z" fill="${color}" ${st}/>` +
+        `<path d="M-20 -8L-6 0L-20 8M20 -8L6 0L20 8" fill="none" stroke="${dark}" stroke-width="1.6"/><circle r="7" fill="${dark}" ${st}/></g>`) };
+    case 6: // capuche
+      return {
+        back: tf(`<path d="M10 210L14 110C8 30 60 -8 100 -8C140 -8 192 30 186 110L190 210Z" fill="${dark}" ${st}/>`),
+        front: tf(`<path d="M22 150C14 60 58 8 100 8C142 8 186 60 178 150" fill="none" stroke="${OUT}" stroke-width="16" stroke-linecap="round"/>` +
+          `<path d="M22 150C14 60 58 8 100 8C142 8 186 60 178 150" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round"/>`),
+      };
+    default:
+      return { back: '', front: '' };
+  }
 }
 
 // ---------- Assemblage ----------
@@ -314,7 +498,7 @@ let counter = 0;
 
 const VIEWBOX: Partial<Record<Category, string>> = {
   brows: '64 78 72 30', eyes: '62 96 76 32', nose: '84 114 32 30', mouth: '78 134 44 30', must: '74 128 52 26',
-  glasses: '54 90 92 44', beard: '28 96 144 104', mark: '26 60 148 124', face: '22 14 156 176',
+  glasses: '54 90 92 44', hat: '-8 -24 216 130', beard: '28 96 144 104', mark: '26 60 148 124', face: '22 14 156 176',
 };
 
 export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
@@ -340,28 +524,36 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   const k = (z: number) => 1 + z * 0.09;
   const tx = turn * 7;
 
-  const pairOf = (inner: (side: 1 | -1) => string, dx: number, y: number, z: number, r: number) =>
-    ([-1, 1] as const)
-      .map((side) => `<g transform="translate(${100 + side * dx} ${y}) scale(${side * k(z)} ${k(z)}) rotate(${-r * 5})">${inner(side)}</g>`)
+  const pairOf = (inner: (side: 1 | -1) => string, dx: number, y: number, p: Part, r: number, zAdd = 0) => {
+    const [sx, sy] = traitScale({ ...p, z: p.z + zAdd });
+    return ([-1, 1] as const)
+      .map((side) => `<g transform="translate(${100 + side * dx} ${y}) scale(${side * sx} ${sy}) rotate(${-r * 5})">${inner(side)}</g>`)
       .join('');
+  };
+  const sc = (p: Part) => traitScale(p).map((v) => v.toFixed(3)).join(' ');
+  const hat = hatLayers(b.hat, colorOf(b.hat, CLOTH));
 
   const hair = hair2d(b.hair.s, hairC, skin, id);
   const flip = b.hair.f ? 'translate(200 0) scale(-1 1)' : '';
   const skinLine = OUT;
   const parts: string[] = [];
-  const bod = body(b, view, skin);
+  const bod = body(b, view, skin, id);
+  /** Position du corps dans `parts` : en pied, tout le reste (la tête) suit la taille de la tête */
+  let bodyAt = -1;
 
   const fo = !!opt.featuresOnly;
   if (fo) {
     if (b.paint && isSafePaint(b.paint) && !opt.noPaint) {
       parts.push(
         `<clipPath id="${id}p"><path d="${face.d}"/></clipPath><image href="${b.paint}" x="${PAINT_BOX.x}" y="${PAINT_BOX.y}" width="${PAINT_BOX.s}" height="${PAINT_BOX.s}" ` +
-          `preserveAspectRatio="none" clip-path="url(#${id}p)" style="image-rendering:pixelated"/>`,
+          `preserveAspectRatio="none" clip-path="url(#${id}p)"/>`,
       );
     }
   } else {
     // Cheveux de derrière (longs, queues, chignons) : derrière le corps
+    if (!only || only === 'hat') parts.push(hat.back);
     if (!only || only === 'hair') parts.push(`<g transform="translate(${-turn * 3} 0) ${flip}">${hair.back}</g>`);
+    bodyAt = parts.length;
     if (!only || only === 'body') parts.push(`<g transform="translate(${-turn * 2} 0)">${bod.svg}</g>`);
   }
   if (!fo && (!only || only === 'hair' || only === 'face' || only === 'beard' || only === 'mark')) {
@@ -382,7 +574,7 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     if (b.paint && isSafePaint(b.paint) && !opt.noPaint && (!only || only === 'face')) {
       parts.push(
         `<clipPath id="${id}p"><path d="${face.d}"/>${earClip}</clipPath><image href="${b.paint}" x="${PAINT_BOX.x}" y="${PAINT_BOX.y}" width="${PAINT_BOX.s}" height="${PAINT_BOX.s}" ` +
-          `preserveAspectRatio="none" clip-path="url(#${id}p)" style="image-rendering:pixelated"/>`,
+          `preserveAspectRatio="none" clip-path="url(#${id}p)"/>`,
       );
     }
   }
@@ -394,31 +586,35 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
       if (opt.expr === 'wink' && side === 1) return `<path d="M-9 2Q0 -8 9 2" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
       const inner = eye(b.eyes.s, colorOf(b.eyes, EYE), `${id}e${side}`);
       return ex.eyeY === 1 && ex.eyeK === 1 ? inner : `<g transform="scale(${ex.eyeK} ${ex.eyeY * ex.eyeK})">${inner}</g>`;
-    }, eyeDx, eyeY, b.eyes.z + 2.8, b.eyes.r));
+    }, eyeDx, eyeY, b.eyes, b.eyes.r, 2.8));
   }
-  if (show('brows') && b.brows.s >= 0) feats.push(pairOf(() => brow(b.brows.s, colorOf(b.brows, HAIR)), browDx, browY + ex.browY, b.brows.z, b.brows.r + ex.browR));
-  if (show('nose') && b.nose.s >= 0) feats.push(`<g transform="translate(${100 + turn * 3} ${noseY}) scale(${k(b.nose.z)})">${nose(b.nose.s, skin)}</g>`);
-  if (show('mouth') && b.mouth.s >= 0) feats.push(`<g transform="translate(100 ${mouthY}) scale(${k(b.mouth.z)})">${mouth(ex.mouth ?? b.mouth.s, colorOf(b.mouth, LIP))}</g>`);
-  if (show('must')) feats.push(`<g transform="translate(100 ${mustY}) scale(${k(b.must.z)})">${mustache(b.must.s, b.must.k ?? hairC)}</g>`);
+  if (show('brows') && b.brows.s >= 0) feats.push(pairOf(() => brow(b.brows.s, colorOf(b.brows, HAIR)), browDx, browY + ex.browY, b.brows, b.brows.r + ex.browR));
+  if (show('nose') && b.nose.s >= 0) feats.push(`<g transform="translate(${100 + turn * 3} ${noseY}) scale(${sc(b.nose)})">${nose(b.nose.s, skin)}</g>`);
+  if (show('mouth') && b.mouth.s >= 0) feats.push(`<g transform="translate(100 ${mouthY}) scale(${sc(b.mouth)}) rotate(${-b.mouth.r * 5})">${mouth(ex.mouth ?? b.mouth.s, colorOf(b.mouth, LIP))}</g>`);
+  if (show('must')) feats.push(`<g transform="translate(100 ${mustY}) scale(${sc(b.must)})">${mustache(b.must.s, b.must.k ?? hairC)}</g>`);
   if (feats.length) parts.push(`<g transform="translate(${tx} 0)">${feats.join('')}</g>`);
   if (!fo && (!only || only === 'hair')) parts.push(`<g transform="translate(${turn * 3} 0) ${flip}">${hair.front}</g>`);
-  if (!fo && show('glasses')) parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${k(b.glasses.z)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / k(b.glasses.z))}</g>`);
+  if (!fo && (!only || only === 'hat')) parts.push(`<g transform="translate(${turn * 3} 0)">${hat.front}</g>`);
+  if ((!fo || opt.withGlasses) && show('glasses')) parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${sc(b.glasses)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / traitScale(b.glasses)[0])}</g>`);
 
   // Calque plat du visage : posé par-dessus tout, il peut dépasser de la tête
   if (!fo && b.flatFace && isSafePaint(b.flatFace) && (!only || only === 'face')) {
     const f = FLAT_HEAD_BOX;
-    parts.push(`<image href="${b.flatFace}" x="${f.x}" y="${f.y}" width="${f.s}" height="${f.s}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`);
+    parts.push(`<image href="${b.flatFace}" x="${f.x}" y="${f.y}" width="${f.s}" height="${f.s}" preserveAspectRatio="none"/>`);
   }
+  const hk = view === 'full' && !fo ? proportions(b).head : 1;
+  const out = hk === 1 ? parts : parts.map((p, i) => (i === bodyAt ? p : `<g transform="translate(100 178) scale(${hk}) translate(-100 -178)">${p}</g>`));
+  const vtop = Math.min(-26, 178 - 204 * hk);
   let vb: string;
   if (fo) vb = '0 0 200 200';
   else if (opt.viewBox) vb = opt.viewBox;
   else if (only && VIEWBOX[only]) vb = VIEWBOX[only]!;
   else if (only === 'hair') vb = '-14 -24 228 248';
   // Cadrages assez larges pour les coiffures volumineuses (afro, chignons, couettes)
-  else if (view === 'full' || only === 'body') vb = `-34 -26 268 ${bod.bottom + 32}`;
+  else if (view === 'full' || only === 'body') vb = `${-34 + (vtop + 26) / 2} ${vtop} ${268 - (vtop + 26)} ${bod.bottom + 6 - vtop}`;
   else if (view === 'head') vb = '-2 -14 204 210';
   else vb = '-16 -22 232 248';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="100%" height="100%">${parts.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="100%" height="100%">${out.join('')}</svg>`;
 }
 
 /** Image PNG (fond transparent ou coloré) d'une Bouille, pour l'avatar du compte. */

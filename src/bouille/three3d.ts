@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SHEETS, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
+import { FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, PAINT_SCALE, PAINT_SHEETS, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
 import { buildHairGeometries } from './hair3d';
 import { FACE_SHAPES, eyeLayout, faceOutline, renderBouille, shade, toDataUrl, type Expression, type View } from './render';
 import META from './body-meta.json';
 import type { Pose } from './poses';
-import { BouilleV2, V2_BOTTOM } from './v2';
+import { BouilleV2 } from './v2';
 
 /**
  * Bouille en 3D (three.js). Tête et cheveux sont calculés ici (leur forme suit le dessin 2D) ;
@@ -386,6 +386,8 @@ export interface Brush {
   color: string | null; // null = gomme
   size: number;
   mirror: boolean;
+  /** 0..1 : le trait entier est posé avec cette opacité (les touches ne s'additionnent pas) */
+  opacity?: number;
 }
 
 export interface Options3D {
@@ -530,9 +532,9 @@ export class Bouille3D {
     const full = this.view === 'full';
     const headOnly = this.view === 'head';
     const v2 = this.v2On;
-    const topY = v2 ? Math.max(this.v2.top, this.v2.flatTop) + 0.06 : this.topY;
+    const topY = v2 ? this.v2.headY(Math.max(this.v2.top, this.v2.flatTop)) + 0.06 : this.topY;
     const top = headOnly ? Math.min(topY, v2 ? 2.2 : 1.6) : topY;
-    const bottom = v2 ? (full ? V2_BOTTOM - 0.05 : headOnly ? -1.12 : -1.95) : full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
+    const bottom = v2 ? (full ? this.v2.bottom - 0.05 : headOnly ? -1.12 : -1.95) : full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
     const h = top - bottom;
     const mid = (top + bottom) / 2;
     const fov = (this.camera.fov * Math.PI) / 180;
@@ -580,7 +582,7 @@ export class Bouille3D {
 
   /** Dessine les traits du visage (sans la peinture) en image. */
   private async features(b: BouilleData, expr: Expression): Promise<HTMLImageElement> {
-    const svg = renderBouille({ ...b, paint: undefined }, { featuresOnly: true, expr }).replace('width="100%" height="100%"', `width="${HEAD_TEX}" height="${HEAD_TEX}"`);
+    const svg = renderBouille({ ...b, paint: undefined }, { featuresOnly: true, expr, withGlasses: true }).replace('width="100%" height="100%"', `width="${HEAD_TEX}" height="${HEAD_TEX}"`);
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     const img = new Image();
     img.src = url;
@@ -682,7 +684,7 @@ export class Bouille3D {
       m.position.y = this.body.position.y + 0.25 - (hgt * sy) / 2;
     }
     this.composite();
-    this.v2.set(b, opt.expr);
+    this.v2.set(b, opt.expr, img);
     this.frameCamera();
   }
 
@@ -704,7 +706,15 @@ export class Bouille3D {
       const s = PAINT_SHEETS[sheet];
       return { sheet, x: ((xs - PAINT_BOX.x) / PAINT_BOX.s) * s.w, y: ((ys - PAINT_BOX.y) / PAINT_BOX.s) * s.h };
     }
-    if (name.startsWith('hair_')) return null;
+    if (name.startsWith('hair_')) {
+      // Sur les cheveux : calque de la tête (devant / derrière), collé sur les cheveux à l'affichage
+      const local = (h.object as THREE.Mesh).worldToLocal(h.point.clone());
+      const sheet: PaintSheet = local.z < -0.05 ? 'flatHead' : 'flatFace';
+      const xs = sheet === 'flatHead' ? 100 - local.x * 62 : 100 + local.x * 62;
+      const ys = 100 - local.y * 74;
+      const s = PAINT_SHEETS[sheet];
+      return { sheet, x: ((xs - FLAT_HEAD_BOX.x) / FLAT_HEAD_BOX.s) * s.w, y: ((ys - FLAT_HEAD_BOX.y) / FLAT_HEAD_BOX.s) * s.h };
+    }
     const back = (h.face?.normal.z ?? 1) < 0;
     const sheet: PaintSheet = back ? 'back' : 'body';
     const ox = p.x * 1.244;
@@ -715,40 +725,76 @@ export class Bouille3D {
 
   private last: { sheet: PaintSheet; x: number; y: number } | null = null;
 
+  /** Trait en cours avec opacité : feuille d'avant le trait + calque du trait, par feuille touchée */
+  private stroke = new Map<PaintSheet, { base: ImageData; layer: HTMLCanvasElement }>();
+
+  private layerOf(sheet: PaintSheet) {
+    let st = this.stroke.get(sheet);
+    if (!st) {
+      const c = this.sheets.canvases[sheet];
+      const layer = document.createElement('canvas');
+      layer.width = c.width;
+      layer.height = c.height;
+      st = { base: c.getContext('2d')!.getImageData(0, 0, c.width, c.height), layer };
+      this.stroke.set(sheet, st);
+    }
+    return st;
+  }
+
   private dab(sheet: PaintSheet, x: number, y: number, brush: Brush) {
     const s = PAINT_SHEETS[sheet];
-    const ctx = this.sheets.canvases[sheet].getContext('2d')!;
+    const soft = (brush.opacity ?? 1) < 1;
+    const ctx = soft ? this.layerOf(sheet).layer.getContext('2d')! : this.sheets.canvases[sheet].getContext('2d')!;
+    // Pinceau rond, à l'échelle des feuilles fines
+    const r = Math.max(0.75, (brush.size * PAINT_SCALE) / 2);
     const put = (px: number) => {
-      const x0 = Math.round(px - brush.size / 2);
-      const y0 = Math.round(y - brush.size / 2);
-      if (brush.color) {
-        ctx.fillStyle = brush.color;
-        ctx.fillRect(x0, y0, brush.size, brush.size);
-      } else ctx.clearRect(x0, y0, brush.size, brush.size);
+      ctx.beginPath();
+      ctx.arc(px, y, r, 0, Math.PI * 2);
+      ctx.fill();
     };
+    ctx.save();
+    ctx.globalCompositeOperation = brush.color || soft ? 'source-over' : 'destination-out';
+    ctx.fillStyle = brush.color ?? '#000';
     put(x);
     if (brush.mirror) put(s.w - x);
+    ctx.restore();
+  }
+
+  /** Pose les calques du trait (opacité) sur les feuilles touchées. */
+  private flushStroke(brush: Brush) {
+    for (const [sheet, st] of this.stroke) {
+      const ctx = this.sheets.canvases[sheet].getContext('2d')!;
+      ctx.putImageData(st.base, 0, 0);
+      ctx.save();
+      ctx.globalAlpha = brush.opacity ?? 1;
+      ctx.globalCompositeOperation = brush.color ? 'source-over' : 'destination-out';
+      ctx.drawImage(st.layer, 0, 0);
+      ctx.restore();
+    }
   }
 
   /** Peint au point touché ; renvoie la feuille modifiée (ou null si on a touché le vide). */
   paint(clientX: number, clientY: number, brush: Brush, start: boolean): PaintSheet | null {
+    if (start) this.stroke.clear();
     const p = this.hit(clientX, clientY);
     if (!p) {
       this.last = null;
       return null;
     }
     const prev = !start && this.last && this.last.sheet === p.sheet ? this.last : null;
-    const steps = prev ? Math.max(1, Math.ceil(Math.hypot(p.x - prev.x, p.y - prev.y))) : 1;
+    const steps = prev ? Math.max(1, Math.ceil(Math.hypot(p.x - prev.x, p.y - prev.y) / Math.max(1, brush.size * PAINT_SCALE * 0.3))) : 1;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       this.dab(p.sheet, prev ? prev.x + (p.x - prev.x) * t : p.x, prev ? prev.y + (p.y - prev.y) * t : p.y, brush);
     }
+    if ((brush.opacity ?? 1) < 1) this.flushStroke(brush);
     this.last = p;
     this.composite();
     return p.sheet;
   }
   endStroke() {
     this.last = null;
+    this.stroke.clear();
   }
   /** Redessine après une modification des feuilles (annuler, feuille 2D…). */
   refreshPaint() {

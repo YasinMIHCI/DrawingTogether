@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
+    ACCESSORIES, ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, OUTFITS, SHOES, type Adjust, accentOf, accessoryOf, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, shoeOf, stringifyBouille,
     type BouilleData, type Category, type Part,
   } from '../bouille/model';
   import { bouillePng, renderBouille, type View } from '../bouille/render';
@@ -16,16 +16,34 @@
   import Bouille3DView from '../ui/bouille/Bouille3DView.svelte';
   import { bouilleStill } from '../bouille/stills';
   import BouilleImg from '../components/BouilleImg.svelte';
+  import BouilleLibrary from '../ui/bouille/BouilleLibrary.svelte';
+  import { decodeShare } from '../bouille/library';
   import { PAINT_SHEETS, type PaintSheet } from '../bouille/model';
   import type { Bouille3D, Brush } from '../bouille/three3d';
   import { EXPRESSIONS, type Expression } from '../bouille/render';
 
   /** Créateur de Bouille : aperçu à gauche, parties et réglages à droite. */
-  const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'body'];
-  const OPTIONAL = new Set<Category>(['beard', 'must', 'glasses', 'mark']);
+  const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'hat', 'body'];
+  const OPTIONAL = new Set<Category>(['beard', 'must', 'glasses', 'mark', 'hat']);
 
   // #/bouille/new : juste après l'inscription, on part d'une Bouille au hasard
   const welcome = router.param === 'new';
+  /** Mes Bouilles (modèles, enregistrées, partage) : onglet ouvert, ou fermé */
+  let library = $state<null | 'start' | 'saved' | 'share'>(welcome ? 'start' : null);
+  function pick(nb: BouilleData) {
+    edit(() => (b = nb));
+    library = null;
+  }
+  // Lien partagé (#/bouille/B1…) : on propose d'ouvrir la Bouille reçue
+  $effect(() => {
+    const p = router.param;
+    if (!p?.startsWith('B1')) return;
+    decodeShare(p).then((nb) => {
+      history.replaceState(null, '', '#/bouille');
+      if (nb && confirm(t('lib.importAsk'))) edit(() => (b = nb));
+      else if (!nb) alert(t('lib.badCode'));
+    });
+  });
   let b = $state<BouilleData>((!welcome && parseBouille(settings.bouille)) || (welcome ? randomBouille() : defaultBouille()));
   let saved = settings.bouille ?? stringifyBouille(defaultBouille());
   let past = $state<string[]>([]);
@@ -63,10 +81,13 @@
   let size3d = $state(3);
   let eraser3d = $state(false);
   let mirror3d = $state(false);
+  let opacity3d = $state(100);
   let undo3d: Record<PaintSheet, ImageData>[] = [];
   const SHEETS: PaintSheet[] = ['face', 'head', 'body', 'back'];
+  /** En peinture 3D, les cheveux se peignent dans les calques de la tête */
+  const SHEETS3D: PaintSheet[] = [...SHEETS, 'flatFace', 'flatHead'];
   const ALL_SHEETS = Object.keys(PAINT_SHEETS) as PaintSheet[];
-  const brush3d = $derived<Brush | null>(painting3d ? { color: eraser3d ? null : color3d, size: size3d, mirror: mirror3d } : null);
+  const brush3d = $derived<Brush | null>(painting3d ? { color: eraser3d ? null : color3d, size: size3d, mirror: mirror3d, opacity: opacity3d / 100 } : null);
   const FLAT: Record<string, PaintSheet> = { face: 'flatFace', head: 'flatHead', body: 'flatBody', back: 'flatBack' };
   function openSheet(k: PaintSheet, method: '2d' | '3d' | 'skin') {
     choosing = false;
@@ -95,7 +116,7 @@
   function snapshot3d() {
     if (!engine) return;
     const snap = {} as Record<PaintSheet, ImageData>;
-    for (const k of SHEETS) {
+    for (const k of SHEETS3D) {
       const c = engine.sheets.canvases[k];
       snap[k] = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
     }
@@ -104,7 +125,7 @@
   function undoStroke() {
     const snap = undo3d.pop();
     if (!snap || !engine) return;
-    for (const k of SHEETS) engine.sheets.canvases[k].getContext('2d')!.putImageData(snap[k], 0, 0);
+    for (const k of SHEETS3D) engine.sheets.canvases[k].getContext('2d')!.putImageData(snap[k], 0, 0);
     engine.refreshPaint();
     undo3d = [...undo3d];
   }
@@ -114,12 +135,12 @@
     if (!e) return;
     if (!save) {
       // On recharge les peintures d'origine
-      for (const k of SHEETS) e.sheets.remember(k, '\u0000');
+      for (const k of SHEETS3D) e.sheets.remember(k, '\u0000');
       e.set($state.snapshot(b) as BouilleData, { view, expr });
       return;
     }
     edit(() => {
-      for (const k of SHEETS) {
+      for (const k of SHEETS3D) {
         const v = e.sheets.export(k);
         const key = PAINT_SHEETS[k].key;
         if (v) (b as unknown as Record<string, string>)[key] = v;
@@ -205,11 +226,31 @@
 
   // Glisser l'aperçu pour tourner la tête
   let drag: { x: number; turn: number } | null = null;
+  /** Sur l'onglet d'un trait (yeux, sourcils, nez, bouche…), glisser l'aperçu déplace ce trait ; sinon il fait tourner la tête. */
+  const MOVABLE = new Set<Category>(['eyes', 'brows', 'nose', 'mouth', 'must', 'glasses', 'mark']);
+  let featDrag: { x: number; y: number; px: number; py: number; scale: number; side: number } | null = null;
   function down(e: PointerEvent) {
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    if (MOVABLE.has(cat)) {
+      const p = partOf(cat);
+      const r = el.getBoundingClientRect();
+      remember();
+      // L'aperçu buste montre environ 232 unités de haut
+      featDrag = { x: e.clientX, y: e.clientY, px: p.x, py: p.y, scale: r.height / 232, side: e.clientX < r.left + r.width / 2 ? -1 : 1 };
+      return;
+    }
     drag = { x: e.clientX, turn };
   }
   function move(e: PointerEvent) {
+    if (featDrag) {
+      const p = partOf(cat);
+      const dy = (e.clientY - featDrag.y) / featDrag.scale;
+      const dx = ((e.clientX - featDrag.x) / featDrag.scale) * featDrag.side;
+      p.y = Math.max(-RANGE.y, Math.min(RANGE.y, featDrag.py + Math.round(dy / 2.5)));
+      if (ADJUST[cat].includes('x')) p.x = Math.max(-RANGE.x, Math.min(RANGE.x, featDrag.px + Math.round(dx / (cat === 'mark' ? 3 : 1.6))));
+      return;
+    }
     if (drag) turn = Math.max(-1, Math.min(1, drag.turn + (e.clientX - drag.x) / 160));
   }
 
@@ -258,8 +299,8 @@
     return () => ro.disconnect();
   });
 
-  const adjKey = (k: 'z' | 'y' | 'x' | 'r') => `bou.${k}` as Key;
-  const range = (k: 'z' | 'y' | 'x' | 'r') => RANGE[k];
+  const adjKey = (k: Adjust) => `bou.${k}` as Key;
+  const range = (k: Adjust) => RANGE[k];
 </script>
 
 {#snippet picker(custom: string | undefined, current: string, set: (v: string) => void)}
@@ -281,6 +322,7 @@
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
     <button class="tool wide" onclick={() => edit(() => (b = randomBouille()))}>🎲 <span class="lbl">{t('bou.random')}</span></button>
+    <button class="tool wide" onclick={() => (library = 'start')} aria-haspopup="dialog">📚 <span class="lbl">{t('lib.title')}</span></button>
     <div class="seg" role="group" aria-label="2D / 3D">
       <button aria-pressed={!mode3d} onclick={() => (mode3d = false)}>2D</button>
       <button aria-pressed={mode3d} onclick={() => (mode3d = true)}>3D</button>
@@ -314,9 +356,10 @@
               <label class="sw3 custom" title={t('paint.custom')}><input type="color" bind:value={color3d} oninput={() => (eraser3d = false)} aria-label={t('paint.custom')} /></label>
             </div>
             <div class="p3d-row">
-              {#each [1, 3, 6, 10] as s (s)}
+              {#each [0.5, 1, 3, 6, 10] as s (s)}
                 <button class="b3" class:on={size3d === s} aria-label="{t('paint.size')} {s}" onclick={() => (size3d = s)}><span style:width="{3 + s * 1.6}px" style:height="{3 + s * 1.6}px"></span></button>
               {/each}
+              <label class="op3" title={t('paint.opacity')}><span aria-hidden="true">◐</span><input type="range" min="10" max="100" step="5" bind:value={opacity3d} aria-label={t('paint.opacity')} /><b>{opacity3d}%</b></label>
               <button class="b3" class:on={eraser3d} onclick={() => (eraser3d = !eraser3d)} title={t('paint.eraser')} aria-label={t('paint.eraser')}>🧽</button>
               <button class="b3" class:on={mirror3d} onclick={() => (mirror3d = !mirror3d)} title={t('paint.mirror')} aria-label={t('paint.mirror')}>⇋</button>
               <button class="b3" onclick={() => (yaw -= Math.PI / 4)} title={t('paint.turnLeft')} aria-label={t('paint.turnLeft')}>⟲</button>
@@ -338,7 +381,7 @@
       </div>
       <button class="reset" onclick={() => (yaw = 0)} disabled={yaw === 0}>⟲ {t('bou.resetView')}</button>
     {:else}
-      <div class="preview" role="img" aria-label={t('bou.title')} onpointerdown={down} onpointermove={move} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)}>
+      <div class="preview" role="img" aria-label={t('bou.title')} onpointerdown={down} onpointermove={move} onpointerup={() => ((drag = null), (featDrag = null))} onpointercancel={() => ((drag = null), (featDrag = null))}>
         {@html preview}
       </div>
       <button class="reset" onclick={() => (turn = 0)} disabled={turn === 0}>⟲ {t('bou.resetView')}</button>
@@ -350,7 +393,7 @@
         </button>
       {/each}
     </div>
-    <p class="hint">{t('bou.hint')}</p>
+    <p class="hint">{MOVABLE.has(cat) && !mode3d ? t('bou.hintMove') : t('bou.hint')}</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if welcome}<p class="welcome">{t('bou.welcome')}</p>{/if}
   </section>
@@ -407,6 +450,13 @@
             {/each}
             {@render picker(partOf(cat).k, colorOf(partOf(cat), COLORS[cat]!), (v) => (partOf(cat).k = v))}
           </div>
+        {:else if cat === 'mark'}
+          <h3>{t('bou.color')}</h3>
+          <div class="swatches">
+            <button class="sw auto" class:on={!partOf(cat).k} aria-label={t('bou.autoColor')} aria-pressed={!partOf(cat).k} title={t('bou.autoColor')}
+              onclick={() => edit(() => delete partOf(cat).k)}>A</button>
+            {@render picker(partOf(cat).k, '#ff7b8a', (v) => (partOf(cat).k = v))}
+          </div>
         {:else if cat === 'beard' || cat === 'must'}
           <h3>{t('bou.color')}</h3>
           <div class="swatches">
@@ -440,6 +490,25 @@
           {/each}
           {@render picker(b.body.pk, pantsOf(b), (v) => (b.body.pk = v))}
         </div>
+        <h3>{t('bou.outfit')}</h3>
+        <div class="outfits" role="group" aria-label={t('bou.outfit')}>
+          {#each Array.from({ length: OUTFITS }, (_, i) => i) as o (o)}
+            <button class="opt outfit" class:on={(b.body.o ?? 0) === o} aria-pressed={(b.body.o ?? 0) === o}
+              onclick={() => edit(() => { b.body.o = o; view = 'full'; })}>
+              <span class="ot">{@html renderBouille({ ...b, body: { ...b.body, o, x: 0 } }, { only: 'body', view: 'full', viewBox: '34 158 132 126' })}</span>
+              <span>{t(`bou.outfit.${o}` as Key)}</span>
+            </button>
+          {/each}
+        </div>
+        {#if b.body.o}
+          <h3>{t('bou.accent')}</h3>
+          <div class="swatches">
+            {#each CLOTH as col, i (col)}
+              <button class="sw" class:on={!b.body.ak && (b.body.a ?? 10) === i} style:--c={col} aria-label="{t('bou.accent')} {i + 1}" aria-pressed={!b.body.ak && (b.body.a ?? 10) === i} onclick={() => edit(() => { b.body.a = i; delete b.body.ak; })}></button>
+            {/each}
+            {@render picker(b.body.ak, accentOf(b), (v) => (b.body.ak = v))}
+          </div>
+        {/if}
         {#each [['h', 'bou.height'], ['w', 'bou.build']] as const as [k, label] (k)}
           <div class="adj">
             <span>{t(label)}</span>
@@ -449,6 +518,43 @@
             <button class="step" aria-label="{t(label)} +" disabled={b.body[k] >= 4} onclick={() => edit(() => { b.body[k]++; view = 'full'; })}>+</button>
           </div>
         {/each}
+        <!-- Proportions : bras, jambes, tête (de −3 à 3) -->
+        {#each [['al', 'bou.armLen'], ['ll', 'bou.legLen'], ['hs', 'bou.headSize']] as const as [k, label] (k)}
+          <div class="adj">
+            <span>{t(label)}</span>
+            <button class="step" aria-label="{t(label)} −" disabled={(b.body[k] ?? 0) <= -3} onclick={() => edit(() => { b.body[k] = (b.body[k] ?? 0) - 1; view = 'full'; })}>−</button>
+            <input type="range" min="-3" max="3" step="1" value={b.body[k] ?? 0} aria-label={t(label)}
+              onpointerdown={() => { remember(); view = 'full'; }} oninput={(e) => (b.body[k] = +e.currentTarget.value)} />
+            <button class="step" aria-label="{t(label)} +" disabled={(b.body[k] ?? 0) >= 3} onclick={() => edit(() => { b.body[k] = (b.body[k] ?? 0) + 1; view = 'full'; })}>+</button>
+          </div>
+        {/each}
+        <h3>{t('bou.shoes')}</h3>
+        <div class="swatches">
+          {#each SHOES as col, i (col)}
+            <button class="sw" class:on={!b.body.sk && (b.body.s ?? 0) === i} style:--c={col} aria-label="{t('bou.shoes')} {i + 1}" aria-pressed={!b.body.sk && (b.body.s ?? 0) === i}
+              onclick={() => edit(() => { b.body.s = i; delete b.body.sk; view = 'full'; })}></button>
+          {/each}
+          {@render picker(b.body.sk, shoeOf(b), (v) => (b.body.sk = v))}
+        </div>
+        <h3>{t('bou.accessory')}</h3>
+        <div class="outfits" role="group" aria-label={t('bou.accessory')}>
+          {#each Array.from({ length: ACCESSORIES }, (_, i) => i) as x (x)}
+            <button class="opt outfit" class:on={(b.body.x ?? 0) === x} aria-pressed={(b.body.x ?? 0) === x} onclick={() => edit(() => (b.body.x = x))}>
+              <span class="ot">{@html renderBouille({ ...b, body: { ...b.body, o: 0, x } }, { only: 'body', view: 'bust', viewBox: '40 164 120 62' })}</span>
+              <span>{t(`bou.acc.${x}` as Key)}</span>
+            </button>
+          {/each}
+        </div>
+        {#if b.body.x}
+          <h3>{t('bou.accColor')}</h3>
+          <div class="swatches">
+            {#each CLOTH as col, i (col)}
+              <button class="sw" class:on={!b.body.xk && (b.body.xc ?? 0) === i} style:--c={col} aria-label="{t('bou.accColor')} {i + 1}" aria-pressed={!b.body.xk && (b.body.xc ?? 0) === i}
+                onclick={() => edit(() => { b.body.xc = i; delete b.body.xk; })}></button>
+            {/each}
+            {@render picker(b.body.xk, accessoryOf(b), (v) => (b.body.xk = v))}
+          </div>
+        {/if}
       {/if}
     </div>
   </section>
@@ -524,6 +630,9 @@
   .sw3.custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
   .sw3.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .b3 { min-width: 36px; height: 36px; border: 0; border-radius: 10px; background: #f3ead5; font: inherit; font-weight: 800; cursor: pointer; display: grid; place-items: center; color: var(--ink-b); }
+  .op3 { display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 8px; border-radius: 10px; background: #f3ead5; font-weight: 800; font-size: 0.8rem; }
+  .op3 input { width: 80px; accent-color: #f28c1d; }
+  .op3 b { min-width: 34px; text-align: right; }
   .b3 span { display: block; background: var(--ink-b); border-radius: 2px; }
   .b3.on { background: var(--orange); color: #fff; }
   .b3.on span { background: #fff; }
@@ -572,6 +681,11 @@
   .none { font-weight: 800; color: #9a8a6a; }
   h3 { margin: 6px 0 0; font-size: 0.95rem; }
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .outfits { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .opt.outfit { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; font: inherit; font-size: 0.75rem; font-weight: 800; }
+  .ot { display: block; width: 64px; height: 56px; }
+  .ot :global(svg) { width: 100%; height: 100%; }
+  .sw.auto { display: grid; place-items: center; font-weight: 900; color: var(--ink-b); background: #fff; }
   .sw.custom { position: relative; overflow: hidden; background: var(--c); }
   .sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .sw { width: 40px; height: 40px; border-radius: 50% 50% 46% 54% / 55% 48% 52% 45%; border: 3px solid #fff; background: var(--c); cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); }
@@ -607,6 +721,10 @@
 {#if painting}
   <FacePaint bouille={b} {sheet} {guide} oncancel={() => (painting = false)}
     onsave={(p) => { edit(() => { const k = PAINT_SHEETS[sheet].key; if (p) (b as unknown as Record<string, string>)[k] = p; else delete (b as unknown as Record<string, string>)[k]; }); painting = false; }} />
+{/if}
+
+{#if library}
+  <BouilleLibrary bouille={b} tab={library} onpick={pick} onclose={() => (library = null)} />
 {/if}
 
 {#if choosing}
