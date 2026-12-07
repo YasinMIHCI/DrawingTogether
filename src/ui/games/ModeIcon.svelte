@@ -34,6 +34,12 @@
     <rect x="12" y="14" width="40" height="30" rx="2" fill="#fff" />
     <path d="M18 38l8-10 6 6 5-4 9 8" stroke="#2bb3a3" />
     <circle cx="40" cy="22" r="3" fill="#ffc94a" />
+  {:else if mode === 'fusion'}
+    <circle cx="22" cy="24" r="14" fill="#ffe7a8" />
+    <circle cx="42" cy="24" r="14" fill="#d9f2ee" fill-opacity="0.85" />
+    <circle cx="17" cy="22" r="1.5" fill="#1f2430" /><circle cx="47" cy="22" r="1.5" fill="#1f2430" />
+    <path d="M18 30c2 2 4 2 6 0M40 30c2 2 4 2 6 0" />
+    <path d="M26 48l12 8M38 48l-12 8" stroke="#ff6b4a" stroke-width="3.5" />
   {:else}
     <rect x="6" y="10" width="52" height="40" rx="4" fill="#fff" />
     <path d="M12 40c6-10 12-10 18-4" stroke="#ff6b4a" stroke-width="3.5" />

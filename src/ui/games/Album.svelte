@@ -2,7 +2,8 @@
   import type { Game } from '../../games/game';
   import { authorOf, getMode } from '../../games/modes';
   import { chainEntries, composeChain, composeStack, entryImage, flipbookGif } from '../../games/media';
-  import { downloadBlob, timestampedName } from '../../lib/download';
+  import { timestampedName } from '../../lib/download';
+  import { saveFile } from '../../lib/platform';
   import { t } from '../../lib/i18n/t.svelte';
   import PlayerAvatar from '../../components/PlayerAvatar.svelte';
   import EntryView from './EntryView.svelte';
@@ -19,6 +20,9 @@
   const author = (chain: number, round: number) => s.st.players[authorOf(chain, round, n)];
   const entries = $derived((void tick, chainEntries(s.st, (c, r) => game.entry(c, r), s.pos.chain)));
   const shown = $derived(entries.slice(0, s.pos.step + 1));
+  // Fusion : le personnage du joueur qui a dessiné ce mélange (sa propre chaîne, 1re manche)
+  const drawerOf = (chain: number) => authorOf(chain, 1, n);
+  const ownName = $derived((void tick, game.entry(drawerOf(s.pos.chain), 0) ?? { kind: 'empty' as const, data: '', author: '' }));
   const lastChain = $derived(s.pos.chain >= n - 1);
   const lastStep = $derived(mode.result === 'single' || s.pos.step >= s.st.rounds - 1);
 
@@ -70,13 +74,16 @@
       // Atelier libre : toute la galerie révélée
       Array.from({ length: s.pos.chain + 1 }, (_, c) => game.entry(c, 0) ?? { kind: 'empty' as const, data: '', author: author(c, 0)?.id ?? '' }),
       nameOf, t('games.empty'),
+    ) : mode.result === 'fusion' ? await composeChain(
+      [entries[0], ownName, entries[1]].map((e, i) => ({ ...e, author: e.author || author(i === 0 ? s.pos.chain : drawerOf(s.pos.chain), 0)?.id || '' })),
+      nameOf, t('games.empty'),
     ) : await composeChain(
       entries.map((e, r) => ({ ...e, author: e.author || author(s.pos.chain, r)?.id || '' })), nameOf, t('games.empty'),
     );
-    canvas.toBlob((b) => b && downloadBlob(b, name), 'image/png');
+    canvas.toBlob((b) => b && void saveFile(b, name), 'image/png');
   }
   async function downloadGif() {
-    downloadBlob(await flipbookGif(entries.filter((e) => e.kind === 'image')), timestampedName(`flipbook-${s.pos.chain + 1}`, '.gif'));
+    await saveFile(await flipbookGif(entries.filter((e) => e.kind === 'image')), timestampedName(`flipbook-${s.pos.chain + 1}`, '.gif'));
   }
   const EMOJIS = ['👍', '😂', '😮', '❤️', '🔥', '👏'];
   // Petit son à chaque révélation et à chaque réaction
@@ -120,6 +127,24 @@
   {:else if mode.result === 'stack'}
     <canvas class="stack" bind:this={stack}></canvas>
     <p class="credits">{shown.map((_, r) => author(s.pos.chain, r)?.nickname).join(' · ')}</p>
+  {:else if mode.result === 'fusion'}
+    {@const a = author(s.pos.chain, 0)}
+    {@const d = s.st.players[drawerOf(s.pos.chain)]}
+    <div class="fusion">
+      <div class="names">
+        <span class="perso"><span class="by">{t('games.fusion.of', { name: a?.nickname ?? '?' })}</span><EntryView entry={entries[0]} /></span>
+        {#if s.pos.step >= 1}
+          <b class="x">×</b>
+          <span class="perso"><span class="by">{t('games.fusion.of', { name: d?.nickname ?? '?' })}</span><EntryView entry={ownName} /></span>
+        {/if}
+      </div>
+      {#if s.pos.step >= 1}
+        <figure>
+          <EntryView entry={entries[1]} max={520} />
+          <figcaption><PlayerAvatar avatar={d?.avatar ?? 0} url={d?.avatarUrl} bouille={d?.bouille} size={28} expr="surprised" /> {t('games.by', { name: d?.nickname ?? '?' })}</figcaption>
+        </figure>
+      {/if}
+    </div>
   {:else}
     <ol class="chain">
       {#each shown as e, r (r)}
@@ -171,6 +196,13 @@
   .flip { width: 100%; max-width: 560px; margin: 0 auto; display: block; border-radius: 14px; border: 2px solid var(--line); background: #fff; }
   .strip { display: flex; gap: 8px; overflow-x: auto; }
   .mini { width: 140px; flex: none; }
+  .fusion { display: grid; gap: 14px; justify-items: center; }
+  .fusion .names { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+  .fusion .perso { display: grid; gap: 4px; justify-items: center; }
+  .fusion .perso .by { font-size: 0.85rem; color: var(--muted); }
+  .fusion .x { font-size: 1.6rem; color: var(--accent); }
+  .fusion figure { margin: 0; display: grid; gap: 6px; justify-items: center; }
+  .fusion figcaption { display: flex; align-items: center; gap: 6px; font-weight: 600; }
   .stack { width: 100%; max-width: 520px; margin: 0 auto; display: block; border-radius: 14px; border: 2px solid var(--line); background: #fff; }
   .credits { text-align: center; color: var(--ink-soft); margin: 0; }
   .reactions { position: relative; display: flex; gap: 6px; justify-content: center; }

@@ -30,6 +30,22 @@ describe('modes', () => {
     const m = getMode('classic');
     expect([0, 1, 2, 3].map(m.step)).toEqual(['write', 'draw', 'write', 'draw']);
   });
+  it('fusion: write a character, then draw the mix; rounds are fixed', () => {
+    const m = getMode('fusion');
+    expect([0, 1].map(m.step)).toEqual(['write', 'draw']);
+    expect(roundsFor({ ...DEFAULT_CONFIG, mode: 'fusion', rounds: 5 }, 6)).toBe(2);
+    // Chacun reçoit le personnage d'un autre joueur (jamais le sien dès qu'on est 2)
+    for (const n of [2, 3, 5]) {
+      const received = Array.from({ length: n }, (_, p) => chainFor(p, 1, n));
+      expect(new Set(received).size).toBe(n);
+      received.forEach((c, p) => expect(c).not.toBe(p));
+    }
+  });
+  it('shuffled keeps every player', () => {
+    const list = [1, 2, 3, 4, 5];
+    expect(shuffled(list).sort()).toEqual(list);
+    expect(shuffled(list, () => 0)).toEqual([2, 3, 4, 5, 1]);
+  });
   it('computes rounds and times from config', () => {
     expect(roundsFor({ ...DEFAULT_CONFIG, mode: 'classic' }, 4)).toBe(4);
     expect(roundsFor({ ...DEFAULT_CONFIG, mode: 'atelier' }, 6)).toBe(1);
@@ -42,7 +58,7 @@ describe('modes', () => {
 import { vi } from 'vitest';
 import { MemoryBus } from '../src/net/memoryTransport';
 import { Room, type RoomSettings } from '../src/net/room';
-import { Game } from '../src/games/game';
+import { Game, shuffled } from '../src/games/game';
 
 const settings: RoomSettings = { width: 10, height: 10, background: null, locked: false, passwordHash: null };
 let t0 = 0;
@@ -98,6 +114,41 @@ describe('Game (chain story, 3 players)', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(gb.state!.round).toBe(1);
     expect(gb.task()!.kind).toBe('draw');
+    vi.useRealTimers();
+  });
+});
+
+describe('Game (fusion, 3 players)', () => {
+  it('everyone writes a character, then draws it mixed with another player’s', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const bus = new MemoryBus();
+    const host = await Room.create(bus.factory(), 'GAME03', peer('ana'), settings);
+    const b = await Room.join(bus.factory(), 'GAME03', peer('bob'), null);
+    const c = await Room.join(bus.factory(), 'GAME03', peer('cyd'), null);
+    await vi.advanceTimersByTimeAsync(0);
+    const games = [new Game(host), new Game(b), new Game(c)];
+    games[0].setConfig({ mode: 'fusion', rounds: 6 });
+    games[0].start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(games[0].state!.rounds).toBe(2);
+    const perso = (g: Game) => `perso-${g.room.me.nickname}`;
+    for (const g of games) {
+      expect(g.task()!.kind).toBe('write');
+      g.submit('text', perso(g));
+    }
+    await vi.advanceTimersByTimeAsync(700);
+    const got = new Set<string>();
+    for (const g of games) {
+      const task = g.task()!;
+      expect(task.kind).toBe('draw');
+      expect(g.entry(g.myIndex, 0)!.data).toBe(perso(g)); // mon personnage
+      expect(task.history[0].data).not.toBe(perso(g)); // celui reçu : un autre
+      got.add(task.history[0].data);
+      g.submit('image', 'x');
+    }
+    expect(got.size).toBe(3); // chaque personnage est reçu par exactement un joueur
+    await vi.advanceTimersByTimeAsync(700);
+    for (const g of games) expect(g.state!.phase).toBe('album');
     vi.useRealTimers();
   });
 });

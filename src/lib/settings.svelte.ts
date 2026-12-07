@@ -14,6 +14,10 @@ export interface Settings {
   sound: boolean;
   /** Animations : auto = selon le réglage « réduire les animations » du système */
   motion: MotionPreference;
+  /** Notification du système pour un message reçu quand l'onglet est en arrière-plan (désactivé par défaut) */
+  notify: boolean;
+  /** Bulle dans l'appli pour un message reçu ailleurs que dans la discussion ouverte */
+  bubbles: boolean;
   nickname: string;
   avatar: number;
   /** Avatar importé (photo ou dessin) du compte connecté, sinon null */
@@ -31,6 +35,8 @@ export const settings: Settings = $state(
     theme: 'auto',
     sound: true,
     motion: 'auto',
+    notify: false,
+    bubbles: true,
     nickname: '',
     avatar: Math.floor(Math.random() * 12),
     avatarUrl: null,

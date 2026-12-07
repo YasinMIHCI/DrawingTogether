@@ -33,7 +33,7 @@
     <div class="custom">
       <label>
         <span>{t('games.rounds')}</span>
-        <select value={cfg.rounds} disabled={!host} onchange={(e) => game.setConfig({ rounds: +e.currentTarget.value })}>
+        <select value={cfg.rounds} disabled={!host || getMode(cfg.mode).fixedRounds} onchange={(e) => game.setConfig({ rounds: +e.currentTarget.value })}>
           <option value={0}>{t('games.auto')} ({roundsFor({ ...cfg, rounds: 0 }, players)})</option>
           {#each Array.from({ length: 12 }, (_, i) => i + 1) as n (n)}<option value={n}>{n}</option>{/each}
         </select>
