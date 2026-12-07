@@ -959,4 +959,9 @@ export const fr = {
   'msg.typing2': "{a} et {b} écrivent",
   'msg.typingMany': "Plusieurs personnes écrivent",
   'msg.err.feature': "Action impossible pour le moment. Si ça continue, le script supabase/social-7.sql n'est peut-être pas installé.",
+  'mode.fusion': "Fusion",
+  'mode.fusion.desc': "Chacun écrit un personnage, en reçoit un autre au hasard, puis dessine le mélange des deux.",
+  'games.write.fusion': "Choisis un personnage et écris son nom",
+  'games.draw.fusion': "Dessine le mélange de ton personnage et de celui reçu :",
+  'games.fusion.of': "Personnage de {name}",
 } as const;

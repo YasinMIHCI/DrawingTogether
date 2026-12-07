@@ -1,9 +1,9 @@
 import type { Key } from '../lib/i18n/i18n.svelte';
 
-export type ModeId = 'classic' | 'story' | 'flipbook' | 'corpse' | 'scribble' | 'atelier' | 'relay';
+export type ModeId = 'classic' | 'story' | 'flipbook' | 'corpse' | 'scribble' | 'atelier' | 'relay' | 'fusion';
 export type StepKind = 'write' | 'draw';
 /** Présentation du résultat dans l'album */
-export type ResultKind = 'chain' | 'story' | 'flipbook' | 'stack' | 'single' | 'relay';
+export type ResultKind = 'chain' | 'story' | 'flipbook' | 'stack' | 'single' | 'relay' | 'fusion';
 
 export interface ModeDef {
   id: ModeId;
@@ -16,6 +16,8 @@ export interface ModeDef {
   /** Écrire ou dessiner à ce tour */
   step: (round: number) => StepKind;
   result: ResultKind;
+  /** Nombre de manches imposé (le réglage « Manches » est ignoré). */
+  fixedRounds?: boolean;
   /** Temps par défaut (secondes, 0 = illimité) */
   writeTime: number;
   drawTime: number;
@@ -50,6 +52,11 @@ export const MODES: ModeDef[] = [
     id: 'relay', icon: 'relay', name: 'mode.relay', desc: 'mode.relay.desc',
     rounds: (n) => Math.max(n, 2) + 1, step: (r) => (r === 0 ? 'write' : 'draw'), result: 'relay', writeTime: 45, drawTime: 60,
   },
+  {
+    // Chacun écrit un personnage, en reçoit un autre au hasard, puis dessine le mélange des deux
+    id: 'fusion', icon: 'fusion', name: 'mode.fusion', desc: 'mode.fusion.desc',
+    rounds: () => 2, step: (r) => (r === 0 ? 'write' : 'draw'), result: 'fusion', writeTime: 40, drawTime: 120, fixedRounds: true,
+  },
 ];
 
 export function getMode(id: ModeId): ModeDef {
@@ -71,7 +78,8 @@ export interface GameConfig {
 export const DEFAULT_CONFIG: GameConfig = { mode: 'classic', rounds: 0, writeTime: null, drawTime: null, editor: 'simple' };
 
 export function roundsFor(cfg: GameConfig, players: number): number {
-  return cfg.rounds > 0 ? Math.min(cfg.rounds, 12) : getMode(cfg.mode).rounds(players);
+  const m = getMode(cfg.mode);
+  return cfg.rounds > 0 && !m.fixedRounds ? Math.min(cfg.rounds, 12) : m.rounds(players);
 }
 
 /** Durée d'une étape en secondes (0 = illimitée). */

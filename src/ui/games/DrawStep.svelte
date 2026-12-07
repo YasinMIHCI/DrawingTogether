@@ -44,10 +44,15 @@
       case 'scribble': return tk.round === 0 ? 'games.draw.scribble' : 'games.draw.prompt';
       case 'atelier': return 'games.draw.atelier';
       case 'relay': return 'games.draw.relay';
+      case 'fusion': return 'games.draw.fusion';
       default: return 'games.draw.prompt';
     }
   })();
-  const promptText = mode.id === 'atelier' ? ideaFor(settings.locale, st.seed + tk.chain)
+  // Fusion : mon personnage (écrit à la 1re manche) × celui reçu
+  const textOf = (e: { kind: string; data: string } | undefined) => (e?.kind === 'text' ? e.data : '?');
+  const fusion = mode.id === 'fusion' ? untrack(() => ({ mine: textOf(game.entry(game.myIndex, 0)), got: textOf(tk.history[0]) })) : null;
+  const promptText = mode.id === 'fusion' ? ''
+    : mode.id === 'atelier' ? ideaFor(settings.locale, st.seed + tk.chain)
     : mode.id === 'relay' ? (tk.history[0]?.kind === 'text' ? tk.history[0].data : '')
     : mode.id === 'flipbook' || mode.id === 'corpse' || (mode.id === 'scribble' && tk.round === 0) ? ''
     : (lastText?.data ?? '');
@@ -100,6 +105,7 @@
       <span class="round">{t('games.round', { r: String(task.round + 1), n: String(st.rounds) })}</span>
       <strong>{t(title)}</strong>
       {#if promptText}<span class="prompt">« {promptText} »</span>{/if}
+      {#if fusion}<span class="prompt">« {fusion.mine} » <b class="x">×</b> « {fusion.got} »</span>{/if}
     </div>
     <Timer deadline={game.deadline} {total} onend={send} />
     <button class="btn" onclick={() => (full = !full)}>{full ? t('games.simpleEditor') : t('games.fullEditor')}</button>
@@ -122,6 +128,7 @@
   header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .consigne { flex: 1; min-width: 200px; display: grid; gap: 2px; }
   .round { font-size: 0.8rem; color: var(--ink-soft); font-weight: 700; }
+  .prompt .x { color: var(--muted); margin: 0 0.2em; }
   .prompt { font-size: 1.15rem; font-weight: 700; color: var(--accent); word-break: break-word; }
   header :global(.timer) { width: 180px; }
   .btn { font: inherit; min-height: 42px; padding: 0 16px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }

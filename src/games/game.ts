@@ -146,7 +146,9 @@ export class Game {
 
   start(): void {
     if (!this.room.isHost) return;
-    const players = this.room.peers.map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, bouille: p.bouille ?? null }));
+    let players = this.room.peers.map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, bouille: p.bouille ?? null }));
+    // Fusion : ordre tiré au sort, pour que chacun reçoive le personnage d'un joueur au hasard
+    if (this.config.mode === 'fusion') players = shuffled(players);
     const state: GameState = {
       id: Math.random().toString(36).slice(2, 10),
       config: { ...this.config },
@@ -329,4 +331,14 @@ export class Game {
     }
     for (const fn of this.listeners) fn();
   }
+}
+
+/** Copie mélangée (Fisher-Yates). */
+export function shuffled<T>(list: readonly T[], rand = Math.random): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }

@@ -13,9 +13,10 @@
   const title = $derived<Key>(
     mode.id === 'story' ? (task.round === 0 ? 'games.write.story.first' : 'games.write.story.next')
       : mode.id === 'relay' ? 'games.write.relay'
+      : mode.id === 'fusion' ? 'games.write.fusion'
       : prev ? 'games.write.describe' : 'games.write.first',
   );
-  const max = $derived(mode.id === 'story' ? 300 : 140);
+  const max = $derived(mode.id === 'story' ? 300 : mode.id === 'fusion' ? 60 : 140);
   let sent = false;
   function send() {
     if (sent) return;

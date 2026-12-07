@@ -961,4 +961,9 @@ export const en: Dict = {
   'msg.typing2': "{a} and {b} are typing",
   'msg.typingMany': "Several people are typing",
   'msg.err.feature': "Can't do that right now. If it keeps happening, the supabase/social-7.sql script may not be installed.",
+  'mode.fusion': "Fusion",
+  'mode.fusion.desc': "Everyone writes a character, receives another one at random, then draws a mix of both.",
+  'games.write.fusion': "Pick a character and write its name",
+  'games.draw.fusion': "Draw a mix of your character and the one you received:",
+  'games.fusion.of': "{name}'s character",
 };
