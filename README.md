@@ -46,12 +46,18 @@ Les comptes sont **facultatifs** (pseudo + mot de passe, sans e-mail ; question 
 | [`social-5.sql`](supabase/social-5.sql) | défis de la semaine, humeur des publications |
 | [`social-6.sql`](supabase/social-6.sql) | dessins envoyés en message privé : hors du fil |
 | [`social-7.sql`](supabase/social-7.sql) | messages : modifier, supprimer, réactions, photos (stockage privé `messages`) |
+| [`social-8.sql`](supabase/social-8.sql) | fil « Global » : publications visibles par tout le monde (les anciennes restent réservées aux amis) |
 
 Pour nommer un modérateur (page « Modération » dans la barre de gauche) :
 
 ```sql
 insert into public.moderators (user_id) select id from public.profiles where username = 'pseudo' on conflict do nothing;
 ```
+
+Le fil a deux onglets : **Global** (tout ce qu'on a le droit de voir : publications publiques, salons, amis) et
+**Amis** (moi et mes amis). En publiant, on choisit « Tout le monde » (par défaut) ou « Mes amis ». Tant que
+`social-8.sql` n'est pas lancé, les nouvelles publications restent réservées aux amis et le fil Global ne montre
+que les salons et les amis.
 
 Une publication signalée 3 fois est masquée automatiquement en attendant la modération.
 Le site reste utilisable si un script manque : seules les fonctions concernées affichent un message d'installation.

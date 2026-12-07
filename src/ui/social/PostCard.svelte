@@ -89,7 +89,12 @@
   <div class="main">
     <div class="meta">
       <a class="tag" href="#/u/{post.owner?.username}">{name}</a>
-      <time datetime={post.created_at}>{relativeTime(post.created_at, settings.locale)}</time>
+      <span class="when">
+        {#if post.is_public !== undefined && !post.community_id}
+          <span class="aud" title={post.is_public ? t('feed.audience.publicHint') : t('feed.audience.friendsHint')}>{post.is_public ? '🌍' : '👥'} {post.is_public ? t('feed.badge.public') : t('feed.badge.friends')}</span>
+        {/if}
+        <time datetime={post.created_at}>{relativeTime(post.created_at, settings.locale)}</time>
+      </span>
     </div>
     <div class="bubble">
       {#if community || hidden || theme}
@@ -106,15 +111,13 @@
         <button class="yeah" class:on={liked} aria-pressed={liked} onclick={toggleLike} title={t('feed.like')}>
           {#if myB}<span class="me">{@html renderBouille(myB, { view: 'head', expr: liked ? 'happy' : 'neutral', viewBox: '30 50 140 130' })}</span>
           {:else}<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="2"/><path d="M8.5 13.5q3.5 4 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="15" cy="10" r="1.3" fill="currentColor"/></svg>{/if}
-          {t('feed.like')}
+          {t('feed.like')}{#if likes}<span class="n">{likes}</span>{/if}
+        </button>
+        <button class="yeah" class:on={!!comments} aria-expanded={!!comments} onclick={() => (comments ? (comments = null) : loadComments())}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 5h16v10H10l-4 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          {t('feed.commentAction')}{#if count}<span class="n">{count}</span>{/if}
         </button>
         <span class="grow"></span>
-        <span class="count" title={t('feed.like')}>
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 13.5q3.5 4 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{likes}
-        </span>
-        <button class="count" aria-expanded={!!comments} title={t('feed.comments')} onclick={() => (comments ? (comments = null) : loadComments())}>
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v10H10l-4 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>{count}
-        </button>
         {#if !mine}
           <span class="rep-wrap">
             <button class="count" class:done={reported} title={reported ? t('rep.done') : t('rep.title')} aria-label={t('rep.title')} aria-expanded={reporting} disabled={reported} onclick={() => (reporting = !reporting)}>
@@ -166,6 +169,9 @@
   .meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
   .tag { background: #5d6268; color: #fff; font-weight: 800; font-size: 0.82rem; padding: 2px 10px; border-radius: 9px; text-decoration: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   time { color: var(--ink-soft); font-size: 0.8rem; white-space: nowrap; }
+  .when { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .aud { font-size: 0.75rem; font-weight: 700; color: var(--ink-soft); background: var(--surface-2); padding: 1px 8px; border-radius: 8px; white-space: nowrap; }
+  .n { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface); font-size: 0.78rem; text-align: center; }
   .bubble { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 12px 14px 8px; display: grid; gap: 8px; }
   .post:not(.compact) .bubble::before {
     content: ''; position: absolute; left: -9px; top: 18px; width: 16px; height: 16px; background: var(--surface);
