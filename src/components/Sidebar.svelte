@@ -74,6 +74,10 @@
     <span class="avatar-frame">{#if mine}<span class="bq"><BouilleImg bouille={mine} view="head" w={40} h={40} /></span>{:else}<Avatar id={settings.avatar} {url} size={40} />{/if}</span>
     <span class="label">{auth.profile ? t('nav.profile') : t('nav.signin')}</span>
   </a>
+  <a class="cta" href={href('draw')}>
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5zM13 6l5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    <span class="label">{t('nav.draw')}</span>
+  </a>
   <div class="list">
     {#each items as i (i.route)}
       {@const n = i.badge?.() ?? 0}
@@ -106,11 +110,17 @@
 {/snippet}
 
 <nav class="tabs" aria-label={t('nav.menu')}>
-  {#each tabs as i (i.route)}
+  {#each tabs as i, n (i.route)}
     <a class="tab" class:on={active(i) && !moreOpen} href={href(i.route)} aria-current={active(i) ? 'page' : undefined}>
       {@render icon(i.icon, i.badge?.() ?? 0)}
       <span class="label">{t(i.label)}</span>
     </a>
+    {#if n === 1}
+      <a class="tab draw" href={href('draw')}>
+        <span class="plus"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5zM13 6l5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+        <span class="label">{t('nav.draw')}</span>
+      </a>
+    {/if}
   {/each}
   <a class="tab" class:on={meOn && !moreOpen} href={meHref} aria-current={meOn ? 'page' : undefined}>
     <span class="ico me-ico">{#if mine}<span class="bq small"><BouilleImg bouille={mine} view="head" w={28} h={28} /></span>{:else}<Avatar id={settings.avatar} {url} size={28} />{/if}</span>
@@ -163,6 +173,14 @@
   .label { font-size: 0.74rem; font-weight: 700; line-height: 1.15; }
   .me { min-height: 96px; }
   .dot { position: absolute; top: -6px; right: -12px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #e0352b; color: #fff; font-size: 0.72rem; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
+  /* « Dessiner » : l'action principale du site, toujours visible */
+  .cta {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; margin: 10px 10px 8px; min-height: 64px;
+    border-radius: 16px; background: var(--accent); color: var(--accent-ink); text-decoration: none; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
+  }
+  .cta:hover { filter: brightness(1.08); }
+  .cta:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18); }
+  .cta .label { font-size: 0.8rem; font-weight: 800; }
   .back { border-bottom: 0; background: #4a4f55; color: #fff; min-height: 76px; }
   .back:hover { background: #3c4146; }
   .back:disabled { opacity: 1; color: #9aa0a6; cursor: default; }
@@ -173,13 +191,15 @@
     .label { font-size: 0.95rem; }
     .me { min-height: 76px; }
     .back { min-height: 60px; }
+    .cta { flex-direction: row; gap: 10px; min-height: 52px; margin: 12px 14px 10px; }
+    .cta .label { font-size: 1.05rem; }
   }
   /* Téléphone : onglets en bas à la place de la barre latérale */
   .tabs, .sheet, .sheet-bg { display: none; }
   @media (max-width: 640px) {
     .side { display: none; }
     .tabs {
-      position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(5, 1fr);
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(6, 1fr);
       height: var(--tab-h); padding-bottom: env(safe-area-inset-bottom);
       background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -1px 0 var(--line), 0 -4px 18px rgba(0, 0, 0, 0.08);
     }
@@ -195,6 +215,12 @@
     .me-ico { width: 28px; height: 28px; }
     .bq.small { width: 28px; height: 28px; border-radius: 8px; }
     .tab .dot { top: -6px; right: -14px; }
+    .tab.draw { color: var(--accent-text); }
+    .plus {
+      display: grid; place-items: center; width: 46px; height: 46px; margin-top: -18px; border-radius: 50%;
+      background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 4px var(--surface), 0 4px 10px rgba(0, 0, 0, 0.2);
+    }
+    .tab.draw .label { font-weight: 800; }
     .sheet-bg { display: block; position: fixed; inset: 0; z-index: 48; border: 0; padding: 0; background: rgba(0, 0, 0, 0.3); }
     .sheet {
       position: fixed; left: 8px; right: 8px; bottom: calc(var(--tab-h) + 8px); z-index: 49; display: grid; grid-template-columns: repeat(3, 1fr);

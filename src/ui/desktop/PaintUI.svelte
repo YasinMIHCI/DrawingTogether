@@ -19,6 +19,7 @@
   import { effectCommands, filterCommands } from './menus';
   import { viewport, type Insets } from './viewport';
   import Dropdown from './Dropdown.svelte';
+  import AppActions from './AppActions.svelte';
   import ToolOptionsBar from './ToolOptionsBar.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import LayersDocker from './LayersDocker.svelte';
@@ -94,10 +95,12 @@
 
 <div class="d paint" class:dark={isDark()} class:with-layers={desktopPrefs.paintLayers}>
   <div class="titlebar">
+    <button class="d-appbtn" onclick={() => run('file.home')} title={t('m.home')}><Icon name="back" size={16} />{t('nav.home')}</button>
+    <span class="d-sep"></span>
     <Dropdown label={t('menu.file')}>
       {#snippet button()}<span class="filebtn">{t('menu.file')}</span>{/snippet}
       {#snippet children(close)}
-        {#each ['file.new', 'file.open', 'file.save', '-', 'file.import', 'file.exportPng', 'file.exportJpg', 'file.share', '-', 'file.gallery', 'file.home'] as id, i (i)}
+        {#each ['file.share', '-', 'file.new', 'file.open', 'file.save', '-', 'file.import', 'file.exportPng', 'file.exportJpg', '-', 'file.gallery', 'file.home'] as id, i (i)}
           {#if id === '-'}<div class="d-mline"></div>{:else}
             {@const c = commands[id]}
             <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}><span class="chk"><Icon name={c.icon!} size={15} /></span>{t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}</button>
@@ -124,6 +127,7 @@
         {/each}
       {/snippet}
     </Dropdown>
+    <AppActions {commands} />
   </div>
 
   <div class="ribbon" role="toolbar">

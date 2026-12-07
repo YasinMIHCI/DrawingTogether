@@ -25,6 +25,10 @@
   import { screen, uiStyle } from '../lib/screen.svelte';
   import { pickFile, timestampedName } from '../lib/download';
   import { saveFile } from '../lib/platform';
+  import { thumbnail } from '../lib/gallery';
+  import { href } from '../lib/router.svelte';
+  import { auth } from '../social/auth.svelte';
+  import ShareDialog from '../ui/social/ShareDialog.svelte';
 
   type View = 'home' | 'busy' | 'lobby' | 'canvas';
   let view = $state<View>('home');
@@ -209,7 +213,25 @@
     async exportImage(type) {
       if (editor) await saveFile(await exportImage(editor.doc, type), timestampedName('toile', type === 'png' ? '.png' : '.jpg'));
     },
+    // Publier la toile telle qu'elle est maintenant (image) dans le fil, un salon ou une discussion
+    share() {
+      if (!auth.userId) {
+        if (confirm(t('file.shareNeedAccount'))) location.hash = href('account');
+        return;
+      }
+      sharing = true;
+    },
   };
+  let sharing = $state(false);
+  let sharedToast = $state(false);
+  async function snapshot() {
+    if (!editor) return null;
+    const doc = editor.doc;
+    const png = await thumbnail(doc, 2048);
+    if (!png) return null;
+    const k = Math.min(1, 2048 / Math.max(doc.width, doc.height));
+    return { png, width: Math.round(doc.width * k), height: Math.round(doc.height * k) };
+  }
 
   function onPaste(e: ClipboardEvent) {
     if (view !== 'canvas' || !editor) return;
@@ -242,6 +264,10 @@
       <RoomBar {session} {editor} onlobby={() => (view = 'lobby')} />
     </div>
     {#if error}<p class="error floating" role="alert">{error}</p>{/if}
+    {#if sharedToast}<p class="toast" role="status">{t('feed.shared')}</p>{/if}
+    {#if sharing}
+      <ShareDialog {snapshot} onclose={() => (sharing = false)} ondone={() => { sharedToast = true; setTimeout(() => (sharedToast = false), 2500); }} />
+    {/if}
   </div>
 {:else}
 <main>
@@ -345,4 +371,5 @@
   .roombar { position: absolute; display: flex; justify-content: center; pointer-events: none; z-index: 6; }
   .roombar > :global(*) { pointer-events: auto; }
   .floating { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 7; }
+  .toast { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 7; margin: 0; padding: 10px 16px; border-radius: 12px; background: #1f2023; color: #fff; font-weight: 700; }
 </style>

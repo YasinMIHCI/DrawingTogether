@@ -18,7 +18,8 @@
   let posts = $state<Post[] | null>(null);
   let likes = $state<Post[] | null>(null);
 
-  const visible = $derived(relation === 'self' || relation === 'friend');
+  // Sans être amis, on voit quand même ses publications publiques (fil « Global ») : la base ne renvoie que celles-là
+  const close = $derived(relation === 'self' || relation === 'friend');
 
   async function load() {
     profile = await profileByUsername(router.param).catch(() => null);
@@ -30,7 +31,7 @@
   }
   async function showTab(which: 'posts' | 'likes') {
     tab = which;
-    if (!profile || !visible) return;
+    if (!profile) return;
     if (which === 'posts' && !posts) posts = await feed({ owner: profile.id });
     if (which === 'likes' && !likes) likes = await likedPosts(profile.id);
   }
@@ -75,9 +76,7 @@
         {/if}
       </section>
 
-      {#if !visible}
-        <p class="muted">{t('prof.private')}</p>
-      {:else}
+      {#if !close}<p class="muted">{t('prof.publicOnly')}</p>{/if}
         <div class="tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'posts'} onclick={() => showTab('posts')}>
             {t('prof.posts')} {#if stats}<span class="n">{stats.posts}</span>{/if}
@@ -90,7 +89,6 @@
         <div class="list">
           {#each list ?? [] as p (p.id)}<PostCard post={p} ondelete={load} />{/each}
         </div>
-      {/if}
     {/if}
   </RequireAccount>
 </main>

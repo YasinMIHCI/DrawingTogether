@@ -35,6 +35,14 @@
   const name = (d: DrawingInfo) => d.name || t('gallery.untitled');
   const date = (ms: number) => new Date(ms).toLocaleString(settings.locale, { dateStyle: 'medium', timeStyle: 'short' });
 
+  function publish(id: string) {
+    if (!auth.userId) {
+      if (confirm(t('file.shareNeedAccount'))) location.hash = href('account');
+      return;
+    }
+    sharing = id;
+  }
+
   async function importProject() {
     const f = await pickFile(`${PROJECT_EXTENSION},application/json`);
     if (!f) return;
@@ -79,9 +87,12 @@
             <strong class="name">{name(d)}</strong>
           {/if}
           <span class="muted small">{d.width} × {d.height} · {t('gallery.edited', { date: date(d.updatedAt) })}</span>
+          <div class="main-acts">
+            <a class="mini open" href="{href('draw')}/{d.id}">✏️ {t('gallery.continue')}</a>
+            <button class="mini pub" onclick={() => publish(d.id)}>{t('gallery.share')}</button>
+          </div>
           <div class="row">
             <button class="mini" onclick={() => (renaming = d.id)}>{t('gallery.rename')}</button>
-            {#if auth.userId}<button class="mini" onclick={() => (sharing = d.id)}>{t('gallery.share')}</button>{/if}
             <button class="mini" onclick={async () => { await duplicateDrawing(d.id, t('gallery.copy')); refresh(); }}>{t('gallery.duplicate')}</button>
             <button class="mini danger" onclick={async () => { if (confirm(t('gallery.deleteConfirm', { name: name(d) }))) { await deleteDrawing(d.id); refresh(); } }}>{t('gallery.delete')}</button>
           </div>
@@ -112,6 +123,9 @@
   .name { word-break: break-word; }
   input { font: inherit; color: var(--ink); padding: 6px 8px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface-2); width: 100%; }
   .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  .main-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .main-acts .mini { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; font-size: 0.9rem; font-weight: 700; text-decoration: none; }
+  .mini.pub { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .mini { font: inherit; font-size: 0.8rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; }
   .toast { position: fixed; bottom: calc(20px + var(--tab-h)); left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); }
   .danger { color: var(--danger); }

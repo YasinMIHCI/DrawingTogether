@@ -39,10 +39,9 @@
     try {
       if (!me) relation = relationTo(await friendState(), uid);
       stats = await profileStats(uid);
-      if (canSee) {
-        latest = (await feed({ owner: uid, limit: 6 })).find((p) => p.image_path) ?? null;
-        if (latest?.image_path) latestImg = await postImage(latest.image_path).catch(() => '');
-      } else latest = null;
+      // Sans être amis : sa dernière publication publique, s'il y en a une (la base ne renvoie que ce qu'on peut voir)
+      latest = (await feed({ owner: uid, limit: 6 })).find((p) => p.image_path) ?? null;
+      if (latest?.image_path) latestImg = await postImage(latest.image_path).catch(() => '');
     } catch {
       latest = null;
     } finally {

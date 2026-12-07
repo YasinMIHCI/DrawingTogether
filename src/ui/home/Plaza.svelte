@@ -102,7 +102,8 @@
           const img = customAvatar(p.avatar_url, !!b);
           if (b || img) list.push(walker(p.id, b ?? randomBouille(seeded(999)), p.display_name || p.username, { username: p.username, img }));
         }
-        friendPosts = (await feed({ limit: 12 })).filter((p) => p.owner_id !== auth.userId);
+        // Bulles au-dessus des amis : leurs dernières publications (le fil « Global » montre aussi celles des inconnus)
+        if (ids.length) friendPosts = await feed({ limit: 12, owners: ids });
       } catch {
         /* hors ligne : seulement des passants */
       }

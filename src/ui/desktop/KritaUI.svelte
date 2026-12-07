@@ -12,6 +12,7 @@
   import { KRITA_MENUS } from './menus';
   import { viewport, type Insets } from './viewport';
   import MenuBar from './MenuBar.svelte';
+  import AppActions from './AppActions.svelte';
   import ToolOptionsBar from './ToolOptionsBar.svelte';
   import Toolbox from './Toolbox.svelte';
   import Docker from './Docker.svelte';
@@ -72,7 +73,11 @@
 
 <div class="d krita" class:dark={isDark()} class:hidden style:--dock="{desktopPrefs.dockWidth}px">
   {#if !hidden}
-    <div class="menu"><MenuBar menus={KRITA_MENUS} {commands} {tick} /></div>
+    <div class="menu">
+      <button class="d-appbtn home" onclick={() => commands['file.home'].run()} title={t('m.home')}><Icon name="back" size={16} />{t('nav.home')}</button>
+      <MenuBar menus={KRITA_MENUS} {commands} {tick} />
+      <AppActions {commands} />
+    </div>
     <div class="options"><ToolOptionsBar {editor} {tick} /></div>
     <div class="tools"><Toolbox {editor} {tick} {commands} oncolor={() => (desktopPrefs.collapsed.color = false)} /></div>
   {/if}
@@ -107,7 +112,9 @@
   }
   .krita > :global(:not(.view)) { pointer-events: auto; }
   .krita.hidden { grid-template-columns: 0 1fr 0; }
-  .menu { grid-area: menu; }
+  .menu { grid-area: menu; display: flex; align-items: center; background: var(--d-panel-2); border-bottom: 1px solid var(--d-line); }
+  .menu > :global(.menubar) { flex: 1; min-width: 0; border-bottom: 0; }
+  .home { margin-left: 4px; border-right: 1px solid var(--d-line); border-radius: 5px 0 0 5px; }
   .options { grid-area: options; }
   .tools { grid-area: tools; display: flex; min-height: 0; }
   .view { grid-area: view; position: relative; min-width: 0; min-height: 0; }

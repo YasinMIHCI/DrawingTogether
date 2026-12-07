@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import {
     REACTIONS, addGroupMembers, conversationInfo, createGroup, deleteMessage, editMessage, feed, friendState, joinConversation, listMessages,
-    listReactions, markRead, messagePhoto, myConversations, profilesByIds, removeMember, renameGroup, sendMessage, sendPhoto, setReaction,
+    listReactions, markRead, messagePhoto, myConversations, openDirect, profilesByIds, removeMember, renameGroup, sendMessage, sendPhoto, setReaction,
     type ConversationLive, type ConversationSummary, type Member, type Message, type Post, type PublicProfile, type Reaction,
   } from '../social/api';
   import { auth } from '../social/auth.svelte';
@@ -405,7 +405,8 @@
   async function confirmPick() {
     if (!picked.length) return;
     if (picking === 'new') {
-      const id = await createGroup(groupName.trim() || t('msg.newGroup'), picked);
+      // Une seule personne : discussion à deux ; plusieurs : un groupe
+      const id = picked.length === 1 ? await openDirect(picked[0]) : await createGroup(groupName.trim() || t('msg.newGroup'), picked);
       picking = null;
       location.hash = `#/messages/${id}`;
     } else if (current) {
@@ -447,7 +448,7 @@
     <div class="layout">
       <aside class="card list">
         <h1 class="band small">{t('msg.title')}
-          <button class="newgroup" onclick={() => startPicking('new')}>＋ {t('msg.newGroup')}</button>
+          <button class="newgroup" onclick={() => startPicking('new')}>＋ {t('msg.newChat')}</button>
         </h1>
         {#if !convs.length}<p class="muted">{t('msg.empty')}</p>{/if}
         <ul class="people">
@@ -593,10 +594,10 @@
 
 {#if picking}
   <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (picking = null)}>
-    <div class="dialog soc" role="dialog" aria-label={picking === 'new' ? t('msg.newGroup') : t('msg.addMembers')}>
-      <h2>{picking === 'new' ? t('msg.newGroup') : t('msg.addMembers')}</h2>
-      {#if picking === 'new'}<input type="text" bind:value={groupName} maxlength="60" placeholder={t('msg.groupName')} aria-label={t('msg.groupName')} />{/if}
-      <p class="muted">{t('msg.chooseFriends')}</p>
+    <div class="dialog soc" role="dialog" aria-label={picking === 'new' ? t('msg.newChat') : t('msg.addMembers')}>
+      <h2>{picking === 'new' ? t('msg.newChat') : t('msg.addMembers')}</h2>
+      <p class="muted">{picking === 'new' ? t('msg.newChatHint') : t('msg.chooseFriends')}</p>
+      {#if picking === 'new' && picked.length > 1}<input type="text" bind:value={groupName} maxlength="60" placeholder={t('msg.groupName')} aria-label={t('msg.groupName')} />{/if}
       {#if !friends.length}<p class="muted">{t('fr.none')}</p>{/if}
       <ul class="people">
         {#each friends as f (f.id)}
@@ -605,7 +606,7 @@
       </ul>
       <div class="row" style="justify-content: flex-end">
         <button class="btn" onclick={() => (picking = null)}>{t('acc.cancel')}</button>
-        <button class="btn primary" disabled={!picked.length} onclick={confirmPick}>{picking === 'new' ? t('msg.create') : t('fr.add')}</button>
+        <button class="btn primary" disabled={!picked.length} onclick={confirmPick}>{picking === 'new' ? (picked.length > 1 ? t('msg.create') : t('msg.write')) : t('fr.add')}</button>
       </div>
     </div>
   </div>

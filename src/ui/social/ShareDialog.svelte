@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  export type ShareMode = 'text' | 'draw' | 'gallery';
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { createPost, listCommunities, myConversations, sendMessage, type Community, type ConversationSummary } from '../../social/api';
@@ -11,18 +15,27 @@
   import { t } from '../../lib/i18n/t.svelte';
   import SimpleEditor from '../games/SimpleEditor.svelte';
 
-  /** Publier : texte, petit dessin fait sur place, ou dessin de la galerie ; dans le fil des amis et/ou des discussions. */
-  let { drawingId = null, conversation = null, community = null, challenge = null, onclose, ondone }: {
-    drawingId?: string | null; conversation?: string | null; community?: string | null; challenge?: string | null;
-    onclose: () => void; ondone?: (postId: string) => void;
+  /**
+   * Publier : texte, petit dessin fait sur place, ou dessin de la galerie ; pour tout le monde (fil « Global ») ou
+   * pour mes amis, dans un salon et/ou en message. `mode` : onglet ouvert au départ.
+   */
+  let { drawingId = null, snapshot = null, conversation = null, community = null, challenge = null, mode: startMode = 'text', onclose, ondone }: {
+    drawingId?: string | null;
+    /** Image déjà prête à publier (ex. la toile partagée), à la place d'un dessin de la galerie */
+    snapshot?: (() => Promise<Picture | null>) | null;
+    conversation?: string | null; community?: string | null; challenge?: string | null;
+    mode?: ShareMode; onclose: () => void; ondone?: (postId: string) => void;
   } = $props();
+  type Picture = { png: Blob; width: number; height: number };
+  let snap: Picture | null = null;
+  const fixed = $derived(!!drawingId || !!snapshot);
   let mood = $state<Expression>('neutral');
   const myB = $derived(parseBouille(settings.bouille));
   const theme = $derived(challenge ? themeOf(challenge) : null);
   let communities = $state<Community[]>([]);
   let room = $state<string>('');
 
-  type Mode = 'text' | 'draw' | 'gallery';
+  type Mode = ShareMode;
   let mode = $state<Mode>('text');
   let chosen = $state<string | null>(null);
   let drawings = $state<DrawingInfo[] | null>(null);
@@ -40,11 +53,21 @@
       mode = 'gallery';
       chosen = drawingId;
       loadThumb(drawingId).then((b) => b && (thumbs[drawingId] = URL.createObjectURL(b)));
-    }
+    } else if (snapshot) {
+      mode = 'gallery';
+      snapshot().then((p) => {
+        if (!p) return (error = t('acc.err.network'));
+        snap = p;
+        chosen = 'snapshot';
+        thumbs.snapshot = URL.createObjectURL(p.png);
+      });
+    } else if (startMode !== 'text') setMode(startMode);
     if (conversation) targets = [conversation];
     room = community ?? '';
-    if (!conversation) listCommunities().then((l) => (communities = l ?? []));
-    else myConversations().then((c) => (convs = c)).catch(() => {});
+    if (!conversation) {
+      listCommunities().then((l) => (communities = l ?? []));
+      myConversations().then((c) => (convs = c.slice(0, 12))).catch(() => {});
+    }
     return () => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u));
   });
 
@@ -69,14 +92,16 @@
     error = null;
     try {
       let img: { png: Blob; width: number; height: number } | null = null;
-      if (mode === 'gallery' && chosen) img = await drawingImage(chosen);
+      if (mode === 'gallery' && chosen) img = chosen === 'snapshot' && snap ? snap : await drawingImage(chosen);
       if (mode === 'draw' && editor) {
         const png = await thumbnail(editor.doc, 640);
         if (png) img = { png, width: 640, height: 360 };
       }
       if (mode !== 'text' && !img) throw new Error('image');
       // Envoyé depuis une discussion : réservé aux messages, pas dans le fil
-      const id = await createPost(img?.png ?? null, img?.width ?? 0, img?.height ?? 0, { title, body, community: room || null, challenge, mood, dmOnly: !!conversation });
+      const id = await createPost(img?.png ?? null, img?.width ?? 0, img?.height ?? 0, {
+        title, body, community: room || null, challenge, mood, dmOnly: !!conversation, audience: settings.audience,
+      });
       for (const c of targets) await sendMessage(c, '', id);
       ondone?.(id);
       onclose();
@@ -91,7 +116,7 @@
   <div class="dialog soc" role="dialog" aria-label={t('feed.publish')}>
     <h2 class="band">{t('feed.publish')}</h2>
     {#if theme}<p class="challenge">🏆 {t('ch.thisWeek')} : <b>{theme.icon} {themeName(theme, settings.locale)}</b></p>{/if}
-    {#if !drawingId}
+    {#if !fixed}
       <div class="modes" role="tablist">
         {#each [['text', 'feed.mode.text'], ['draw', 'feed.mode.draw'], ['gallery', 'feed.mode.gallery']] as const as [m, label] (m)}
           <button role="tab" aria-selected={mode === m} onclick={() => setMode(m)}>{t(label)}</button>
@@ -106,7 +131,9 @@
     {:else if mode === 'gallery'}
       {#if chosen}
         {#if thumbs[chosen]}<img class="preview" src={thumbs[chosen]} alt="" />{/if}
-        {#if !drawingId}<button class="btn small" onclick={() => (chosen = null)}>{t('feed.pick')}</button>{/if}
+        {#if !fixed}<button class="btn small" onclick={() => (chosen = null)}>{t('feed.pick')}</button>{/if}
+      {:else if fixed}
+        <p class="muted">…</p>
       {:else}
         <p class="muted">{t('feed.pick')}</p>
         {#if drawings && !drawings.length}<p class="muted">{t('feed.noDrawings')}</p>{/if}
@@ -130,26 +157,39 @@
     {/if}
     <textarea bind:value={body} maxlength="1000" rows={mode === 'text' ? 5 : 2} placeholder={mode === 'text' ? t('feed.textPlaceholder') : t('feed.caption')} aria-label={t('feed.textPlaceholder')}></textarea>
 
-    {#if !conversation && communities.length}
-      <label class="room">
-        <span class="muted">{t('com.postIn')}</span>
-        <select bind:value={room}>
-          <option value="">{t('com.none')}</option>
-          {#each communities as c (c.id)}<option value={c.id}>{c.icon} {settings.locale === 'fr' ? c.name_fr : c.name_en}</option>{/each}
-        </select>
-      </label>
-      {#if room}<p class="muted small">{t('com.public')}</p>{/if}
-    {/if}
-    {#if !conversation && convs.length}
-      <details>
-        <summary class="muted">{t('feed.where')}</summary>
-        <fieldset>
-          <label><input type="checkbox" checked disabled /> {t('feed.toFriends')}</label>
-          {#each convs as c (c.id)}
-            <label><input type="checkbox" value={c.id} bind:group={targets} /> {convName(c)}</label>
-          {/each}
-        </fieldset>
-      </details>
+    {#if !conversation}
+      <fieldset class="audience">
+        <legend>{t('feed.audience')}</legend>
+        {#if room}
+          <p class="muted small">{t('com.public')}</p>
+        {:else}
+          <div class="aud" role="radiogroup" aria-label={t('feed.audience')}>
+            {#each [['public', '🌍', 'feed.audience.public', 'feed.audience.publicHint'], ['friends', '👥', 'feed.audience.friends', 'feed.audience.friendsHint']] as const as [a, icon, label, hint] (a)}
+              <button type="button" role="radio" aria-checked={settings.audience === a} onclick={() => (settings.audience = a)}>
+                <span class="ai" aria-hidden="true">{icon}</span>
+                <span><b>{t(label)}</b><small>{t(hint)}</small></span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+        {#if communities.length}
+          <label class="room">
+            <span class="muted">{t('com.postIn')}</span>
+            <select bind:value={room}>
+              <option value="">{t('com.none')}</option>
+              {#each communities as c (c.id)}<option value={c.id}>{c.icon} {settings.locale === 'fr' ? c.name_fr : c.name_en}</option>{/each}
+            </select>
+          </label>
+        {/if}
+        {#if convs.length}
+          <span class="muted">{t('feed.alsoSend')}</span>
+          <div class="convs">
+            {#each convs as c (c.id)}
+              <label class="chip"><input type="checkbox" value={c.id} bind:group={targets} /> {convName(c)}</label>
+            {/each}
+          </div>
+        {/if}
+      </fieldset>
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="row end">
@@ -171,8 +211,21 @@
   .pick img { width: 100%; height: 100%; object-fit: contain; }
   .preview { max-width: 100%; max-height: 220px; justify-self: center; border-radius: 10px; background: #fff; }
   textarea { resize: vertical; }
-  fieldset { border: 0; padding: 6px 0 0; margin: 0; display: grid; gap: 6px; }
-  summary { cursor: pointer; }
+  .audience { border: 2px solid var(--line); border-radius: 14px; padding: 8px 12px 12px; margin: 0; display: grid; gap: 8px; min-width: 0; }
+  .audience legend { padding: 0 6px; font-weight: 800; }
+  .aud { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .aud button {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 54px; text-align: left; font: inherit; cursor: pointer;
+    border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink-soft);
+  }
+  .aud button > span:last-child { display: grid; line-height: 1.2; min-width: 0; }
+  .aud small { font-size: 0.78rem; }
+  .aud [aria-checked='true'] { border-color: var(--green-bright); background: var(--green-soft); color: var(--accent-text); }
+  .ai { font-size: 1.4rem; }
+  .convs { display: flex; flex-wrap: wrap; gap: 6px; max-height: 110px; overflow-y: auto; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 16px; background: var(--surface-2); font-size: 0.88rem; cursor: pointer; }
+  .chip:has(input:checked) { background: var(--green-soft); color: var(--accent-text); }
+  @media (max-width: 480px) { .aud { grid-template-columns: 1fr; } }
   .end { justify-content: flex-end; }
   .challenge { margin: 0; padding: 8px 12px; border-radius: 12px; background: #fff4cc; color: #6b4a00; }
   .moods { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

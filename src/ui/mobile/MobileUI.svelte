@@ -104,17 +104,20 @@
 
 <div class="m root" class:tablet class:layers-open={layersOpen}>
   <div class="top">
-    <a class="m-icon-btn back" href={href('home')} aria-label={t('nav.back')}><Icon name="back" size={30} /></a>
-    {#if status}<span class="status">{status}</span>{/if}
+    <a class="m-icon-btn back" href={href('home')} aria-label={t('m.home')} title={t('m.home')}><Icon name="back" size={30} /></a>
     <div class="right">
       <div class="pill">
         <button class="m-icon-btn" onclick={() => editor.undo()} disabled={!s.canUndo} aria-label={t('m.undo')}><Icon name="undo" /></button>
         <button class="m-icon-btn" onclick={() => editor.redo()} disabled={!s.canRedo} aria-label={t('m.redo')}><Icon name="redo" /></button>
       </div>
-      <button class="m-icon-btn round" class:on={panel === 'file'} onclick={() => toggle('file')} aria-label={t('m.file')}><Icon name="image" /></button>
-      <button class="m-icon-btn round" class:on={panel === 'menu'} onclick={() => toggle('menu')} aria-label={t('m.menu')}><Icon name="more" /></button>
+      <button class="m-icon-btn round" class:on={panel === 'file'} onclick={() => toggle('file')} aria-label={t('m.file')} title={t('m.file')}><Icon name="open" /></button>
+      <button class="m-icon-btn round" class:on={panel === 'menu'} onclick={() => toggle('menu')} aria-label={t('m.menu')} title={t('m.menu')}><Icon name="more" /></button>
+      {#if files.share}
+        <button class="publish" onclick={() => files.share?.()}><Icon name="share" size={20} /><span>{t('feed.publish')}</span></button>
+      {/if}
     </div>
   </div>
+  {#if status}<span class="status" role="status">{status}</span>{/if}
 
   {#if s.notice}
     <div class="notice" role="status">{t(`notice.${s.notice}`)}</div>
@@ -183,8 +186,26 @@
   .top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; padding: max(6px, env(safe-area-inset-top)) 8px 6px; pointer-events: none; }
   .top > * { pointer-events: auto; }
   .back { color: var(--m-soft); }
-  .status { font-size: 0.85rem; color: var(--m-soft); background: var(--m-float); padding: 4px 10px; border-radius: 12px; }
-  .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .status {
+    position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 54px); left: 12px; font-size: 0.85rem; color: var(--m-soft);
+    background: var(--m-float); padding: 4px 10px; border-radius: 12px; pointer-events: none;
+  }
+  .right { margin-left: auto; display: flex; gap: 6px; align-items: center; min-width: 0; }
+  /* « Publier » : bouton vert avec son nom, visible d'un coup d'œil */
+  .publish {
+    display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px 0 12px; border-radius: 22px;
+    background: #2d821f; color: #fff; font-weight: 800; font-size: 0.95rem; box-shadow: var(--m-shadow); white-space: nowrap;
+  }
+  .publish:active { background: #276f1a; }
+  /* Petit téléphone : boutons un peu plus étroits pour garder le mot « Publier » visible */
+  @media (max-width: 400px) {
+    .top { padding-left: 4px; padding-right: 6px; }
+    .top :global(.m-icon-btn) { width: 42px; height: 44px; }
+    .right { gap: 4px; }
+    .pill { padding: 0 2px; }
+    .publish { padding: 0 12px 0 10px; font-size: 0.9rem; }
+  }
+  @media (max-width: 340px) { .publish span { display: none; } .publish { padding: 0 11px; } }
   .pill { display: flex; gap: 4px; background: var(--m-float); border-radius: 26px; padding: 0 6px; box-shadow: var(--m-shadow); }
   .round { background: var(--m-float); box-shadow: var(--m-shadow); }
   .round.on { color: var(--m-accent); }

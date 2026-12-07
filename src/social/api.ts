@@ -349,6 +349,8 @@ export interface Post {
   challenge?: string | null;
   /** Humeur choisie en publiant (expression de la Bouille) */
   mood?: string | null;
+  /** Visible par tout le monde (fil « Global ») ; sinon par les amis seulement (social-8.sql) */
+  is_public?: boolean;
   image_path: string | null;
   width: number;
   height: number;
@@ -359,7 +361,10 @@ export interface Post {
   comments: number;
 }
 
-/** Publie un dessin et/ou un texte (visible par mes amis, et là où je le partage). */
+/** Qui voit une publication du fil : tout le monde (fil « Global ») ou mes amis seulement. */
+export type Audience = 'public' | 'friends';
+
+/** Publie un dessin et/ou un texte (visible par tout le monde ou par mes amis, et là où je le partage). */
 export interface PostOptions {
   title?: string;
   body?: string;
@@ -368,6 +373,8 @@ export interface PostOptions {
   mood?: string | null;
   /** Envoyé seulement en message privé : jamais dans le fil (social-6.sql) */
   dmOnly?: boolean;
+  /** Tout le monde (par défaut) ou mes amis seulement (social-8.sql) */
+  audience?: Audience;
 }
 export async function createPost(png: Blob | null, width: number, height: number, opt: PostOptions = {}): Promise<string> {
   const title = opt.title ?? '';
@@ -386,30 +393,31 @@ export async function createPost(png: Blob | null, width: number, height: number
   if (opt.challenge) row.challenge = opt.challenge;
   if (opt.mood && opt.mood !== 'neutral') row.mood = opt.mood;
   if (opt.dmOnly) row.dm_only = true;
+  else if ((opt.audience ?? 'public') === 'public') row.is_public = true;
+  // Colonnes facultatives absentes tant que leur script n'est pas lancé : on publie sans (social-5 : défi, humeur ;
+  // social-6 : message privé ; social-8 : public — sans elle, la publication reste réservée aux amis)
+  const optional = [['is_public'], ['dm_only'], ['challenge', 'mood']];
   let r = await client.from('posts').insert(row);
-  // Colonne « dm_only » absente tant que social-6.sql n'est pas lancé
-  if (r.error && 'dm_only' in row && /dm_only/i.test(r.error.message)) {
-    delete row.dm_only;
-    r = await client.from('posts').insert(row);
-  }
-  // Colonnes « challenge » / « mood » absentes tant que social-5.sql n'est pas lancé : on publie sans
-  if (r.error && ('challenge' in row || 'mood' in row) && /challenge|mood|column/i.test(r.error.message)) {
-    delete row.challenge;
-    delete row.mood;
+  for (let i = 0; r.error && i < optional.length; i++) {
+    const msg = r.error.message;
+    const cols = optional.find((g) => g.some((c) => c in row && new RegExp(c, 'i').test(msg)))
+      ?? (/column/i.test(msg) ? optional.find((g) => g.some((c) => c in row)) : undefined);
+    if (!cols) break;
+    cols.forEach((c) => delete row[c]);
     r = await client.from('posts').insert(row);
   }
   check(r);
   return id;
 }
 
-// Colonnes ajoutées par les scripts social-2 / social-4 : on se replie si elles n'existent pas encore
-const COLSETS = ['body, community_id, hidden, challenge, mood, ', 'body, community_id, hidden, ', 'body, ', ''];
+// Colonnes ajoutées par les scripts social-2 / 4 / 5 / 8 : on se replie si elles n'existent pas encore
+const COLSETS = ['body, community_id, hidden, challenge, mood, is_public, ', 'body, community_id, hidden, challenge, mood, ', 'body, community_id, hidden, ', 'body, ', ''];
 let colset = 0;
 /** La colonne « dm_only » existe-t-elle ? (social-6.sql) */
 let dmCol = true;
 export interface FeedOptions {
   owner?: string;
-  /** Seulement ces auteurs (le fil : moi et mes amis) */
+  /** Seulement ces auteurs (le fil « Amis » : moi et mes amis). Sans filtre : tout ce que je peux voir (fil « Global ») */
   owners?: string[];
   ids?: string[];
   community?: string;
@@ -442,7 +450,8 @@ export async function feed(options: FeedOptions = {}): Promise<Post[]> {
   }
   // Repli sur moins de colonnes seulement si l'erreur vient bien d'une colonne absente du SELECT
   // (un filtre « challenge » sur une base sans la colonne échoue aussi : on le laisse remonter)
-  while (r.error && !options.challenge && /column|does not exist|schema cache/i.test(r.error.message) && colset < COLSETS.length - 1) {
+  const missingCol = (msg: string) => /column|does not exist|schema cache/i.test(msg) && !(options.challenge && /challenge/i.test(msg));
+  while (r.error && missingCol(r.error.message) && colset < COLSETS.length - 1) {
     r = await run(COLSETS[++colset]);
   }
   const rows = (check(r) as unknown[]).map((x) => ({ body: '', ...(x as object) })) as (Omit<Post, 'likes' | 'liked' | 'comments' | 'owner'> & {
