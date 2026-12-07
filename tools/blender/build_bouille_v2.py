@@ -8,6 +8,10 @@ Pièces (objets nommés, animées en bloc par le site) :
   head (UV : projection de face, u = x/2 + 0.5, v = z/2 + 0.5), ears, nose, hair_<n>,
   torso, arm_L / arm_R (manche + main, pivot à l'épaule), leg_L / leg_R (jambe + chaussure, pivot à la hanche).
 Chaque pièce porte une couleur de sommets : R = zone (voir ZONES), G = occlusion (1 = à l'air, 0 = au fond d'un creux).
+
+Attention : dans le dépôt, le corps (torso, arm_*, leg_*) et les coiffures 2 à 23 viennent maintenant des modèles
+Hunyuan 3D (tools/hunyuan/README.md). Ce script ne sert plus que pour la tête, les oreilles et le nez : après l'avoir
+relancé, relancer tools/hunyuan/coiffures.py et tools/hunyuan/corps.py (ils gardent head, ears et nose).
 """
 import bpy, bmesh, sys, os, math, json, random
 from mathutils import Vector, Matrix, Quaternion

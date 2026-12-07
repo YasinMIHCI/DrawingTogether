@@ -32,6 +32,11 @@ No text, no labels, no watermark, no logo, no frame, no extra characters.
 ```
 Format 16:9.
 
+## Modèles 3D (Hunyuan 3D)
+Les planches de coiffures (A et B) et la Bouille entière ont été passées dans [Hunyuan 3D](https://3d.hunyuan.tencent.com/)
+(qualité haute, export OBJ). Les trois zips sont à la racine du dépôt ; les coiffures 2 à 23 et le corps du site en sont tirés
+avec `tools/hunyuan/` (voir son README). La planche B contient aussi des « courts ondulés », pas encore dans l'app.
+
 ## Images pour Meshy (`meshy/`)
 Les trois vues de `01-planche-boucles-REFERENCE.webp`, découpées sur fond blanc uni (sans ligne de sol, ombre ni filigrane), 1024 × 1024 :
 `bouille-face.png`, `bouille-profil.png`, `bouille-dos.png`. À importer dans Meshy « Multi-Image to 3D », **la face en premier**.

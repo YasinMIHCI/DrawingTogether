@@ -7,7 +7,8 @@ import META from './bouille-v2.json';
 
 /**
  * Bouille v2 : copie de la Bouille de référence (docs/bouille-refs/01, sculpture Meshy).
- * Modèle : public/models/bouille-v2.glb (tools/blender/build_bouille_v2.py), pièces rigides animées en bloc.
+ * Modèle : public/models/bouille-v2.glb, pièces rigides animées en bloc. Tête, oreilles et nez : tools/blender/build_bouille_v2.py ;
+ * corps et coiffures (public/models/hair-v2) : modèles Hunyuan 3D recalés sur cette tête (tools/hunyuan).
  * Rendu : ombrage doux en deux tons chauds, occlusion cuite (couleurs de sommets), contour brun à épaisseur constante.
  * Repère : unité = rayon de la tête ; centre de la tête en (0, 0, 0) ; la Bouille regarde vers +z.
  */
