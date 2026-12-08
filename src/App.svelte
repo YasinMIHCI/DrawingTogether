@@ -13,6 +13,7 @@
   import { reducedMotion } from './lib/motion.svelte';
   import { auth, initAuth } from './social/auth.svelte';
   import { startSocial } from './social/store.svelte';
+  import { swipeNav } from './lib/swipeNav';
 
   initAuth();
   // Compteurs et messages en direct une fois connecté (Supabase n'est chargé que si un compte existe)
@@ -44,6 +45,21 @@
     c: () => import('./pages/Community.svelte'),
     moderation: () => import('./pages/Moderation.svelte'),
   } as const;
+  // Téléphone : glisser de côté pour passer d'un onglet du bas à l'autre (Accueil, Fil, Messages, Moi)
+  const swipeTabs = {
+    current() {
+      const r = router.route;
+      if (r === 'home') return 0;
+      if (r === 'feed') return 1;
+      if (r === 'messages' && !router.param) return 2;
+      if (r === 'account' || (r === 'u' && !!auth.profile && router.param === auth.profile.username)) return 3;
+      return -1;
+    },
+    target(i: number) {
+      const me = auth.profile ? `#/u/${auth.profile.username}` : '#/account';
+      return ['#/', '#/feed', '#/messages', me][i] ?? null;
+    },
+  };
   const chrome = $derived(router.route !== 'draw' && !appChrome.fullscreen);
   const loader = $derived(router.route === 'home' ? null : pages[router.route]());
 
@@ -71,7 +87,7 @@
 
 {#if chrome}<Sidebar />{/if}
 {#key router.route === 'draw' || router.route === 'u' || router.route === 'post' || router.route === 'c' ? `${router.route}/${router.param}` : router.route}
-  <div class="page" class:chrome class:tiled-bg={chrome} in:fade={{ duration: reducedMotion() ? 0 : 160 }}>
+  <div class="page" class:chrome class:tiled-bg={chrome} use:swipeNav={swipeTabs} in:fade={{ duration: reducedMotion() ? 0 : 160 }}>
     {#if loader}
       {#await loader then mod}
         <mod.default />
