@@ -2,8 +2,14 @@
 const CACHE = 'drawingtogether-__VERSION__';
 const ASSETS = __ASSETS__;
 
+// Nouvelle version : elle attend que la personne touche « Recharger » (bandeau dans le site) au lieu de
+// remplacer l'ancienne en plein dessin. La toute première installation, elle, s'active tout de suite.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'dt-skip-waiting') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
