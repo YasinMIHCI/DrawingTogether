@@ -37,7 +37,7 @@
     editor.setBrush(brushSettings(id), which);
   }
   const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
-  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'wand'];
+  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const selModes: SelectMode[] = ['replace', 'add', 'subtract', 'intersect'];
   const liqModes: LiquifyMode[] = ['push', 'twirlRight', 'twirlLeft', 'pinch', 'expand'];
 </script>
@@ -82,7 +82,7 @@
     </div>
     <MSlider label={t('text.size')} value={s.text.size} min={8} max={400} onchange={(v) => editor.configure('text', { size: Math.round(v) })} />
   {:else if s.tool === 'select'}
-    <div class="m-seg">
+    <div class="m-seg scroll">
       {#each selKinds as k (k)}
         <button aria-pressed={s.sel.kind === k} onclick={() => editor.configure('selectOpts', { kind: k })}>{t(`select.${k}`)}</button>
       {/each}
@@ -92,6 +92,10 @@
     </div>
     {#if s.sel.kind === 'wand'}
       <MSlider label={t('fill.tolerance')} value={s.sel.tolerance} min={0} max={255} onchange={(v) => editor.configure('selectOpts', { tolerance: Math.round(v) })} />
+    {/if}
+    {#if s.sel.kind === 'smart'}
+      <MSlider label={t('select.sensitivity')} value={s.sel.sensitivity} min={0} max={100} onchange={(v) => editor.configure('selectOpts', { sensitivity: Math.round(v) })} />
+      <p class="m-hint">{t('select.smartShort')}</p>
     {/if}
     <div class="m-seg scroll">
       <button onclick={() => editor.selectAll()}>{t('select.all')}</button>

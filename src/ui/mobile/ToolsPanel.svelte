@@ -5,12 +5,13 @@
   import Icon from '../common/Icon.svelte';
   import type { IconName } from '../common/icons';
 
-  export type ToolChoice = ToolId | 'filters' | 'effects';
-  let { tool, onpick }: { tool: ToolId; onpick: (c: ToolChoice) => void } = $props();
+  export type ToolChoice = ToolId | 'filters' | 'effects' | 'smartLasso';
+  let { tool, smart = false, onpick }: { tool: ToolId; smart?: boolean; onpick: (c: ToolChoice) => void } = $props();
 
   const items: { id: ToolChoice; icon: IconName; label: Key }[] = [
     { id: 'transform', icon: 'move', label: 'tools.transform' },
     { id: 'select', icon: 'select', label: 'tools.select' },
+    { id: 'smartLasso', icon: 'smartLasso', label: 'select.smart' },
     { id: 'liquify', icon: 'liquify', label: 'tools.liquify' },
     { id: 'shape', icon: 'shape', label: 'tools.shape' },
     { id: 'filters', icon: 'filters', label: 'tools.filters' },
@@ -25,7 +26,7 @@
 
 <div class="grid">
   {#each items as it (it.id)}
-    <button class:active={it.id === tool} onclick={() => onpick(it.id)}>
+    <button class:active={it.id === 'smartLasso' ? tool === 'select' && smart : it.id === tool && !(it.id === 'select' && smart)} onclick={() => onpick(it.id)}>
       <Icon name={it.icon} size={30} />
       <span>{t(it.label)}</span>
     </button>

@@ -114,7 +114,12 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     tool('eyedropper', 'tools.eyedropper', 'I', 'eyedropper'),
     tool('shape', 'tools.shape', 'U', 'shape'),
     tool('text', 'tools.text', 'T', 'text'),
-    tool('select', 'tools.select', 'M', 'select'),
+    { ...tool('select', 'tools.select', 'M', 'select'), checked: () => e.tool === 'select' && e.selectOpts.kind !== 'smart' },
+    {
+      id: 'tool.smartLasso', label: 'select.smart', keys: ['Shift+M'], icon: 'smartLasso',
+      run: () => (e.configure('selectOpts', { kind: 'smart' }), e.setTool('select')),
+      checked: () => e.tool === 'select' && e.selectOpts.kind === 'smart',
+    },
     tool('transform', 'tools.transform', 'V', 'move'),
     tool('liquify', 'tools.liquify', 'L', 'liquify'),
     { id: 'brush.smaller', label: 'cmd.brushSmaller', keys: ['['], run: () => resize(e, 1 / 1.15) },

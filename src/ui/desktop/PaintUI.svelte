@@ -23,6 +23,7 @@
   import ToolOptionsBar from './ToolOptionsBar.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import LayersDocker from './LayersDocker.svelte';
+  import StudioButtons from './StudioButtons.svelte';
   import StatusBar from './StatusBar.svelte';
   import Dialogs from './Dialogs.svelte';
   import DSlider from './DSlider.svelte';
@@ -73,8 +74,12 @@
     { tool: 'eraser', icon: 'eraser' }, { tool: 'eyedropper', icon: 'eyedropper' }, { tool: 'liquify', icon: 'liquify' },
   ];
   const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
-  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'wand'];
+  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const sizes = [2, 5, 10, 20];
+  const LAYER_MENU = [
+    'layer.new', 'layer.duplicate', 'layer.remove', '-', 'layer.merge', 'layer.up', 'layer.down', '-',
+    'layer.clear', 'layer.visible', 'layer.lock', '-', 'layer.clip', 'layer.alphaLock', 'layer.border',
+  ];
   const VIEW_MENU: MenuEntry[] = [
     'view.fit', 'view.100', 'view.zoomIn', 'view.zoomOut', '-', 'view.rotateLeft', 'view.rotateRight', 'view.resetRotation', 'view.flip', '-',
     'view.reference', 'image.canvasSize', '-', { head: 'menu.theme' }, 'view.theme.auto', 'view.theme.light', 'view.theme.dark',
@@ -296,9 +301,29 @@
               {/snippet}
             </Dropdown>
           {/each}
+          <Dropdown label={t('layers.options')} align="right">
+            {#snippet button()}<span class="small"><Icon name="clip" size={16} />{t('layers.options')} ▾</span>{/snippet}
+            {#snippet children(close)}
+              {#each LAYER_MENU as id, i (i)}
+                {#if id === '-'}<div class="d-mline"></div>
+                {:else}
+                  {@const c = commands[id]}
+                  <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}>
+                    <span class="chk">{#if c.checked}{#if c.checked()}<Icon name="check" size={14} />{/if}{:else if c.icon}<Icon name={c.icon} size={15} />{/if}</span>
+                    {t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}
+                  </button>
+                {/if}
+              {/each}
+            {/snippet}
+          </Dropdown>
         </div>
       </div>
       <h4>{t('p.layers')}</h4>
+    </section>
+    <!-- Atelier : référence, miroir, time-lapse, taille de la toile, aide -->
+    <section>
+      <div class="content studio"><StudioButtons {commands} {tick} labels /></div>
+      <h4>{t('p.studio')}</h4>
     </section>
   </div>
 

@@ -9,6 +9,7 @@ import type { InputPoint } from './brush/sampler';
 import { attachInput } from './input';
 import { render, renderComposite } from './renderer';
 import { addBorder } from './tools/border';
+import { gapForSensitivity, smartLassoMask } from './tools/smartLasso';
 import { createSurface, type Surface } from './canvas';
 import { rgbToHex, hexToRgb } from './color';
 import type { Point } from './geometry';
@@ -24,7 +25,7 @@ import { applyFilter as runFilter, defaultParams, type FilterKind } from './tool
 import { loadProject, type ProjectData } from './project';
 
 export type ToolId = 'brush' | 'eraser' | 'fill' | 'eyedropper' | 'shape' | 'text' | 'select' | 'transform' | 'liquify';
-export type Notice = 'layerLocked' | 'layerHidden' | 'transformEmpty' | 'notYourLayer' | 'sharedLayers' | null;
+export type Notice = 'layerLocked' | 'layerHidden' | 'transformEmpty' | 'notYourLayer' | 'sharedLayers' | 'smartEmpty' | null;
 
 export interface FillOptions {
   /** 0 à 255 */
@@ -37,10 +38,13 @@ export interface FillOptions {
 }
 
 export interface SelectOptions {
-  kind: 'rect' | 'ellipse' | 'lasso' | 'wand';
+  /** smart = lasso dessin : ne garde que le dessin entouré (traits et formes fermées) */
+  kind: 'rect' | 'ellipse' | 'lasso' | 'wand' | 'smart';
   mode: SelectMode;
   /** Baguette magique */
   tolerance: number;
+  /** Lasso dessin, 0 à 100 : 100 = seuls les traits bien fermés comptent ; moins = les petits trous sont fermés. */
+  sensitivity: number;
   source: 'layer' | 'canvas';
 }
 
@@ -77,7 +81,7 @@ export class Editor {
   text: TextOptions = { font: 'sans-serif', size: 64, bold: false, italic: false };
   /** Position (document) où l'utilisateur veut écrire : l'interface affiche une saisie. */
   textRequest: Point | null = null;
-  selectOpts: SelectOptions = { kind: 'rect', mode: 'replace', tolerance: 32, source: 'layer' };
+  selectOpts: SelectOptions = { kind: 'rect', mode: 'replace', tolerance: 32, sensitivity: 60, source: 'layer' };
   liquifyOpts: LiquifyOptions = { mode: 'push', size: 80, strength: 0.6 };
   selection: Selection;
   transform: TransformController;
@@ -532,7 +536,7 @@ export class Editor {
           const pts = this.selectDraft.points;
           for (const q of points) {
             const d = this.toDocPoint(q);
-            if (this.selectOpts.kind === 'lasso') pts.push(d);
+            if (this.selectOpts.kind === 'lasso' || this.selectOpts.kind === 'smart') pts.push(d);
             else pts[1] = d;
           }
           this.requestRender();
@@ -824,6 +828,15 @@ export class Editor {
     let mask: Uint8Array | null = null;
     if (this.selectOpts.kind === 'lasso') {
       if (d.points.length > 3) mask = polygonMask(d.points, w, h);
+    } else if (this.selectOpts.kind === 'smart') {
+      if (d.points.length > 3) {
+        mask = this.smartLasso(polygonMask(d.points, w, h));
+        if (!mask) {
+          this.notice = 'smartEmpty';
+          this.changed();
+          return;
+        }
+      }
     } else if (Math.abs(b.x - a.x) >= 1 && Math.abs(b.y - a.y) >= 1) {
       mask = rasterMask(w, h, (ctx) => {
         ctx.beginPath();
@@ -842,6 +855,22 @@ export class Editor {
       return;
     }
     this.setSelection(combineMasks(this.selection.mask, mask, d.mode));
+  }
+
+  /** Lasso dessin : dans le lasso, seulement les traits et ce qu'ils enferment (voir smartLasso.ts). */
+  private smartLasso(lasso: Uint8Array): Uint8Array | null {
+    // Tout le dessin visible (les traits sont souvent sur un autre calque que la couleur)
+    const { width: w, height: h } = this.doc;
+    this.temp ??= createSurface(w, h);
+    this.temp.ctx.clearRect(0, 0, w, h);
+    renderComposite(this.temp.ctx, this.doc, false);
+    const data = this.temp.ctx.getImageData(0, 0, w, h);
+    const mask = smartLassoMask(data.data, w, h, lasso, gapForSensitivity(this.selectOpts.sensitivity, w, h));
+    if (!mask) return null;
+    // +1 px : couvre le bord adouci des traits, sans sortir du lasso
+    const grown = dilate(mask, w, h, 1);
+    for (let i = 0; i < grown.length; i++) grown[i] &= lasso[i];
+    return grown;
   }
 
   private magicWand(p: Point, mode: SelectMode): void {
@@ -1110,7 +1139,7 @@ export class Editor {
     if (draft) {
       const path = new Path2D();
       const [p, q] = draft.points;
-      if (this.selectOpts.kind === 'lasso') {
+      if (this.selectOpts.kind === 'lasso' || this.selectOpts.kind === 'smart') {
         draft.points.forEach((pt, i) => (i ? path.lineTo(pt.x, pt.y) : path.moveTo(pt.x, pt.y)));
         path.closePath();
       } else if (this.selectOpts.kind === 'ellipse') {

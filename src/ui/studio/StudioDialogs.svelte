@@ -141,6 +141,7 @@
         <h2>{t('help.title')}</h2>
         <dl>
           <dt>{t('m.gestures')}</dt><dd>{t('m.gesturesText')}</dd>
+          <dt>{t('select.smart')}</dt><dd>{t('select.smartHint')}</dd>
           <dt>{t('layers.clip')}</dt><dd>{t('help.clip')}</dd>
           <dt>{t('layers.alphaLock')}</dt><dd>{t('help.alphaLock')}</dd>
           <dt>{t('ref.title')}</dt><dd>{t('help.reference')}</dd>

@@ -35,7 +35,7 @@
   const brushName = $derived(isCustomBrush(id) ? brushPrefs.custom[id].name : t(`brushes.${id}` as Key));
   const pct = (v: number) => Math.round(v * 100);
   const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
-  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'wand'];
+  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const selModes: SelectMode[] = ['replace', 'add', 'subtract', 'intersect'];
   const liqModes: LiquifyMode[] = ['push', 'twirlRight', 'twirlLeft', 'pinch', 'expand'];
 </script>
@@ -92,7 +92,12 @@
     {#if s.sel.kind === 'wand'}
       <DSlider label={t('fill.tolerance')} value={s.sel.tolerance} min={0} max={255} width={80} onchange={(v) => editor.configure('selectOpts', { tolerance: Math.round(v) })} />
     {/if}
-    <span class="d-label">{t('select.hint')}</span>
+    {#if s.sel.kind === 'smart'}
+      <span title={t('select.smartHint')}><DSlider label={t('select.sensitivity')} value={s.sel.sensitivity} min={0} max={100} width={90} unit="%" onchange={(v) => editor.configure('selectOpts', { sensitivity: Math.round(v) })} /></span>
+      <span class="d-label" title={t('select.smartHint')}>{t('select.smartShort')}</span>
+    {:else}
+      <span class="d-label">{t('select.hint')}</span>
+    {/if}
   {:else if s.tool === 'transform'}
     <button class="d-ibtn" onclick={() => (editor.transform.flip(true), editor.notify())} disabled={!s.transforming} title={t('transform.flipH')} aria-label={t('transform.flipH')}><Icon name="flipH" size={18} /></button>
     <button class="d-ibtn" onclick={() => (editor.transform.flip(false), editor.notify())} disabled={!s.transforming} title={t('transform.flipV')} aria-label={t('transform.flipV')}><Icon name="flipV" size={18} /></button>

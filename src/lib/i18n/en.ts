@@ -1043,4 +1043,11 @@ export const en: Dict = {
   'help.reference': "A small window with an image to copy. Move it by its bar, resize it from the corner, and pick colors from it with the eyedropper.",
   'help.timelapse': "Every drawing in your gallery records its own time-lapse. Export it from the “…” menu or File.",
   'help.flip': "See your drawing in a mirror to spot proportion mistakes (the drawing itself doesn't change).",
+  'select.smart': "Drawing lasso",
+  'select.sensitivity': "Sensitivity",
+  'select.smartHint': "Circle part of your drawing: only the lines and the areas they enclose get selected, so you can color without going over. High sensitivity = only fully closed shapes; lower = lines left slightly open also count as closed.",
+  'select.smartShort': "Circle the drawing · high = closed shapes only, low = small gaps allowed",
+  'notice.smartEmpty': "No drawing inside the lasso. Circle some lines, or lower the sensitivity.",
+  'p.studio': "Studio",
+  'layers.options': "Layer options",
 };

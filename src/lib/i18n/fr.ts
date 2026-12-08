@@ -1041,4 +1041,11 @@ export const fr = {
   'help.reference': "Une petite fenêtre avec une image à copier. Déplacez-la par sa barre, agrandissez-la par le coin, et prenez-y des couleurs avec la pipette.",
   'help.timelapse': "Chaque dessin de la galerie enregistre son time-lapse tout seul. Exportez-le depuis le menu « … » ou Fichier.",
   'help.flip': "Regardez votre dessin dans un miroir pour repérer les défauts de proportions (le dessin lui-même ne change pas).",
+  'select.smart': "Lasso dessin",
+  'select.sensitivity': "Sensibilité",
+  'select.smartHint': "Entourez une partie du dessin : seuls les traits et les zones qu'ils ferment sont sélectionnés, pour colorier sans déborder. Sensibilité haute = seulement les formes bien fermées ; plus basse = les traits laissés un peu ouverts comptent aussi comme fermés.",
+  'select.smartShort': "Entourez le dessin · forte = formes bien fermées, faible = petits trous acceptés",
+  'notice.smartEmpty': "Aucun dessin dans le lasso. Entourez des traits, ou baissez la sensibilité.",
+  'p.studio': "Atelier",
+  'layers.options': "Options du calque",
 } as const;
