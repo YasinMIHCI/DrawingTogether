@@ -72,6 +72,8 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'image.flipV', label: 'cmd.flipV', icon: 'flipV', run: () => quickTransform(e, (t) => t.flip(false)) },
     { id: 'image.rotateLeft', label: 'cmd.rotateLeft', icon: 'rotateLeft', run: () => quickTransform(e, (t) => t.rotate90(-1)) },
     { id: 'image.rotateRight', label: 'cmd.rotateRight', icon: 'rotateRight', run: () => quickTransform(e, (t) => t.rotate90(1)) },
+    { id: 'image.scale', label: 'is.menu', icon: 'scaleImage', run: () => openDialog('imageSize'), enabled: () => !e.sharedLayers },
+    { id: 'image.crop', label: 'img.crop', icon: 'crop', run: () => e.cropToSelection(), enabled: () => e.selection.active && !e.sharedLayers },
     { id: 'image.canvasSize', label: 'cs.menu', icon: 'canvasSize', run: () => openDialog('canvasSize'), enabled: () => !e.sharedLayers },
     // Calque
     { id: 'layer.new', label: 'layers.add', keys: ['Insert', 'Mod+Shift+L'], icon: 'plus', run: () => e.addLayer() },
@@ -85,11 +87,14 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'layer.lock', label: 'layers.lock', icon: 'lock', run: () => e.setLayerProps(e.doc.activeId, { locked: !e.doc.active.locked }), checked: () => e.doc.active.locked },
     { id: 'layer.clip', label: 'layers.clip', icon: 'clip', run: () => e.setLayerProps(e.doc.activeId, { clip: !e.doc.active.clip }), checked: () => e.doc.active.clip, enabled: () => e.doc.indexOf(e.doc.activeId) > 0 && !e.sharedLayers },
     { id: 'layer.alphaLock', label: 'layers.alphaLock', icon: 'alphaLock', run: () => e.setLayerProps(e.doc.activeId, { alphaLock: !e.doc.active.alphaLock }), checked: () => e.doc.active.alphaLock },
+    { id: 'layer.flatten', label: 'layers.flatten', icon: 'flatten', run: () => e.flatten(), enabled: () => e.doc.layers.length > 1 && !e.sharedLayers },
     { id: 'layer.border', label: 'border.menu', icon: 'border', run: () => openDialog('border') },
     // Sélection
     { id: 'select.all', label: 'select.all', keys: ['Mod+A'], displayOnly: true, run: () => e.selectAll() },
     { id: 'select.none', label: 'select.none', keys: ['Mod+Shift+A', 'Mod+D'], displayOnly: true, run: () => e.deselect(), enabled: () => e.selection.active },
     { id: 'select.invert', label: 'select.invert', keys: ['Mod+Shift+I'], displayOnly: true, run: () => e.invertSelection() },
+    { id: 'select.layer', label: 'select.layer', run: () => e.selectLayerContent() },
+    { id: 'select.modify', label: 'sm.menu', run: () => openDialog('selectModify'), enabled: () => e.selection.active },
     // Affichage
     { id: 'view.fit', label: 'draw.fit', keys: ['Mod+0'], icon: 'fit', run: () => e.fit() },
     { id: 'view.100', label: 'draw.zoom100', keys: ['Mod+1'], run: () => e.setZoom(1) },
@@ -99,6 +104,10 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'view.rotateRight', label: 'cmd.viewRotateRight', keys: ['6'], icon: 'rotateRight', run: () => e.setRotation(e.view.rotation + ROT) },
     { id: 'view.resetRotation', label: 'draw.resetRotation', keys: ['5'], run: () => e.setRotation(0) },
     { id: 'view.flip', label: 'view.flip', keys: ['H'], icon: 'flipH', run: () => e.flipView(), checked: () => e.viewFlipped },
+    { id: 'view.symX', label: 'sym.x', keys: ['Shift+S'], icon: 'symmetry', run: () => e.configure('symmetry', { x: !e.symmetry.x }), checked: () => e.symmetry.x },
+    { id: 'view.symY', label: 'sym.y', run: () => e.configure('symmetry', { y: !e.symmetry.y }), checked: () => e.symmetry.y },
+    { id: 'view.grid', label: 'grid.toggle', keys: ["Mod+'"], icon: 'grid', run: () => e.configure('grid', { on: !e.grid.on }), checked: () => e.grid.on },
+    { id: 'view.gridSize', label: 'grid.size', run: () => openDialog('grid') },
     { id: 'view.reference', label: 'ref.menu', keys: ['R'], icon: 'reference', run: () => toggleReference(), checked: () => studio.referenceOpen },
     { id: 'view.panels', label: 'cmd.togglePanels', keys: ['Tab'], icon: 'sidebar', run: () => ui.togglePanels() },
     ...(['auto', 'light', 'dark'] as ThemePreference[]).map((t): Command => ({
@@ -122,6 +131,7 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     },
     tool('transform', 'tools.transform', 'V', 'move'),
     tool('liquify', 'tools.liquify', 'L', 'liquify'),
+    tool('gradient', 'tools.gradient', 'Shift+G', 'gradient'),
     { id: 'brush.smaller', label: 'cmd.brushSmaller', keys: ['['], run: () => resize(e, 1 / 1.15) },
     { id: 'brush.bigger', label: 'cmd.brushBigger', keys: [']'], run: () => resize(e, 1.15) },
     // Aide

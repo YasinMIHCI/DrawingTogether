@@ -11,7 +11,10 @@
   import { openDialog, studio, toggleReference } from '../studio/studio.svelte';
 
   let { editor, files, tick, onclose }: { editor: Editor; files: FileActions; tick: number; onclose: () => void } = $props();
-  const s = $derived((void tick, { bg: editor.doc.background, sel: editor.selection.active, clip: editor.hasClipboard, flipped: editor.viewFlipped }));
+  const s = $derived((void tick, {
+    bg: editor.doc.background, sel: editor.selection.active, clip: editor.hasClipboard, flipped: editor.viewFlipped,
+    symX: editor.symmetry.x, symY: editor.symmetry.y, grid: editor.grid.on,
+  }));
   const uis: UiPreference[] = ['auto', 'mobile', 'krita', 'paint'];
   const run = (f: () => void) => () => {
     f();
@@ -23,9 +26,16 @@
   const rows = $derived<Row[]>([
     { icon: 'export', label: 'file.exportPng', run: run(() => files.exportImage('png')) },
     ...(files.timelapse ? [{ icon: 'film' as IconName, label: 'tl.menu' as Key, run: run(() => openDialog('timelapse')) }] : []),
+    { icon: 'symmetry', label: 'sym.x', on: s.symX, run: () => editor.configure('symmetry', { x: !s.symX }) },
+    { icon: 'symmetry', label: 'sym.y', on: s.symY, run: () => editor.configure('symmetry', { y: !s.symY }) },
+    { icon: 'grid', label: 'grid.toggle', on: s.grid, run: () => editor.configure('grid', { on: !s.grid }) },
     { icon: 'flipH', label: 'view.flip', on: s.flipped, run: () => editor.flipView() },
     { icon: 'reference', label: 'ref.menu', on: studio.referenceOpen, run: run(() => toggleReference()) },
-    ...(editor.sharedLayers ? [] : [{ icon: 'canvasSize' as IconName, label: 'cs.menu' as Key, run: run(() => openDialog('canvasSize')) }]),
+    ...(editor.sharedLayers ? [] : [
+      { icon: 'canvasSize' as IconName, label: 'cs.menu' as Key, run: run(() => openDialog('canvasSize')) },
+      { icon: 'scaleImage' as IconName, label: 'is.menu' as Key, run: run(() => openDialog('imageSize')) },
+      ...(s.sel ? [{ icon: 'crop' as IconName, label: 'img.crop' as Key, run: run(() => editor.cropToSelection()) }] : []),
+    ]),
     { icon: 'gear', label: 'menu.preferences', run: run(() => navigate('settings')) },
     { icon: 'monitor', label: 'm.studioMode', hint: 'm.studioModeHint', run: run(() => (settings.ui = 'krita')) },
     { icon: 'help', label: 'help.title', run: run(() => openDialog('help')) },

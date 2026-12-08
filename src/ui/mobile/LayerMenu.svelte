@@ -31,6 +31,7 @@
     { icon: 'arrowUp', label: 'layers.up', disabled: s.index >= s.count - 1, run: () => editor.moveLayer(s.l.id, 1) },
     { icon: 'arrowDown', label: 'layers.down', disabled: s.index <= 0, run: () => editor.moveLayer(s.l.id, -1) },
     { icon: 'eraser', label: 'layers.clear', disabled: s.l.locked, run: () => editor.clearLayer() },
+    { icon: 'flatten', label: 'layers.flatten', disabled: s.count <= 1 || editor.sharedLayers, run: () => editor.flatten() },
     { icon: 'trash', label: 'layers.remove', disabled: s.count <= 1, danger: true, run: () => editor.removeLayer() },
   ]);
 </script>

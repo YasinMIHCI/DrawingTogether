@@ -10,6 +10,10 @@
   const MAX_SIDE = 8192;
   const MAX_PIXELS = 4096 * 4096;
   const close = () => (studio.dialog = null);
+  // L'éditeur n'est pas réactif : on relit son état à chaque changement
+  let tick = $state(0);
+  $effect(() => editor.subscribe(() => tick++));
+  const grid = $derived((void tick, { ...editor.grid }));
 
   // --- Taille de la toile ---
   let width = $state(0);
@@ -40,6 +44,39 @@
     editor.fit();
     close();
   }
+
+  // --- Taille de l'image (étirer) ---
+  let sw = $state(0);
+  let sh = $state(0);
+  let scaleRatio = $state(true);
+  $effect(() => {
+    if (studio.dialog === 'imageSize') {
+      sw = editor.doc.width;
+      sh = editor.doc.height;
+      scaleRatio = true;
+    }
+  });
+  const scaleValid = $derived(sw >= 16 && sh >= 16 && sw <= MAX_SIDE && sh <= MAX_SIDE && sw * sh <= MAX_PIXELS);
+  function setSW(v: number) {
+    sw = v;
+    if (scaleRatio && v > 0) sh = Math.round(v / ratio);
+  }
+  function setSH(v: number) {
+    sh = v;
+    if (scaleRatio && v > 0) sw = Math.round(v * ratio);
+  }
+  function setPercent(p: number) {
+    sw = Math.round((editor.doc.width * p) / 100);
+    sh = Math.round((editor.doc.height * p) / 100);
+  }
+  function applyScale() {
+    if (!scaleValid) return;
+    editor.scaleImage(sw, sh);
+    close();
+  }
+
+  // --- Agrandir / réduire la sélection ---
+  let growPx = $state(4);
 
   // --- Bordure ---
   let borderSize = $state(6);
@@ -106,6 +143,50 @@
           <button class="primary" disabled={!sizeValid} onclick={applySize}>{t('cs.apply')}</button>
         </div>
       </div>
+    {:else if studio.dialog === 'imageSize'}
+      <div class="dialog" role="dialog" aria-label={t('is.title')}>
+        <h2>{t('is.title')}</h2>
+        <p class="note">{t('is.text')}</p>
+        <div class="presets">
+          {#each [50, 75, 150, 200] as p (p)}<button onclick={() => setPercent(p)}>{p} %</button>{/each}
+        </div>
+        <div class="size">
+          <label>{t('newdoc.width')}<input type="number" min="16" max={MAX_SIDE} value={sw} oninput={(e) => setSW(+e.currentTarget.value)} /></label>
+          <span>×</span>
+          <label>{t('newdoc.height')}<input type="number" min="16" max={MAX_SIDE} value={sh} oninput={(e) => setSH(+e.currentTarget.value)} /></label>
+        </div>
+        <label class="check"><input type="checkbox" bind:checked={scaleRatio} /> {t('cs.keepRatio')}</label>
+        {#if !scaleValid}<p class="note warn">{t('newdoc.tooBig')}</p>{/if}
+        <p class="note">{t('cs.history')}</p>
+        <div class="actions">
+          <button onclick={close}>{t('newdoc.cancel')}</button>
+          <button class="primary" disabled={!scaleValid} onclick={applyScale}>{t('cs.apply')}</button>
+        </div>
+      </div>
+    {:else if studio.dialog === 'selectModify'}
+      <div class="dialog" role="dialog" aria-label={t('sm.title')}>
+        <h2>{t('sm.title')}</h2>
+        <label class="range">
+          <span>{t('sm.amount')} <b>{growPx} px</b></span>
+          <input type="range" min="1" max="100" bind:value={growPx} />
+        </label>
+        <div class="actions">
+          <button onclick={close}>{t('m.close')}</button>
+          <button onclick={() => editor.growSelection(-growPx)}>{t('sm.shrink')}</button>
+          <button class="primary" onclick={() => editor.growSelection(growPx)}>{t('sm.grow')}</button>
+        </div>
+      </div>
+    {:else if studio.dialog === 'grid'}
+      <div class="dialog" role="dialog" aria-label={t('grid.title')}>
+        <h2>{t('grid.title')}</h2>
+        <label class="check"><input type="checkbox" checked={grid.on} onchange={(e) => editor.configure('grid', { on: e.currentTarget.checked })} /> {t('grid.toggle')}</label>
+        <label class="range">
+          <span>{t('grid.size')} <b>{grid.size} px</b></span>
+          <input type="range" min="10" max="500" step="10" value={grid.size} oninput={(e) => editor.configure('grid', { size: +e.currentTarget.value, on: true })} />
+        </label>
+        <p class="note">{t('grid.text')}</p>
+        <div class="actions"><button class="primary" onclick={close}>{t('m.close')}</button></div>
+      </div>
     {:else if studio.dialog === 'border'}
       <div class="dialog" role="dialog" aria-label={t('border.title')}>
         <h2>{t('border.title')}</h2>
@@ -142,6 +223,8 @@
         <dl>
           <dt>{t('m.gestures')}</dt><dd>{t('m.gesturesText')}</dd>
           <dt>{t('select.smart')}</dt><dd>{t('select.smartHint')}</dd>
+          <dt>{t('sym.title')}</dt><dd>{t('help.symmetry')}</dd>
+          <dt>{t('tools.gradient')}</dt><dd>{t('help.gradient')}</dd>
           <dt>{t('layers.clip')}</dt><dd>{t('help.clip')}</dd>
           <dt>{t('layers.alphaLock')}</dt><dd>{t('help.alphaLock')}</dd>
           <dt>{t('ref.title')}</dt><dd>{t('help.reference')}</dd>
@@ -166,6 +249,7 @@
   .size label { display: grid; gap: 4px; flex: 1; font-size: 0.85rem; color: var(--ink-soft); }
   input[type='number'] { font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-width: 0; }
   .check { display: flex; align-items: center; gap: 8px; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
   .anchor-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .anchor { display: grid; grid-template-columns: repeat(3, 30px); gap: 4px; }
   .anchor button { min-height: 30px; padding: 0; border-radius: 6px; }

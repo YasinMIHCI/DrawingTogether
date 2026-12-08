@@ -2,7 +2,7 @@
  * Options « atelier » communes aux trois interfaces (mobile, Krita, Paint) :
  * image de référence flottante et fenêtres (taille de la toile, bordure, time-lapse, aide).
  */
-export type StudioDialog = 'canvasSize' | 'border' | 'timelapse' | 'help';
+export type StudioDialog = 'canvasSize' | 'imageSize' | 'selectModify' | 'grid' | 'border' | 'timelapse' | 'help';
 
 export const studio = $state<{ dialog: StudioDialog | null; reference: string | null; referenceOpen: boolean }>({
   dialog: null,

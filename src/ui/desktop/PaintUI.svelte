@@ -72,17 +72,18 @@
   const smallTools: { tool: ToolId; icon: IconName }[] = [
     { tool: 'brush', icon: 'brush' }, { tool: 'fill', icon: 'fill' }, { tool: 'text', icon: 'text' },
     { tool: 'eraser', icon: 'eraser' }, { tool: 'eyedropper', icon: 'eyedropper' }, { tool: 'liquify', icon: 'liquify' },
+    { tool: 'gradient', icon: 'gradient' },
   ];
   const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
   const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const sizes = [2, 5, 10, 20];
   const LAYER_MENU = [
     'layer.new', 'layer.duplicate', 'layer.remove', '-', 'layer.merge', 'layer.up', 'layer.down', '-',
-    'layer.clear', 'layer.visible', 'layer.lock', '-', 'layer.clip', 'layer.alphaLock', 'layer.border',
+    'layer.clear', 'layer.visible', 'layer.lock', '-', 'layer.clip', 'layer.alphaLock', 'layer.border', '-', 'layer.flatten',
   ];
   const VIEW_MENU: MenuEntry[] = [
     'view.fit', 'view.100', 'view.zoomIn', 'view.zoomOut', '-', 'view.rotateLeft', 'view.rotateRight', 'view.resetRotation', 'view.flip', '-',
-    'view.reference', 'image.canvasSize', '-', { head: 'menu.theme' }, 'view.theme.auto', 'view.theme.light', 'view.theme.dark',
+    'view.symX', 'view.symY', 'view.grid', 'view.gridSize', '-', 'view.reference', 'image.scale', 'image.crop', 'image.canvasSize', '-', { head: 'menu.theme' }, 'view.theme.auto', 'view.theme.light', 'view.theme.dark',
     { head: 'menu.interface' }, 'view.ui.auto', 'view.ui.krita', 'view.ui.paint', 'view.ui.mobile', '-', 'help.studio', 'help.shortcuts', 'help.settings',
   ];
   function setSelect(kind: SelectOptions['kind']) {
@@ -94,7 +95,7 @@
     editor.setTool('shape');
   }
   const swatches = $derived(activePalette().colors.slice(0, 20));
-  const needsOptions = $derived(['fill', 'text', 'select', 'transform', 'liquify', 'shape'].includes(s.tool));
+  const needsOptions = $derived(['fill', 'text', 'select', 'transform', 'liquify', 'shape', 'gradient'].includes(s.tool));
   const brushName = (id: string) => (isCustomBrush(id) ? brushPrefs.custom[id].name : t(`brushes.${id}` as Key));
 </script>
 
@@ -157,9 +158,9 @@
               <button class="d-mitem" onclick={() => (close(), setSelect(k))}><span class="chk">{#if s.sel === k}<Icon name="check" size={14} />{/if}</span>{t(`select.${k}`)}</button>
             {/each}
             <div class="d-mline"></div>
-            {#each ['select.all', 'select.none', 'select.invert', 'edit.clear'] as id (id)}
+            {#each ['select.all', 'select.none', 'select.invert', 'select.layer', 'select.modify', 'edit.clear'] as id (id)}
               {@const c = commands[id]}
-              <button class="d-mitem" onclick={() => (close(), c.run())}><span class="chk"></span>{t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}</button>
+              <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}><span class="chk"></span>{t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}</button>
             {/each}
           {/snippet}
         </Dropdown>
@@ -358,7 +359,7 @@
   .on { background: var(--d-accent-soft); color: var(--d-accent); }
   .stack { display: grid; gap: 2px; }
   .small { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 4px; white-space: nowrap; cursor: pointer; }
-  .tools { display: grid; grid-template-columns: repeat(3, 30px); gap: 2px; align-content: center; }
+  .tools { display: grid; grid-template-columns: repeat(4, 30px); gap: 2px; align-content: center; }
   .shapes { flex-wrap: nowrap; }
   .brushbtn { min-width: 110px; }
   .bp { width: 96px; background: #fff; border-radius: 4px; }

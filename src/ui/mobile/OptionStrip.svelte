@@ -8,6 +8,7 @@
   import { t } from '../../lib/i18n/t.svelte';
   import Icon from '../common/Icon.svelte';
   import MSlider from './MSlider.svelte';
+  import { openDialog } from '../studio/studio.svelte';
   import { CHECKER, formatSize, posToSize, sizeToPos } from './sliders';
 
   /** Réglages rapides de l'outil actif, au-dessus de la barre du bas. */
@@ -23,6 +24,7 @@
       text: { ...editor.text },
       sel: { ...editor.selectOpts },
       liq: { ...editor.liquifyOpts },
+      grad: { ...editor.gradient },
       hasSelection: editor.selection.active,
       hasClipboard: editor.hasClipboard,
       transforming: editor.transform.active,
@@ -105,6 +107,8 @@
       <button onclick={() => editor.cut()}>{t('select.cut')}</button>
       <button onclick={() => editor.paste()} disabled={!s.hasClipboard}>{t('select.paste')}</button>
       <button onclick={() => editor.deleteSelection()}>{t('select.delete')}</button>
+      <button onclick={() => editor.selectLayerContent()}>{t('select.layer')}</button>
+      <button onclick={() => openDialog('selectModify')} disabled={!s.hasSelection}>{t('sm.menu')}</button>
     </div>
   {:else if s.tool === 'transform'}
     <div class="m-row icons">
@@ -118,6 +122,15 @@
     </div>
     <label class="check"><input type="checkbox" checked={s.proportional}
       onchange={(e) => ((editor.transform.proportional = e.currentTarget.checked), editor.notify())} /> {t('transform.proportional')}</label>
+  {:else if s.tool === 'gradient'}
+    <div class="m-seg scroll">
+      <button aria-pressed={s.grad.kind === 'linear'} onclick={() => editor.configure('gradient', { kind: 'linear' })}>{t('grad.linear')}</button>
+      <button aria-pressed={s.grad.kind === 'radial'} onclick={() => editor.configure('gradient', { kind: 'radial' })}>{t('grad.radial')}</button>
+      <button aria-pressed={s.grad.toTransparent} onclick={() => editor.configure('gradient', { toTransparent: true })}>{t('grad.toTransparent')}</button>
+      <button aria-pressed={!s.grad.toTransparent} onclick={() => editor.configure('gradient', { toTransparent: false })}>{t('grad.toSecondary')}</button>
+    </div>
+    <MSlider label={t('fill.opacity')} value={s.grad.opacity * 100} min={1} max={100} onchange={(v) => editor.configure('gradient', { opacity: v / 100 })} />
+    <p class="m-hint">{t('grad.hint')}</p>
   {:else if s.tool === 'liquify'}
     <div class="m-seg">
       {#each liqModes as m (m)}

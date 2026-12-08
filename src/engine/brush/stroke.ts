@@ -47,6 +47,8 @@ export class StrokeRenderer {
   private smallTmp = new TempSurface();
   private clipTmp = new TempSurface();
   private selection: HTMLCanvasElement | null = null;
+  /** Symétrie : chaque tampon est aussi dessiné en miroir (axe vertical `x`, horizontal `y`, au centre de la toile). */
+  symmetry = { x: false, y: false };
 
   constructor(private readonly width: number, private readonly height: number) {}
 
@@ -251,8 +253,25 @@ export class StrokeRenderer {
       const x = d.x + m.ox * d.size;
       const y = d.y + m.oy * d.size;
       ctx.globalAlpha = Math.min(1, d.alpha * m.alpha * Math.min(1, raw));
-      drawTip(ctx, getTip(s.tip, s.hardness, size, color, m.variant), x, y, size, m.angle, s.roundness);
+      const tip = getTip(s.tip, s.hardness, size, color, m.variant);
+      drawTip(ctx, tip, x, y, size, m.angle, s.roundness);
       this.touch(x, y, size);
+      // Copies en miroir (une réflexion inverse l'angle de la pointe ; deux réflexions le gardent)
+      const { x: sx, y: sy } = this.symmetry;
+      const mx = this.width - x;
+      const my = this.height - y;
+      if (sx) {
+        drawTip(ctx, tip, mx, y, size, -m.angle, s.roundness);
+        this.touch(mx, y, size);
+      }
+      if (sy) {
+        drawTip(ctx, tip, x, my, size, -m.angle, s.roundness);
+        this.touch(x, my, size);
+      }
+      if (sx && sy) {
+        drawTip(ctx, tip, mx, my, size, m.angle, s.roundness);
+        this.touch(mx, my, size);
+      }
     }
     ctx.globalAlpha = 1;
   }

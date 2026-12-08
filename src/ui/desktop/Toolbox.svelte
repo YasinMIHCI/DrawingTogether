@@ -7,7 +7,7 @@
   import { formatKeys, type Command } from './commands';
 
   let { editor, tick, commands, oncolor }: { editor: Editor; tick: number; commands: Record<string, Command>; oncolor?: () => void } = $props();
-  const tools = ['brush', 'eraser', 'fill', 'eyedropper', 'shape', 'text', 'select', 'smartLasso', 'transform', 'liquify'];
+  const tools = ['brush', 'eraser', 'fill', 'eyedropper', 'shape', 'text', 'select', 'smartLasso', 'transform', 'liquify', 'gradient'];
   const color = $derived((void tick, editor.color));
   const current = $derived((void tick, editor.tool));
   // Le lasso dessin est l'outil de sélection avec un réglage : chaque bouton dit s'il est actif

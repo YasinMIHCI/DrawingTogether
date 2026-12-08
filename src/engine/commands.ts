@@ -1,6 +1,7 @@
 import type { Command } from './history';
 import type { Rect } from './geometry';
 import { createSurface } from './canvas';
+import { drawLayers } from './renderer';
 import { compositeOp, type DrawingDocument, type Layer, type LayerProps } from './layers';
 
 /**
@@ -192,6 +193,30 @@ export class MergeDown implements Command {
     this.lower.surface.ctx.putImageData(this.before!, 0, 0);
     this.doc.insert(this.upper, this.index);
     this.doc.activeId = this.upper.id;
+  }
+}
+
+/** Aplatit l'image : un seul calque avec le rendu de tous les calques visibles (fond non compris). */
+export class FlattenImage implements Command {
+  readonly label = 'flatten';
+  readonly bytes: number;
+  private readonly before: Layer[];
+  private readonly beforeActive: number;
+  private readonly flat: Layer;
+  constructor(private readonly doc: DrawingDocument) {
+    this.before = [...doc.layers];
+    this.beforeActive = doc.activeId;
+    this.flat = doc.createLayer();
+    drawLayers(this.flat.surface.ctx, doc, 0, doc.layers.length);
+    this.bytes = doc.width * doc.height * 4 * (doc.layers.length + 1);
+  }
+  redo(): void {
+    this.doc.layers = [this.flat];
+    this.doc.activeId = this.flat.id;
+  }
+  undo(): void {
+    this.doc.layers = [...this.before];
+    this.doc.activeId = this.beforeActive;
   }
 }
 

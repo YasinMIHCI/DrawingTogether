@@ -18,6 +18,7 @@
     { id: 'brush', icon: 'brush', label: 'tools.brush' },
     { id: 'eraser', icon: 'eraser', label: 'tools.eraser' },
     { id: 'fill', icon: 'fill', label: 'tools.fill' },
+    { id: 'gradient', icon: 'gradient', label: 'tools.gradient' },
     { id: 'eyedropper', icon: 'eyedropper', label: 'tools.eyedropper' },
     { id: 'effects', icon: 'effect', label: 'tools.effects' },
     { id: 'text', icon: 'text', label: 'tools.text' },

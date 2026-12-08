@@ -3,9 +3,9 @@
   import Icon from '../common/Icon.svelte';
   import { formatKeys, type Command } from './commands';
 
-  /** Options d'atelier toujours visibles (bureau) : référence, miroir, time-lapse, taille de la toile, aide. */
+  /** Options d'atelier toujours visibles (bureau) : symétrie, grille, référence, miroir, time-lapse, taille de la toile, aide. */
   let { commands, tick, labels = false }: { commands: Record<string, Command>; tick: number; labels?: boolean } = $props();
-  const ids = ['view.reference', 'view.flip', 'file.timelapse', 'image.canvasSize', 'help.studio'];
+  const ids = ['view.symX', 'view.grid', 'view.reference', 'view.flip', 'file.timelapse', 'image.canvasSize', 'help.studio'];
   const items = $derived(
     (void tick,
     ids.map((id) => {

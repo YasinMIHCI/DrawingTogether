@@ -10,6 +10,7 @@
   import Icon from '../common/Icon.svelte';
   import { tweakActiveBrush } from '../brushActions';
   import DSlider from './DSlider.svelte';
+  import { openDialog } from '../studio/studio.svelte';
 
   /** Options de l'outil actif, en ligne. `brushes` : afficher les réglages du pinceau (Krita). */
   let { editor, tick, brushes = true }: { editor: Editor; tick: number; brushes?: boolean } = $props();
@@ -23,6 +24,8 @@
       text: { ...editor.text },
       sel: { ...editor.selectOpts },
       liq: { ...editor.liquifyOpts },
+      grad: { ...editor.gradient },
+      sym: { ...editor.symmetry },
       hasSelection: editor.selection.active,
       hasClipboard: editor.hasClipboard,
       transforming: editor.transform.active,
@@ -50,7 +53,12 @@
       <DSlider label={t('brush.flow')} value={pct(b.flow)} min={1} max={100} unit="%" width={80} onchange={(v) => tweakActiveBrush(editor, { flow: v / 100 })} />
       <DSlider label={t('brush.smoothing')} value={pct(b.smoothing)} min={0} max={95} unit="%" width={80} onchange={(v) => tweakActiveBrush(editor, { smoothing: v / 100 })} />
       <label class="chk"><input type="checkbox" checked={b.pressureSize} onchange={(e) => tweakActiveBrush(editor, { pressureSize: e.currentTarget.checked })} /> {t('brush.pressureSize')}</label>
+      <span class="d-sep"></span>
     {/if}
+    <!-- Symétrie : visible dès qu'on dessine -->
+    <span class="d-label" title={t('sym.title')}><Icon name="symmetry" size={16} /></span>
+    <button class="d-tbtn" aria-pressed={s.sym.x} onclick={() => editor.configure('symmetry', { x: !s.sym.x })} title={t('sym.x')} aria-label={t('sym.x')}>{t('sym.xShort')}</button>
+    <button class="d-tbtn" aria-pressed={s.sym.y} onclick={() => editor.configure('symmetry', { y: !s.sym.y })} title={t('sym.y')} aria-label={t('sym.y')}>{t('sym.yShort')}</button>
   {:else if s.tool === 'fill'}
     <DSlider label={t('fill.tolerance')} value={s.fill.tolerance} min={0} max={255} onchange={(v) => editor.configure('fill', { tolerance: Math.round(v) })} />
     <DSlider label={t('fill.expand')} value={s.fill.expand} min={0} max={5} unit="px" width={70} onchange={(v) => editor.configure('fill', { expand: Math.round(v) })} />
@@ -98,6 +106,9 @@
     {:else}
       <span class="d-label">{t('select.hint')}</span>
     {/if}
+    <span class="d-sep"></span>
+    <button class="d-tbtn" onclick={() => editor.selectLayerContent()}>{t('select.layer')}</button>
+    <button class="d-tbtn" onclick={() => openDialog('selectModify')} disabled={!s.hasSelection}>{t('sm.menu')}</button>
   {:else if s.tool === 'transform'}
     <button class="d-ibtn" onclick={() => (editor.transform.flip(true), editor.notify())} disabled={!s.transforming} title={t('transform.flipH')} aria-label={t('transform.flipH')}><Icon name="flipH" size={18} /></button>
     <button class="d-ibtn" onclick={() => (editor.transform.flip(false), editor.notify())} disabled={!s.transforming} title={t('transform.flipV')} aria-label={t('transform.flipV')}><Icon name="flipV" size={18} /></button>
@@ -107,6 +118,14 @@
     <span class="d-sep"></span>
     <button class="d-tbtn" onclick={() => editor.finishTransform(false)} disabled={!s.transforming}>{t('transform.cancel')}</button>
     <button class="d-tbtn primary" onclick={() => editor.finishTransform(true)} disabled={!s.transforming}>{t('transform.apply')}</button>
+  {:else if s.tool === 'gradient'}
+    <button class="d-tbtn" aria-pressed={s.grad.kind === 'linear'} onclick={() => editor.configure('gradient', { kind: 'linear' })}>{t('grad.linear')}</button>
+    <button class="d-tbtn" aria-pressed={s.grad.kind === 'radial'} onclick={() => editor.configure('gradient', { kind: 'radial' })}>{t('grad.radial')}</button>
+    <span class="d-sep"></span>
+    <button class="d-tbtn" aria-pressed={s.grad.toTransparent} onclick={() => editor.configure('gradient', { toTransparent: true })}>{t('grad.toTransparent')}</button>
+    <button class="d-tbtn" aria-pressed={!s.grad.toTransparent} onclick={() => editor.configure('gradient', { toTransparent: false })}>{t('grad.toSecondary')}</button>
+    <DSlider label={t('fill.opacity')} value={pct(s.grad.opacity)} min={1} max={100} unit="%" onchange={(v) => editor.configure('gradient', { opacity: v / 100 })} />
+    <span class="d-label">{t('grad.hint')}</span>
   {:else if s.tool === 'liquify'}
     {#each liqModes as m (m)}
       <button class="d-tbtn" aria-pressed={s.liq.mode === m} onclick={() => editor.configure('liquifyOpts', { mode: m })}>{t(`liquify.${m}`)}</button>
