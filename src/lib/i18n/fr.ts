@@ -992,4 +992,8 @@ export const fr = {
   'prof.publicOnly': "Tu vois ses publications publiques. Ajoute cette personne en ami pour voir aussi celles réservées à ses amis.",
   'nav.draw': "Dessiner",
   'gallery.continue': "Continuer",
+  'update.title': "Nouvelle version disponible",
+  'update.text': "Recharge pour en profiter (ton dessin est déjà sauvegardé).",
+  'update.reload': "Recharger",
+  'update.later': "Plus tard",
 } as const;

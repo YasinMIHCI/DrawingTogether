@@ -994,4 +994,8 @@ export const en: Dict = {
   'prof.publicOnly': "You see their public posts. Add this person as a friend to also see the ones shared with friends only.",
   'nav.draw': "Draw",
   'gallery.continue': "Continue",
+  'update.title': "New version available",
+  'update.text': "Reload to get it (your drawing is already saved).",
+  'update.reload': "Reload",
+  'update.later': "Later",
 };
