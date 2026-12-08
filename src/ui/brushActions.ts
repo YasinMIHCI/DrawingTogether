@@ -19,6 +19,7 @@ export function tweakActiveBrush(editor: Editor, patch: Partial<BrushSettings>):
 export function selectBrush(editor: Editor, which: 'brush' | 'eraser', id: string): void {
   brushPrefs.selected[which] = id;
   editor.setBrush(brushSettings(id), which);
+  if (which === 'brush') brushPrefs.recent = [id, ...(brushPrefs.recent ?? []).filter((x) => x !== id)].slice(0, 8);
 }
 
 /** Échange couleur principale et secondaire. */

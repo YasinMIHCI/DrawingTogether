@@ -24,6 +24,12 @@ export class Layer {
   opacity = 1;
   blend: BlendMode = 'normal';
   locked = false;
+  /** Masque d'écrêtage : le calque ne s'affiche que là où le calque de base (premier calque non écrêté en dessous) a des pixels. */
+  clip = false;
+  /** Pixels transparents verrouillés : on ne peint que sur ce qui est déjà dessiné. */
+  alphaLock = false;
+  /** Groupe (dossier) du calque, ou null. Les calques d'un groupe se suivent dans la pile. */
+  group: number | null = null;
   /** Toile partagée : identifiant du joueur à qui appartient le calque (null = calque local). */
   owner: string | null = null;
   surface: Surface;
@@ -41,7 +47,20 @@ export class Layer {
   }
 }
 
-export type LayerProps = Partial<Pick<Layer, 'name' | 'visible' | 'opacity' | 'blend' | 'locked'>>;
+export type LayerProps = Partial<Pick<Layer, 'name' | 'visible' | 'opacity' | 'blend' | 'locked' | 'clip' | 'alphaLock'>>;
+
+/**
+ * Groupe de calques (dossier) : masquer le groupe masque ses calques, son opacité multiplie la leur.
+ * Version légère (pas d'image intermédiaire par groupe) : rien de plus à calculer à chaque trait.
+ */
+export interface LayerGroup {
+  id: number;
+  name: string | null;
+  visible: boolean;
+  opacity: number;
+  /** Replié dans la liste des calques (affichage seulement) */
+  collapsed: boolean;
+}
 
 /** Un dessin : taille, fond et pile de calques (index 0 = calque du bas). */
 export class DrawingDocument {
@@ -49,12 +68,47 @@ export class DrawingDocument {
   activeId: number;
   /** Couleur du fond, ou null pour un fond transparent. */
   background: string | null = '#ffffff';
+  groups: LayerGroup[] = [];
   private counter = 0;
+  private groupCounter = 0;
 
   constructor(public width: number, public height: number) {
     const first = this.createLayer();
     this.layers.push(first);
     this.activeId = first.id;
+  }
+
+  groupOf(layer: Layer): LayerGroup | undefined {
+    return layer.group === null ? undefined : this.groups.find((g) => g.id === layer.group);
+  }
+
+  /** Visible à l'écran : le calque et son groupe. */
+  shown(layer: Layer): boolean {
+    return layer.visible && (this.groupOf(layer)?.visible ?? true);
+  }
+
+  /** Opacité réelle : celle du calque × celle de son groupe. */
+  alpha(layer: Layer): number {
+    return layer.opacity * (this.groupOf(layer)?.opacity ?? 1);
+  }
+
+  /** Nouveau groupe (non utilisé tant qu'aucun calque n'y est). */
+  createGroup(): LayerGroup {
+    const g: LayerGroup = { id: ++this.groupCounter, name: null, visible: true, opacity: 1, collapsed: false };
+    this.groups.push(g);
+    return g;
+  }
+
+  /** Groupes encore utilisés (les groupes vides disparaissent). */
+  pruneGroups(): void {
+    const used = new Set(this.layers.map((l) => l.group));
+    this.groups = this.groups.filter((g) => used.has(g.id));
+  }
+
+  /** Remplace les groupes (chargement d'un projet). */
+  setGroups(groups: LayerGroup[]): void {
+    this.groups = groups;
+    this.groupCounter = Math.max(0, ...groups.map((g) => g.id));
   }
 
   get active(): Layer {

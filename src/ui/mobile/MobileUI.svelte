@@ -38,6 +38,7 @@
     void tick;
     return {
       tool: editor.tool,
+      smart: editor.selectOpts.kind === 'smart',
       color: editor.color,
       canUndo: editor.history.canUndo,
       canRedo: editor.history.canRedo,
@@ -62,6 +63,12 @@
 
   const toggle = (p: Panel) => (panel = panel === p ? null : p);
   function pickTool(c: ToolChoice) {
+    if (c === 'smartLasso') {
+      editor.configure('selectOpts', { kind: 'smart' });
+      editor.setTool('select');
+      panel = null;
+      return;
+    }
     if (c === 'filters' || c === 'effects') {
       panel = c === 'filters' ? 'filter' : 'effect';
       return;
@@ -142,7 +149,7 @@
           {#if shownPanel === 'text'}
             <TextPanel {editor} />
           {:else if shownPanel === 'tools'}
-            <ToolsPanel tool={s.tool} onpick={pickTool} />
+            <ToolsPanel tool={s.tool} smart={s.smart} onpick={pickTool} />
           {:else if shownPanel === 'brushes'}
             <BrushPanel {editor} {tick} which={s.tool === 'eraser' ? 'eraser' : 'brush'} />
           {:else if shownPanel === 'color'}
@@ -150,7 +157,7 @@
           {:else if shownPanel === 'layerMenu'}
             <LayerMenu {editor} {tick} />
           {:else if shownPanel === 'menu'}
-            <MenuPanel {editor} {tick} onclose={() => (panel = null)} />
+            <MenuPanel {editor} {files} {tick} onclose={() => (panel = null)} />
           {:else if shownPanel === 'file'}
             <FilePanel {files} onclose={() => (panel = null)} />
           {:else if shownPanel === 'filter' || shownPanel === 'effect'}

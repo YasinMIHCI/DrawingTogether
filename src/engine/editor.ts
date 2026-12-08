@@ -1,6 +1,6 @@
 import { History, type Command } from './history';
-import { DrawingDocument, type Layer, type LayerProps } from './layers';
-import { AddLayer, MergeDown, MoveLayer, PixelPatch, RemoveLayer, SetLayerProps } from './commands';
+import { DrawingDocument, type Layer, type LayerGroup, type LayerProps } from './layers';
+import { AddLayer, CompoundCommand, FlattenImage, groupSnapshot, MergeDown, MoveLayer, PixelPatch, RemoveLayer, SetGroups, SetLayerProps } from './commands';
 import { ViewTransform } from './view';
 import { StrokeRenderer } from './brush/stroke';
 import { DEFAULT_BRUSH, type BrushSettings } from './brush/settings';
@@ -8,6 +8,8 @@ import { getPreset } from './brush/presets';
 import type { InputPoint } from './brush/sampler';
 import { attachInput } from './input';
 import { render, renderComposite } from './renderer';
+import { addBorder, distanceField } from './tools/border';
+import { gapForSensitivity, smartLassoMask } from './tools/smartLasso';
 import { createSurface, type Surface } from './canvas';
 import { rgbToHex, hexToRgb } from './color';
 import type { Point } from './geometry';
@@ -22,8 +24,8 @@ import type { LiquifyOptions } from './tools/liquify';
 import { applyFilter as runFilter, defaultParams, type FilterKind } from './tools/filters';
 import { loadProject, type ProjectData } from './project';
 
-export type ToolId = 'brush' | 'eraser' | 'fill' | 'eyedropper' | 'shape' | 'text' | 'select' | 'transform' | 'liquify';
-export type Notice = 'layerLocked' | 'layerHidden' | 'transformEmpty' | 'notYourLayer' | 'sharedLayers' | null;
+export type ToolId = 'brush' | 'eraser' | 'fill' | 'eyedropper' | 'shape' | 'text' | 'select' | 'transform' | 'liquify' | 'gradient';
+export type Notice = 'layerLocked' | 'layerHidden' | 'transformEmpty' | 'notYourLayer' | 'sharedLayers' | 'smartEmpty' | null;
 
 export interface FillOptions {
   /** 0 à 255 */
@@ -36,11 +38,22 @@ export interface FillOptions {
 }
 
 export interface SelectOptions {
-  kind: 'rect' | 'ellipse' | 'lasso' | 'wand';
+  /** smart = lasso dessin : ne garde que le dessin entouré (traits et formes fermées) */
+  kind: 'rect' | 'ellipse' | 'lasso' | 'wand' | 'smart';
   mode: SelectMode;
   /** Baguette magique */
   tolerance: number;
+  /** Lasso dessin, 0 à 100 : 100 = seuls les traits bien fermés comptent ; moins = les petits trous sont fermés. */
+  sensitivity: number;
   source: 'layer' | 'canvas';
+}
+
+export interface GradientOptions {
+  kind: 'linear' | 'radial';
+  /** Vers la transparence, ou vers la couleur secondaire */
+  toTransparent: boolean;
+  /** 0 à 1 */
+  opacity: number;
 }
 
 export interface FilterSession {
@@ -76,8 +89,15 @@ export class Editor {
   text: TextOptions = { font: 'sans-serif', size: 64, bold: false, italic: false };
   /** Position (document) où l'utilisateur veut écrire : l'interface affiche une saisie. */
   textRequest: Point | null = null;
-  selectOpts: SelectOptions = { kind: 'rect', mode: 'replace', tolerance: 32, source: 'layer' };
+  selectOpts: SelectOptions = { kind: 'rect', mode: 'replace', tolerance: 32, sensitivity: 60, source: 'layer' };
   liquifyOpts: LiquifyOptions = { mode: 'push', size: 80, strength: 0.6 };
+  gradient: GradientOptions = { kind: 'linear', toTransparent: true, opacity: 1 };
+  /** Couleur secondaire (dégradé « vers la couleur 2 »), tenue à jour par l'interface. */
+  secondaryColor = '#ffffff';
+  /** Dessin symétrique (pinceau, gomme) : miroir gauche-droite (`x`) et/ou haut-bas (`y`). */
+  symmetry = { x: false, y: false };
+  /** Grille d'affichage (n'apparaît pas dans le dessin). */
+  grid = { on: false, size: 100 };
   selection: Selection;
   transform: TransformController;
   notice: Notice = null;
@@ -92,6 +112,7 @@ export class Editor {
   private stroke: StrokeRenderer;
   private live: LiveEdit;
   private shapeStart: Point | null = null;
+  private gradLine: { a: Point; b: Point } | null = null;
   private poly: Point[] = [];
   private polyFloat: Point | null = null;
   private lastPolyUp = 0;
@@ -161,6 +182,8 @@ export class Editor {
     const nBelow = ai;
     const nAbove = doc.layers.length - ai - 1;
     if (doc.layers.length < 3 || ai < 0) return null;
+    // Masque d'écrêtage à cheval sur le calque actif : on dessine tout le groupe ensemble
+    if (doc.layers[ai].clip || doc.layers[ai + 1]?.clip) return null;
     const c = this.cache;
     if (c && c.version === this.renderVersion && c.activeIndex === ai && c.w === doc.width && c.h === doc.height) {
       return { below: c.below?.canvas ?? null, above: c.above?.canvas ?? null, activeIndex: ai };
@@ -205,13 +228,19 @@ export class Editor {
    * Change la taille de la toile (ajout de place sur les bords) : le contenu est décalé de (dx, dy).
    * L'historique est vidé (les anciennes positions ne sont plus valables).
    */
-  resizeDocument(width: number, height: number, dx: number, dy: number): void {
+  resizeDocument(width: number, height: number, dx: number, dy: number, scale?: (layer: Layer) => void): void {
     this.finishTransform(false);
     this.finishPolygon(false);
     this.cancelFilter();
     if (this.stroke.active) this.stroke.cancel();
     const anchor = this.view.toScreen({ x: 0, y: 0 });
-    this.doc.resize(width, height, dx, dy);
+    if (scale) {
+      for (const l of this.doc.layers) scale(l);
+      this.doc.width = width;
+      this.doc.height = height;
+    } else {
+      this.doc.resize(width, height, dx, dy);
+    }
     this.stroke = new StrokeRenderer(width, height);
     this.live = new LiveEdit(width, height);
     this.selection = new Selection(width, height);
@@ -260,7 +289,7 @@ export class Editor {
   }
 
   /** Change les options d'un outil. */
-  configure<K extends 'fill' | 'shape' | 'text' | 'selectOpts' | 'liquifyOpts'>(key: K, patch: Partial<Editor[K]>): void {
+  configure<K extends 'fill' | 'shape' | 'text' | 'selectOpts' | 'liquifyOpts' | 'gradient' | 'symmetry' | 'grid'>(key: K, patch: Partial<Editor[K]>): void {
     if (key === 'shape') this.finishPolygon(true);
     Object.assign(this[key], patch);
     this.changed();
@@ -420,7 +449,7 @@ export class Editor {
   private editableLayer(): Layer | null {
     const layer = this.doc.active;
     const notice: Notice =
-      this.ownerId && layer.owner !== this.ownerId ? 'notYourLayer' : layer.locked ? 'layerLocked' : !layer.visible ? 'layerHidden' : null;
+      this.ownerId && layer.owner !== this.ownerId ? 'notYourLayer' : layer.locked ? 'layerLocked' : !this.doc.shown(layer) ? 'layerHidden' : null;
     if (notice !== this.notice) {
       this.notice = notice;
       this.changed();
@@ -440,6 +469,7 @@ export class Editor {
       case 'eraser': {
         const layer = this.editableLayer();
         if (!layer) return false;
+        this.stroke.symmetry = { ...this.symmetry };
         this.stroke.begin(layer, tool === 'eraser' ? this.eraser : this.brush, this.color, p, pointerType !== 'pen', this.selection.canvas);
         this.emitStroke(p);
         this.requestRender();
@@ -448,6 +478,13 @@ export class Editor {
       case 'eyedropper':
         this.pick(p);
         return true;
+      case 'gradient': {
+        const layer = this.editableLayer();
+        if (!layer) return false;
+        this.live.begin(layer);
+        this.gradLine = { a: p, b: p };
+        return true;
+      }
       case 'fill': {
         const layer = this.editableLayer();
         if (layer) this.floodFill(layer, p);
@@ -516,6 +553,9 @@ export class Editor {
       case 'eyedropper':
         this.pick(this.toDocPoint(last));
         break;
+      case 'gradient':
+        this.drawGradient(this.toDocPoint(last), !!last.shift);
+        break;
       case 'shape':
         if (this.shape.kind === 'polygon') {
           this.polyFloat = this.constrainPoly(this.toDocPoint(last), last.shift);
@@ -529,7 +569,7 @@ export class Editor {
           const pts = this.selectDraft.points;
           for (const q of points) {
             const d = this.toDocPoint(q);
-            if (this.selectOpts.kind === 'lasso') pts.push(d);
+            if (this.selectOpts.kind === 'lasso' || this.selectOpts.kind === 'smart') pts.push(d);
             else pts[1] = d;
           }
           this.requestRender();
@@ -572,6 +612,10 @@ export class Editor {
       case 'liquify':
         this.pushCommand(this.liquifyStroke.end());
         break;
+      case 'gradient':
+        this.gradLine = null;
+        this.pushCommand(this.live.commit('fill'));
+        break;
     }
   }
 
@@ -581,6 +625,10 @@ export class Editor {
       this.emitStroke(null);
     }
     if (this.liquifyStroke.active) this.liquifyStroke.cancel();
+    if (this.gradLine) {
+      this.gradLine = null;
+      this.live.cancel();
+    }
     this.selectDraft = null;
     this.transform.pointerUp();
     if (this.tool === 'shape' && this.shape.kind !== 'polygon') {
@@ -696,6 +744,44 @@ export class Editor {
     ctx.restore();
     const after = ctx.getImageData(r.x, r.y, r.w, r.h);
     this.pushCommand(new PixelPatch('fill', layer, r, before, after));
+  }
+
+  // --- Dégradé ---
+
+  private drawGradient(to: Point, shift: boolean): void {
+    const g = this.gradLine;
+    if (!g) return;
+    let b = to;
+    if (shift) {
+      // Maj : angle par pas de 15°
+      const ang = Math.round(Math.atan2(to.y - g.a.y, to.x - g.a.x) / (Math.PI / 12)) * (Math.PI / 12);
+      const len = Math.hypot(to.x - g.a.x, to.y - g.a.y);
+      b = { x: g.a.x + Math.cos(ang) * len, y: g.a.y + Math.sin(ang) * len };
+    }
+    g.b = b;
+    const { width: w, height: h } = this.doc;
+    const r = this.selection.bounds ?? { x: 0, y: 0, w, h };
+    const len = Math.hypot(b.x - g.a.x, b.y - g.a.y);
+    if (len < 1) {
+      this.live.update(null, () => {});
+      this.requestRender();
+      return;
+    }
+    const from = this.color;
+    const toColor = this.gradient.toTransparent ? null : this.secondaryColor;
+    const opts = this.gradient;
+    this.live.update(r, (ctx) => {
+      const grad = opts.kind === 'radial'
+        ? ctx.createRadialGradient(g.a.x, g.a.y, 0, g.a.x, g.a.y, len)
+        : ctx.createLinearGradient(g.a.x, g.a.y, b.x, b.y);
+      const [cr, cg, cb] = hexToRgb(from);
+      grad.addColorStop(0, from);
+      grad.addColorStop(1, toColor ?? `rgba(${cr},${cg},${cb},0)`);
+      ctx.globalAlpha = opts.opacity;
+      ctx.fillStyle = grad;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+    }, this.selection.canvas);
+    this.requestRender();
   }
 
   // --- Formes ---
@@ -821,6 +907,15 @@ export class Editor {
     let mask: Uint8Array | null = null;
     if (this.selectOpts.kind === 'lasso') {
       if (d.points.length > 3) mask = polygonMask(d.points, w, h);
+    } else if (this.selectOpts.kind === 'smart') {
+      if (d.points.length > 3) {
+        mask = this.smartLasso(polygonMask(d.points, w, h));
+        if (!mask) {
+          this.notice = 'smartEmpty';
+          this.changed();
+          return;
+        }
+      }
     } else if (Math.abs(b.x - a.x) >= 1 && Math.abs(b.y - a.y) >= 1) {
       mask = rasterMask(w, h, (ctx) => {
         ctx.beginPath();
@@ -839,6 +934,22 @@ export class Editor {
       return;
     }
     this.setSelection(combineMasks(this.selection.mask, mask, d.mode));
+  }
+
+  /** Lasso dessin : dans le lasso, seulement les traits et ce qu'ils enferment (voir smartLasso.ts). */
+  private smartLasso(lasso: Uint8Array): Uint8Array | null {
+    // Tout le dessin visible (les traits sont souvent sur un autre calque que la couleur)
+    const { width: w, height: h } = this.doc;
+    this.temp ??= createSurface(w, h);
+    this.temp.ctx.clearRect(0, 0, w, h);
+    renderComposite(this.temp.ctx, this.doc, false);
+    const data = this.temp.ctx.getImageData(0, 0, w, h);
+    const mask = smartLassoMask(data.data, w, h, lasso, gapForSensitivity(this.selectOpts.sensitivity, w, h));
+    if (!mask) return null;
+    // +1 px : couvre le bord adouci des traits, sans sortir du lasso
+    const grown = dilate(mask, w, h, 1);
+    for (let i = 0; i < grown.length; i++) grown[i] &= lasso[i];
+    return grown;
   }
 
   private magicWand(p: Point, mode: SelectMode): void {
@@ -1091,6 +1202,55 @@ export class Editor {
       ctx.strokeStyle = '#ffffff';
       ctx.stroke(path);
     };
+    // Grille (seulement si les cases restent lisibles à l'écran)
+    if (this.grid.on && this.grid.size * z >= 6) {
+      const { width: dw, height: dh } = this.doc;
+      const step = this.grid.size;
+      const path = new Path2D();
+      for (let x = step; x < dw; x += step) {
+        path.moveTo(x, 0);
+        path.lineTo(x, dh);
+      }
+      for (let y = step; y < dh; y += step) {
+        path.moveTo(0, y);
+        path.lineTo(dw, y);
+      }
+      ctx.lineWidth = 1 / z;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(40,110,200,0.35)';
+      ctx.stroke(path);
+    }
+    // Axes de symétrie (quand on dessine)
+    if ((this.symmetry.x || this.symmetry.y) && (this.tool === 'brush' || this.tool === 'eraser')) {
+      const { width: dw, height: dh } = this.doc;
+      const path = new Path2D();
+      if (this.symmetry.x) {
+        path.moveTo(dw / 2, 0);
+        path.lineTo(dw / 2, dh);
+      }
+      if (this.symmetry.y) {
+        path.moveTo(0, dh / 2);
+        path.lineTo(dw, dh / 2);
+      }
+      ctx.lineWidth = 1.5 / z;
+      ctx.setLineDash([8 / z, 6 / z]);
+      ctx.strokeStyle = 'rgba(220,60,160,0.8)';
+      ctx.stroke(path);
+      ctx.setLineDash([]);
+    }
+    if (this.gradLine) {
+      const { a, b } = this.gradLine;
+      ctx.lineWidth = 1.5 / z;
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([4 / z, 4 / z]);
+      ctx.strokeStyle = '#000000';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     const segs = this.selection.segments;
     if (segs.length && !this.transform.active) {
       if (this.selPath?.src !== segs) {
@@ -1107,7 +1267,7 @@ export class Editor {
     if (draft) {
       const path = new Path2D();
       const [p, q] = draft.points;
-      if (this.selectOpts.kind === 'lasso') {
+      if (this.selectOpts.kind === 'lasso' || this.selectOpts.kind === 'smart') {
         draft.points.forEach((pt, i) => (i ? path.lineTo(pt.x, pt.y) : path.moveTo(pt.x, pt.y)));
         path.closePath();
       } else if (this.selectOpts.kind === 'ellipse') {
@@ -1183,6 +1343,8 @@ export class Editor {
     if (this.refuseStructure()) return this.doc.active;
     const layer = this.doc.createLayer();
     const index = this.doc.indexOf(this.doc.activeId) + 1;
+    // Nouveau calque dans le groupe du calque actif
+    layer.group = this.doc.active.group;
     this.exec(new AddLayer(this.doc, layer, index, this.doc.activeId));
     return layer;
   }
@@ -1193,7 +1355,9 @@ export class Editor {
     if (!src) return;
     const copy = this.doc.createLayer();
     copy.surface.ctx.drawImage(src.surface.canvas, 0, 0);
-    Object.assign(copy, { name: src.name, number: src.number, opacity: src.opacity, blend: src.blend, visible: src.visible });
+    Object.assign(copy, {
+      name: src.name, number: src.number, opacity: src.opacity, blend: src.blend, visible: src.visible, clip: src.clip, alphaLock: src.alphaLock, group: src.group,
+    });
     this.exec(new AddLayer(this.doc, copy, this.doc.indexOf(id) + 1, this.doc.activeId));
   }
 
@@ -1210,7 +1374,7 @@ export class Editor {
     const from = this.doc.indexOf(id);
     const to = from + dir;
     if (from < 0 || to < 0 || to >= this.doc.layers.length) return;
-    this.exec(new MoveLayer(this.doc, id, from, to));
+    this.moveWithGroups(id, from, to);
   }
 
   /** Déplace un calque à une position donnée (index 0 = en bas). */
@@ -1219,7 +1383,115 @@ export class Editor {
     const from = this.doc.indexOf(id);
     to = Math.max(0, Math.min(this.doc.layers.length - 1, to));
     if (from < 0 || from === to) return;
-    this.exec(new MoveLayer(this.doc, id, from, to));
+    this.moveWithGroups(id, from, to);
+  }
+
+  /**
+   * Déplacement d'un calque, en gardant les groupes d'un seul tenant : un calque qui n'a plus de voisin
+   * de son groupe en sort ; un calque posé entre deux calques d'un groupe y entre.
+   */
+  private moveWithGroups(id: number, from: number, to: number): void {
+    const before = groupSnapshot(this.doc);
+    const move = new MoveLayer(this.doc, id, from, to);
+    move.redo();
+    const layer = this.doc.layers[to];
+    const above = this.doc.layers[to + 1];
+    const below = this.doc.layers[to - 1];
+    if (layer.group !== null && above?.group !== layer.group && below?.group !== layer.group
+      && this.doc.layers.some((l) => l !== layer && l.group === layer.group)) layer.group = null;
+    if (above && below && above.group !== null && above.group === below.group) layer.group = above.group;
+    const changed = before.members.some(([l, g]) => l.group !== g);
+    move.undo();
+    if (!changed) return this.exec(move);
+    const after = groupSnapshot(this.doc);
+    for (const [l, g] of before.members) l.group = g;
+    this.exec(new CompoundCommand('moveLayer', [move, new SetGroups(this.doc, before, after)]));
+  }
+
+  // ---------- Groupes de calques ----------
+
+  /** Change les groupes (fonction `f`) en une étape d'annulation. */
+  private editGroups(f: () => void, mergeKey: string | null = null): void {
+    if (this.refuseStructure()) return;
+    const before = groupSnapshot(this.doc);
+    f();
+    this.doc.pruneGroups();
+    const after = groupSnapshot(this.doc);
+    this.doc.setGroups(before.groups);
+    for (const [l, g] of before.members) l.group = g;
+    this.exec(new SetGroups(this.doc, before, after, mergeKey));
+  }
+
+  /** Met le calque dans un groupe avec le calque du dessous (crée le groupe au besoin). */
+  groupWithBelow(id = this.doc.activeId): void {
+    const i = this.doc.indexOf(id);
+    if (i <= 0) return;
+    const layer = this.doc.layers[i];
+    const below = this.doc.layers[i - 1];
+    this.editGroups(() => {
+      const target = below.group ?? layer.group ?? this.doc.createGroup().id;
+      layer.group = target;
+      below.group = target;
+    });
+  }
+
+  /** Nouveau groupe avec seulement ce calque (s'il n'est pas déjà dans un groupe). */
+  newGroup(id = this.doc.activeId): void {
+    const layer = this.doc.get(id);
+    if (!layer || layer.group !== null) return;
+    this.editGroups(() => {
+      layer.group = this.doc.createGroup().id;
+    });
+  }
+
+  /** Sort le calque de son groupe (il passe juste au-dessus du groupe). */
+  ungroupLayer(id = this.doc.activeId): void {
+    const layer = this.doc.get(id);
+    if (!layer || layer.group === null) return;
+    if (this.refuseStructure()) return;
+    const before = groupSnapshot(this.doc);
+    const from = this.doc.indexOf(id);
+    let top = from;
+    this.doc.layers.forEach((l, i) => l.group === layer.group && (top = Math.max(top, i)));
+    const parts: Command[] = [];
+    if (top !== from) {
+      const mv = new MoveLayer(this.doc, id, from, top);
+      mv.redo();
+      parts.push(mv);
+    }
+    layer.group = null;
+    this.doc.pruneGroups();
+    const after = groupSnapshot(this.doc);
+    const sg = new SetGroups(this.doc, before, after);
+    sg.undo();
+    for (let k = parts.length - 1; k >= 0; k--) parts[k].undo();
+    parts.push(sg);
+    const cmd = parts.length > 1 ? new CompoundCommand('groups', parts) : sg;
+    this.exec(cmd);
+  }
+
+  /** Défait le groupe : ses calques restent, sans dossier. */
+  dissolveGroup(groupId: number): void {
+    this.editGroups(() => {
+      for (const l of this.doc.layers) if (l.group === groupId) l.group = null;
+    });
+  }
+
+  /** Nom, visibilité, opacité d'un groupe. */
+  setGroupProps(groupId: number, props: Partial<Pick<LayerGroup, 'name' | 'visible' | 'opacity'>>): void {
+    const key = 'opacity' in props ? `opacity:${groupId}` : null;
+    this.editGroups(() => {
+      const g = this.doc.groups.find((x) => x.id === groupId);
+      if (g) Object.assign(g, props);
+    }, key);
+  }
+
+  /** Replie / déplie un groupe dans la liste (affichage seulement, pas d'annulation). */
+  toggleGroupCollapsed(groupId: number): void {
+    const g = this.doc.groups.find((x) => x.id === groupId);
+    if (!g) return;
+    g.collapsed = !g.collapsed;
+    this.changed();
   }
 
   mergeDown(id = this.doc.activeId): void {
@@ -1238,6 +1510,105 @@ export class Editor {
     ctx.clearRect(0, 0, w, h);
     const after = ctx.getImageData(0, 0, w, h);
     this.pushCommand(new PixelPatch('clear', layer, { x: 0, y: 0, w, h }, before, after));
+  }
+
+  /** Bordure de `size` px de la couleur actuelle autour du contenu du calque (derrière le dessin). */
+  addBorder(size: number, id = this.doc.activeId): boolean {
+    const layer = this.doc.get(id);
+    if (!layer || layer.locked || size <= 0) return false;
+    const { width: w, height: h } = this.doc;
+    const ctx = layer.surface.ctx;
+    const before = ctx.getImageData(0, 0, w, h);
+    const after = ctx.getImageData(0, 0, w, h);
+    if (!addBorder(after, Math.round(size), hexToRgb(this.color))) return false;
+    ctx.putImageData(after, 0, 0);
+    this.pushCommand(new PixelPatch('border', layer, { x: 0, y: 0, w, h }, before, after));
+    return true;
+  }
+
+  /** Vue retournée horizontalement (le dessin lui-même ne change pas). */
+  get viewFlipped(): boolean {
+    return this.view.flipped;
+  }
+
+  flipView(): void {
+    this.view.flipAt({ x: this.viewW / 2, y: this.viewH / 2 });
+    this.changed();
+  }
+
+  /**
+   * Taille de la toile : `anchor` (0 à 1 sur chaque axe) dit où reste le dessin
+   * (0,0 = en haut à gauche, 0.5,0.5 = centré). L'historique d'annulation est vidé.
+   */
+  resizeCanvas(width: number, height: number, anchor: { x: number; y: number }): boolean {
+    if (this.refuseStructure()) return false;
+    width = Math.round(width);
+    height = Math.round(height);
+    if (width < 1 || height < 1 || (width === this.doc.width && height === this.doc.height)) return false;
+    const dx = Math.round((width - this.doc.width) * anchor.x);
+    const dy = Math.round((height - this.doc.height) * anchor.y);
+    this.resizeDocument(width, height, dx, dy);
+    return true;
+  }
+
+  /** Agrandit (px > 0) ou réduit (px < 0) la sélection. */
+  growSelection(px: number): void {
+    const mask = this.selection.mask;
+    if (!mask || !px) return;
+    const { width: w, height: h } = this.doc;
+    const out = new Uint8Array(mask.length);
+    if (px > 0) {
+      const d = distanceField(mask, w, h);
+      for (let i = 0; i < out.length; i++) out[i] = d[i] <= px ? 1 : 0;
+    } else {
+      const inv = new Uint8Array(mask.length);
+      for (let i = 0; i < inv.length; i++) inv[i] = mask[i] ^ 1;
+      const d = distanceField(inv, w, h);
+      for (let i = 0; i < out.length; i++) out[i] = d[i] > -px ? 1 : 0;
+    }
+    this.setSelection(out);
+  }
+
+  /** Sélectionne tout ce qui est dessiné sur le calque actif. */
+  selectLayerContent(): void {
+    const { width: w, height: h } = this.doc;
+    const data = this.doc.active.surface.ctx.getImageData(0, 0, w, h).data;
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3] > 8 ? 1 : 0;
+    this.setSelection(mask);
+  }
+
+  /** Rogne la toile au rectangle de la sélection. */
+  cropToSelection(): boolean {
+    const b = this.selection.bounds;
+    if (!b || this.refuseStructure()) return false;
+    this.resizeDocument(b.w, b.h, -b.x, -b.y);
+    this.fit();
+    return true;
+  }
+
+  /** Redimensionne l'image (tous les calques sont étirés). L'historique d'annulation est vidé. */
+  scaleImage(width: number, height: number): boolean {
+    if (this.refuseStructure()) return false;
+    width = Math.round(width);
+    height = Math.round(height);
+    if (width < 1 || height < 1 || (width === this.doc.width && height === this.doc.height)) return false;
+    const { width: ow, height: oh } = this.doc;
+    this.resizeDocument(width, height, 0, 0, (layer) => {
+      const src = layer.surface;
+      const next = createSurface(width, height);
+      next.ctx.imageSmoothingQuality = 'high';
+      next.ctx.drawImage(src.canvas, 0, 0, ow, oh, 0, 0, width, height);
+      layer.surface = next;
+    });
+    this.fit();
+    return true;
+  }
+
+  /** Aplatit l'image : tous les calques visibles en un seul (annulable). */
+  flatten(): void {
+    if (this.refuseStructure() || this.doc.layers.length < 2) return;
+    this.exec(new FlattenImage(this.doc));
   }
 
   setLayerProps(id: number, props: LayerProps): void {

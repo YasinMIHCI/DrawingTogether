@@ -22,6 +22,7 @@
   import Navigator from './Navigator.svelte';
   import StatusBar from './StatusBar.svelte';
   import Dialogs from './Dialogs.svelte';
+  import StudioButtons from './StudioButtons.svelte';
 
   let { editor, files, status, setViewport }: {
     editor: Editor; files: FileActions; status: string; setViewport: (r: Insets | null) => void;
@@ -76,6 +77,7 @@
     <div class="menu">
       <button class="d-appbtn home" onclick={() => commands['file.home'].run()} title={t('m.home')}><Icon name="back" size={16} />{t('nav.home')}</button>
       <MenuBar menus={KRITA_MENUS} {commands} {tick} />
+      <StudioButtons {commands} {tick} />
       <AppActions {commands} />
     </div>
     <div class="options"><ToolOptionsBar {editor} {tick} /></div>

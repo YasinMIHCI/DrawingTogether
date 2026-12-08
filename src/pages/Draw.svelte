@@ -13,6 +13,7 @@
   import type { FileActions } from '../ui/common/types';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
   import { auth } from '../social/auth.svelte';
+  import { TimelapseRecorder } from '../lib/timelapse';
 
   const touch = screen.info.coarse;
   /** Dessin ouvert : #/draw/<id> ; sans id, le dernier dessin, sinon un nouveau. */
@@ -64,6 +65,26 @@
     return () => {
       unsub();
       clearTimeout(timer);
+    };
+  });
+
+  // Time-lapse : une image après chaque action, gardée avec le dessin
+  let recorder: TimelapseRecorder | null = null;
+  $effect(() => {
+    const ed = editor;
+    if (!ed) return;
+    const rec = new TimelapseRecorder(drawingId, () => ed.doc);
+    recorder = rec;
+    let version = ed.history.version;
+    const unsub = ed.subscribe(() => {
+      if (ed.history.version === version) return;
+      version = ed.history.version;
+      rec.changed();
+    });
+    return () => {
+      unsub();
+      rec.dispose();
+      recorder = null;
     };
   });
 
@@ -122,6 +143,14 @@
       if (!editor) return;
       await saveFile(await exportImage(editor.doc, type), timestampedName('dessin', type === 'png' ? '.png' : '.jpg'));
     },
+    timelapse: {
+      count: async () => (await recorder?.count()) ?? 0,
+      async export() {
+        const gif = await recorder?.toGif();
+        if (gif) await saveFile(gif, timestampedName('timelapse', '.gif'));
+      },
+      reset: async () => recorder?.reset(),
+    },
     async share() {
       if (!editor) return;
       if (!auth.userId) {
@@ -130,6 +159,7 @@
       }
       // Enregistre d'abord la dernière version, puis ouvre la fenêtre de publication
       await saveDrawing(drawingId, editor.doc);
+      await recorder?.save();
       sharing = true;
     },
   };

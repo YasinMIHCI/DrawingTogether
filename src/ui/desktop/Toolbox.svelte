@@ -7,15 +7,17 @@
   import { formatKeys, type Command } from './commands';
 
   let { editor, tick, commands, oncolor }: { editor: Editor; tick: number; commands: Record<string, Command>; oncolor?: () => void } = $props();
-  const tools = ['brush', 'eraser', 'fill', 'eyedropper', 'shape', 'text', 'select', 'transform', 'liquify'];
+  const tools = ['brush', 'eraser', 'fill', 'eyedropper', 'shape', 'text', 'select', 'smartLasso', 'transform', 'liquify', 'gradient'];
   const color = $derived((void tick, editor.color));
   const current = $derived((void tick, editor.tool));
+  // Le lasso dessin est l'outil de sélection avec un réglage : chaque bouton dit s'il est actif
+  const pressed = (id: string, _tick: number) => commands[`tool.${id}`].checked?.() ?? current === id;
 </script>
 
 <div class="toolbox" role="toolbar" aria-orientation="vertical">
   {#each tools as id (id)}
     {@const c = commands[`tool.${id}`]}
-    <button class="d-ibtn tool" aria-pressed={current === id} onclick={c.run}
+    <button class="d-ibtn tool" aria-pressed={pressed(id, tick)} onclick={c.run}
       title="{t(c.label)} ({formatKeys(c.keys![0])})" aria-label={t(c.label)}>
       <Icon name={c.icon!} size={20} />
     </button>

@@ -23,6 +23,7 @@
   import ToolOptionsBar from './ToolOptionsBar.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import LayersDocker from './LayersDocker.svelte';
+  import StudioButtons from './StudioButtons.svelte';
   import StatusBar from './StatusBar.svelte';
   import Dialogs from './Dialogs.svelte';
   import DSlider from './DSlider.svelte';
@@ -71,14 +72,19 @@
   const smallTools: { tool: ToolId; icon: IconName }[] = [
     { tool: 'brush', icon: 'brush' }, { tool: 'fill', icon: 'fill' }, { tool: 'text', icon: 'text' },
     { tool: 'eraser', icon: 'eraser' }, { tool: 'eyedropper', icon: 'eyedropper' }, { tool: 'liquify', icon: 'liquify' },
+    { tool: 'gradient', icon: 'gradient' },
   ];
   const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
-  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'wand'];
+  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const sizes = [2, 5, 10, 20];
+  const LAYER_MENU = [
+    'layer.new', 'layer.duplicate', 'layer.remove', '-', 'layer.merge', 'layer.up', 'layer.down', '-',
+    'layer.clear', 'layer.visible', 'layer.lock', '-', 'layer.clip', 'layer.alphaLock', 'layer.border', '-', 'layer.groupBelow', 'layer.newGroup', 'layer.ungroup', '-', 'layer.flatten',
+  ];
   const VIEW_MENU: MenuEntry[] = [
-    'view.fit', 'view.100', 'view.zoomIn', 'view.zoomOut', '-', 'view.rotateLeft', 'view.rotateRight', 'view.resetRotation', '-',
-    { head: 'menu.theme' }, 'view.theme.auto', 'view.theme.light', 'view.theme.dark',
-    { head: 'menu.interface' }, 'view.ui.auto', 'view.ui.krita', 'view.ui.paint', 'view.ui.mobile', '-', 'help.shortcuts',
+    'view.fit', 'view.100', 'view.zoomIn', 'view.zoomOut', '-', 'view.rotateLeft', 'view.rotateRight', 'view.resetRotation', 'view.flip', '-',
+    'view.symX', 'view.symY', 'view.grid', 'view.gridSize', '-', 'view.reference', 'image.scale', 'image.crop', 'image.canvasSize', '-', { head: 'menu.theme' }, 'view.theme.auto', 'view.theme.light', 'view.theme.dark',
+    { head: 'menu.interface' }, 'view.ui.auto', 'view.ui.krita', 'view.ui.paint', 'view.ui.mobile', '-', 'help.studio', 'help.shortcuts', 'help.settings',
   ];
   function setSelect(kind: SelectOptions['kind']) {
     editor.configure('selectOpts', { kind });
@@ -89,7 +95,7 @@
     editor.setTool('shape');
   }
   const swatches = $derived(activePalette().colors.slice(0, 20));
-  const needsOptions = $derived(['fill', 'text', 'select', 'transform', 'liquify', 'shape'].includes(s.tool));
+  const needsOptions = $derived(['fill', 'text', 'select', 'transform', 'liquify', 'shape', 'gradient'].includes(s.tool));
   const brushName = (id: string) => (isCustomBrush(id) ? brushPrefs.custom[id].name : t(`brushes.${id}` as Key));
 </script>
 
@@ -100,7 +106,7 @@
     <Dropdown label={t('menu.file')}>
       {#snippet button()}<span class="filebtn">{t('menu.file')}</span>{/snippet}
       {#snippet children(close)}
-        {#each ['file.share', '-', 'file.new', 'file.open', 'file.save', '-', 'file.import', 'file.exportPng', 'file.exportJpg', '-', 'file.gallery', 'file.home'] as id, i (i)}
+        {#each ['file.share', '-', 'file.new', 'file.open', 'file.save', '-', 'file.import', 'file.exportPng', 'file.exportJpg', 'file.timelapse', '-', 'file.gallery', 'file.home'] as id, i (i)}
           {#if id === '-'}<div class="d-mline"></div>{:else}
             {@const c = commands[id]}
             <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}><span class="chk"><Icon name={c.icon!} size={15} /></span>{t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}</button>
@@ -119,7 +125,7 @@
           {:else if typeof it === 'object'}<div class="d-mhead">{t(it.head)}</div>
           {:else}
             {@const c = commands[it]}
-            <button class="d-mitem" onclick={() => (close(), c.run())}>
+            <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}>
               <span class="chk">{#if c.checked}{#if c.checked()}<Icon name="check" size={14} />{/if}{:else if c.icon}<Icon name={c.icon} size={15} />{/if}</span>
               {t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}
             </button>
@@ -152,9 +158,9 @@
               <button class="d-mitem" onclick={() => (close(), setSelect(k))}><span class="chk">{#if s.sel === k}<Icon name="check" size={14} />{/if}</span>{t(`select.${k}`)}</button>
             {/each}
             <div class="d-mline"></div>
-            {#each ['select.all', 'select.none', 'select.invert', 'edit.clear'] as id (id)}
+            {#each ['select.all', 'select.none', 'select.invert', 'select.layer', 'select.modify', 'edit.clear'] as id (id)}
               {@const c = commands[id]}
-              <button class="d-mitem" onclick={() => (close(), c.run())}><span class="chk"></span>{t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}</button>
+              <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}><span class="chk"></span>{t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}</button>
             {/each}
           {/snippet}
         </Dropdown>
@@ -296,9 +302,29 @@
               {/snippet}
             </Dropdown>
           {/each}
+          <Dropdown label={t('layers.options')} align="right">
+            {#snippet button()}<span class="small"><Icon name="clip" size={16} />{t('layers.options')} ▾</span>{/snippet}
+            {#snippet children(close)}
+              {#each LAYER_MENU as id, i (i)}
+                {#if id === '-'}<div class="d-mline"></div>
+                {:else}
+                  {@const c = commands[id]}
+                  <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}>
+                    <span class="chk">{#if c.checked}{#if c.checked()}<Icon name="check" size={14} />{/if}{:else if c.icon}<Icon name={c.icon} size={15} />{/if}</span>
+                    {t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}
+                  </button>
+                {/if}
+              {/each}
+            {/snippet}
+          </Dropdown>
         </div>
       </div>
       <h4>{t('p.layers')}</h4>
+    </section>
+    <!-- Atelier : référence, miroir, time-lapse, taille de la toile, aide -->
+    <section>
+      <div class="content studio"><StudioButtons {commands} {tick} labels /></div>
+      <h4>{t('p.studio')}</h4>
     </section>
   </div>
 
@@ -333,7 +359,7 @@
   .on { background: var(--d-accent-soft); color: var(--d-accent); }
   .stack { display: grid; gap: 2px; }
   .small { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 4px; white-space: nowrap; cursor: pointer; }
-  .tools { display: grid; grid-template-columns: repeat(3, 30px); gap: 2px; align-content: center; }
+  .tools { display: grid; grid-template-columns: repeat(4, 30px); gap: 2px; align-content: center; }
   .shapes { flex-wrap: nowrap; }
   .brushbtn { min-width: 110px; }
   .bp { width: 96px; background: #fff; border-radius: 4px; }

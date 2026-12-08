@@ -1,6 +1,7 @@
 <script lang="ts">
   import IdentityRow from '../components/IdentityRow.svelte';
   import Plaza from '../ui/home/Plaza.svelte';
+  import FirstSteps from '../components/FirstSteps.svelte';
   import { auth } from '../social/auth.svelte';
   import { t } from '../lib/i18n/t.svelte';
 </script>
@@ -12,6 +13,7 @@
     <div class="below"><IdentityRow /></div>
   {/if}
 </main>
+<FirstSteps />
 
 <style>
   main { max-width: 1200px; margin: 0 auto; padding: 4px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
