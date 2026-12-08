@@ -1,6 +1,6 @@
 import { History, type Command } from './history';
-import { DrawingDocument, type Layer, type LayerProps } from './layers';
-import { AddLayer, FlattenImage, MergeDown, MoveLayer, PixelPatch, RemoveLayer, SetLayerProps } from './commands';
+import { DrawingDocument, type Layer, type LayerGroup, type LayerProps } from './layers';
+import { AddLayer, CompoundCommand, FlattenImage, groupSnapshot, MergeDown, MoveLayer, PixelPatch, RemoveLayer, SetGroups, SetLayerProps } from './commands';
 import { ViewTransform } from './view';
 import { StrokeRenderer } from './brush/stroke';
 import { DEFAULT_BRUSH, type BrushSettings } from './brush/settings';
@@ -449,7 +449,7 @@ export class Editor {
   private editableLayer(): Layer | null {
     const layer = this.doc.active;
     const notice: Notice =
-      this.ownerId && layer.owner !== this.ownerId ? 'notYourLayer' : layer.locked ? 'layerLocked' : !layer.visible ? 'layerHidden' : null;
+      this.ownerId && layer.owner !== this.ownerId ? 'notYourLayer' : layer.locked ? 'layerLocked' : !this.doc.shown(layer) ? 'layerHidden' : null;
     if (notice !== this.notice) {
       this.notice = notice;
       this.changed();
@@ -1343,6 +1343,8 @@ export class Editor {
     if (this.refuseStructure()) return this.doc.active;
     const layer = this.doc.createLayer();
     const index = this.doc.indexOf(this.doc.activeId) + 1;
+    // Nouveau calque dans le groupe du calque actif
+    layer.group = this.doc.active.group;
     this.exec(new AddLayer(this.doc, layer, index, this.doc.activeId));
     return layer;
   }
@@ -1354,7 +1356,7 @@ export class Editor {
     const copy = this.doc.createLayer();
     copy.surface.ctx.drawImage(src.surface.canvas, 0, 0);
     Object.assign(copy, {
-      name: src.name, number: src.number, opacity: src.opacity, blend: src.blend, visible: src.visible, clip: src.clip, alphaLock: src.alphaLock,
+      name: src.name, number: src.number, opacity: src.opacity, blend: src.blend, visible: src.visible, clip: src.clip, alphaLock: src.alphaLock, group: src.group,
     });
     this.exec(new AddLayer(this.doc, copy, this.doc.indexOf(id) + 1, this.doc.activeId));
   }
@@ -1372,7 +1374,7 @@ export class Editor {
     const from = this.doc.indexOf(id);
     const to = from + dir;
     if (from < 0 || to < 0 || to >= this.doc.layers.length) return;
-    this.exec(new MoveLayer(this.doc, id, from, to));
+    this.moveWithGroups(id, from, to);
   }
 
   /** Déplace un calque à une position donnée (index 0 = en bas). */
@@ -1381,7 +1383,115 @@ export class Editor {
     const from = this.doc.indexOf(id);
     to = Math.max(0, Math.min(this.doc.layers.length - 1, to));
     if (from < 0 || from === to) return;
-    this.exec(new MoveLayer(this.doc, id, from, to));
+    this.moveWithGroups(id, from, to);
+  }
+
+  /**
+   * Déplacement d'un calque, en gardant les groupes d'un seul tenant : un calque qui n'a plus de voisin
+   * de son groupe en sort ; un calque posé entre deux calques d'un groupe y entre.
+   */
+  private moveWithGroups(id: number, from: number, to: number): void {
+    const before = groupSnapshot(this.doc);
+    const move = new MoveLayer(this.doc, id, from, to);
+    move.redo();
+    const layer = this.doc.layers[to];
+    const above = this.doc.layers[to + 1];
+    const below = this.doc.layers[to - 1];
+    if (layer.group !== null && above?.group !== layer.group && below?.group !== layer.group
+      && this.doc.layers.some((l) => l !== layer && l.group === layer.group)) layer.group = null;
+    if (above && below && above.group !== null && above.group === below.group) layer.group = above.group;
+    const changed = before.members.some(([l, g]) => l.group !== g);
+    move.undo();
+    if (!changed) return this.exec(move);
+    const after = groupSnapshot(this.doc);
+    for (const [l, g] of before.members) l.group = g;
+    this.exec(new CompoundCommand('moveLayer', [move, new SetGroups(this.doc, before, after)]));
+  }
+
+  // ---------- Groupes de calques ----------
+
+  /** Change les groupes (fonction `f`) en une étape d'annulation. */
+  private editGroups(f: () => void, mergeKey: string | null = null): void {
+    if (this.refuseStructure()) return;
+    const before = groupSnapshot(this.doc);
+    f();
+    this.doc.pruneGroups();
+    const after = groupSnapshot(this.doc);
+    this.doc.setGroups(before.groups);
+    for (const [l, g] of before.members) l.group = g;
+    this.exec(new SetGroups(this.doc, before, after, mergeKey));
+  }
+
+  /** Met le calque dans un groupe avec le calque du dessous (crée le groupe au besoin). */
+  groupWithBelow(id = this.doc.activeId): void {
+    const i = this.doc.indexOf(id);
+    if (i <= 0) return;
+    const layer = this.doc.layers[i];
+    const below = this.doc.layers[i - 1];
+    this.editGroups(() => {
+      const target = below.group ?? layer.group ?? this.doc.createGroup().id;
+      layer.group = target;
+      below.group = target;
+    });
+  }
+
+  /** Nouveau groupe avec seulement ce calque (s'il n'est pas déjà dans un groupe). */
+  newGroup(id = this.doc.activeId): void {
+    const layer = this.doc.get(id);
+    if (!layer || layer.group !== null) return;
+    this.editGroups(() => {
+      layer.group = this.doc.createGroup().id;
+    });
+  }
+
+  /** Sort le calque de son groupe (il passe juste au-dessus du groupe). */
+  ungroupLayer(id = this.doc.activeId): void {
+    const layer = this.doc.get(id);
+    if (!layer || layer.group === null) return;
+    if (this.refuseStructure()) return;
+    const before = groupSnapshot(this.doc);
+    const from = this.doc.indexOf(id);
+    let top = from;
+    this.doc.layers.forEach((l, i) => l.group === layer.group && (top = Math.max(top, i)));
+    const parts: Command[] = [];
+    if (top !== from) {
+      const mv = new MoveLayer(this.doc, id, from, top);
+      mv.redo();
+      parts.push(mv);
+    }
+    layer.group = null;
+    this.doc.pruneGroups();
+    const after = groupSnapshot(this.doc);
+    const sg = new SetGroups(this.doc, before, after);
+    sg.undo();
+    for (let k = parts.length - 1; k >= 0; k--) parts[k].undo();
+    parts.push(sg);
+    const cmd = parts.length > 1 ? new CompoundCommand('groups', parts) : sg;
+    this.exec(cmd);
+  }
+
+  /** Défait le groupe : ses calques restent, sans dossier. */
+  dissolveGroup(groupId: number): void {
+    this.editGroups(() => {
+      for (const l of this.doc.layers) if (l.group === groupId) l.group = null;
+    });
+  }
+
+  /** Nom, visibilité, opacité d'un groupe. */
+  setGroupProps(groupId: number, props: Partial<Pick<LayerGroup, 'name' | 'visible' | 'opacity'>>): void {
+    const key = 'opacity' in props ? `opacity:${groupId}` : null;
+    this.editGroups(() => {
+      const g = this.doc.groups.find((x) => x.id === groupId);
+      if (g) Object.assign(g, props);
+    }, key);
+  }
+
+  /** Replie / déplie un groupe dans la liste (affichage seulement, pas d'annulation). */
+  toggleGroupCollapsed(groupId: number): void {
+    const g = this.doc.groups.find((x) => x.id === groupId);
+    if (!g) return;
+    g.collapsed = !g.collapsed;
+    this.changed();
   }
 
   mergeDown(id = this.doc.activeId): void {

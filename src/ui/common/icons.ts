@@ -86,6 +86,9 @@ export const ICONS = {
   crop: ['M6 2v16h16', 'M2 6h16v16', 'M9 9h6v6H9z'],
   scaleImage: ['M3 3h10v10H3z', 'M14 21h7v-7', 'M21 21l-8-8'],
   flatten: ['M12 3l9 5-9 5-9-5z', 'M3 17h18', 'M8 20h8'],
+  folder: ['M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'],
+  group: ['M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', 'M12 11v5', 'M9.5 13.5h5'],
+  ungroup: ['M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', 'M12 16v-5', 'M9.5 13.5L12 11l2.5 2.5'],
   monitor: ['M3 4h18v12H3z', 'M9 20h6', 'M12 16v4'],
 } satisfies Record<string, Shape[]>;
 

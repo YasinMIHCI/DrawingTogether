@@ -351,6 +351,12 @@ export interface Post {
   mood?: string | null;
   /** Visible par tout le monde (fil « Global ») ; sinon par les amis seulement (social-8.sql) */
   is_public?: boolean;
+  /** Publication à laquelle celle-ci répond (« Dessine ta version », social-9.sql) */
+  reply_to?: string | null;
+  /** Time-lapse (GIF) publié avec le dessin (social-9.sql) */
+  timelapse_path?: string | null;
+  /** Auteur de la publication à laquelle celle-ci répond (null si elle n'est plus visible) */
+  reply_owner?: PublicProfile | null;
   image_path: string | null;
   width: number;
   height: number;
@@ -375,6 +381,10 @@ export interface PostOptions {
   dmOnly?: boolean;
   /** Tout le monde (par défaut) ou mes amis seulement (social-8.sql) */
   audience?: Audience;
+  /** Réponse à une autre publication (social-9.sql) */
+  replyTo?: string | null;
+  /** Time-lapse (GIF) publié avec le dessin (social-9.sql) */
+  timelapse?: Blob | null;
 }
 export async function createPost(png: Blob | null, width: number, height: number, opt: PostOptions = {}): Promise<string> {
   const title = opt.title ?? '';
@@ -387,16 +397,26 @@ export async function createPost(png: Blob | null, width: number, height: number
     const up = await client.storage.from('posts').upload(path, png, { contentType: 'image/png' });
     if (up.error) throw new Error(up.error.message);
   }
+  let gif: string | null = null;
+  if (png && opt.timelapse) {
+    gif = `${me()}/${id}.gif`;
+    // Le time-lapse est un bonus : sans lui (base pas encore à jour), on publie quand même le dessin
+    const up = await client.storage.from('posts').upload(gif, opt.timelapse, { contentType: 'image/gif' });
+    if (up.error) gif = null;
+  }
   const row: Record<string, unknown> = { id, owner_id: me(), title: title.trim().slice(0, 80), image_path: path, width, height };
   if (body.trim()) row.body = body.trim().slice(0, 1000);
   if (opt.community) row.community_id = opt.community;
   if (opt.challenge) row.challenge = opt.challenge;
   if (opt.mood && opt.mood !== 'neutral') row.mood = opt.mood;
+  if (opt.replyTo) row.reply_to = opt.replyTo;
+  if (gif) row.timelapse_path = gif;
   if (opt.dmOnly) row.dm_only = true;
   else if ((opt.audience ?? 'public') === 'public') row.is_public = true;
   // Colonnes facultatives absentes tant que leur script n'est pas lancé : on publie sans (social-5 : défi, humeur ;
-  // social-6 : message privé ; social-8 : public — sans elle, la publication reste réservée aux amis)
-  const optional = [['is_public'], ['dm_only'], ['challenge', 'mood']];
+  // social-6 : message privé ; social-8 : public — sans elle, la publication reste réservée aux amis ;
+  // social-9 : réponse et time-lapse)
+  const optional = [['reply_to', 'timelapse_path'], ['is_public'], ['dm_only'], ['challenge', 'mood']];
   let r = await client.from('posts').insert(row);
   for (let i = 0; r.error && i < optional.length; i++) {
     const msg = r.error.message;
@@ -407,11 +427,12 @@ export async function createPost(png: Blob | null, width: number, height: number
     r = await client.from('posts').insert(row);
   }
   check(r);
+  if (gif && !row.timelapse_path) await client.storage.from('posts').remove([gif]);
   return id;
 }
 
-// Colonnes ajoutées par les scripts social-2 / 4 / 5 / 8 : on se replie si elles n'existent pas encore
-const COLSETS = ['body, community_id, hidden, challenge, mood, is_public, ', 'body, community_id, hidden, challenge, mood, ', 'body, community_id, hidden, ', 'body, ', ''];
+// Colonnes ajoutées par les scripts social-2 / 4 / 5 / 8 / 9 : on se replie si elles n'existent pas encore
+const COLSETS = ['body, community_id, hidden, challenge, mood, is_public, reply_to, timelapse_path, ', 'body, community_id, hidden, challenge, mood, is_public, ', 'body, community_id, hidden, challenge, mood, ', 'body, community_id, hidden, ', 'body, ', ''];
 let colset = 0;
 /** La colonne « dm_only » existe-t-elle ? (social-6.sql) */
 let dmCol = true;
@@ -422,6 +443,8 @@ export interface FeedOptions {
   ids?: string[];
   community?: string;
   challenge?: string;
+  /** Les réponses (« Dessine ta version ») à cette publication */
+  replyTo?: string;
   limit?: number;
   before?: string;
 }
@@ -437,6 +460,7 @@ export async function feed(options: FeedOptions = {}): Promise<Post[]> {
     if (options.owners) q = q.in('owner_id', options.owners);
     if (options.community) q = q.eq('community_id', options.community);
     if (options.challenge) q = q.eq('challenge', options.challenge);
+    if (options.replyTo) q = q.eq('reply_to', options.replyTo);
     if (options.before) q = q.lt('created_at', options.before);
     // Les dessins envoyés en message privé ne vont pas dans les listes (fil, profils, salons) ; ils restent
     // lisibles quand on les demande par leur numéro (les messages)
@@ -450,17 +474,26 @@ export async function feed(options: FeedOptions = {}): Promise<Post[]> {
   }
   // Repli sur moins de colonnes seulement si l'erreur vient bien d'une colonne absente du SELECT
   // (un filtre « challenge » sur une base sans la colonne échoue aussi : on le laisse remonter)
-  const missingCol = (msg: string) => /column|does not exist|schema cache/i.test(msg) && !(options.challenge && /challenge/i.test(msg));
+  const missingCol = (msg: string) => /column|does not exist|schema cache/i.test(msg) && !(options.challenge && /challenge/i.test(msg))
+    && !(options.replyTo && /reply_to/i.test(msg));
   while (r.error && missingCol(r.error.message) && colset < COLSETS.length - 1) {
     r = await run(COLSETS[++colset]);
   }
   const rows = (check(r) as unknown[]).map((x) => ({ body: '', ...(x as object) })) as (Omit<Post, 'likes' | 'liked' | 'comments' | 'owner'> & {
     post_likes: { user_id: string }[]; post_comments: { count: number }[];
   })[];
-  const profiles = await profilesByIds(rows.map((r) => r.owner_id), true);
+  // « en réponse à @carol » : auteurs des publications d'origine (seulement celles que je peux voir)
+  const parents = [...new Set(rows.map((r) => r.reply_to).filter((x): x is string => !!x))];
+  const parentOwner = new Map<string, string>();
+  if (parents.length) {
+    const pr = await (await sb()).from('posts').select('id, owner_id').in('id', parents);
+    for (const p of (pr.data ?? []) as { id: string; owner_id: string }[]) parentOwner.set(p.id, p.owner_id);
+  }
+  const profiles = await profilesByIds([...rows.map((r) => r.owner_id), ...parentOwner.values()], true);
   return rows.map(({ post_likes, post_comments, ...r }) => ({
     ...r,
     owner: profiles.get(r.owner_id),
+    reply_owner: r.reply_to ? profiles.get(parentOwner.get(r.reply_to) ?? '') ?? null : undefined,
     likes: post_likes.length,
     liked: post_likes.some((l) => l.user_id === auth.userId),
     comments: post_comments[0]?.count ?? 0,
@@ -517,7 +550,8 @@ export async function deletePost(post: Post): Promise<void> {
   const r = await client.from('posts').delete().eq('id', post.id).select('id');
   check(r);
   if (!r.data?.length) throw new Error('forbidden');
-  if (post.image_path) await client.storage.from('posts').remove([post.image_path]);
+  const files = [post.image_path, post.timelapse_path].filter((f): f is string => !!f);
+  if (files.length) await client.storage.from('posts').remove(files);
 }
 
 /** Publications aimées (« Ouais ! ») par quelqu'un, parmi celles que je peux voir. */
@@ -556,7 +590,7 @@ export async function profilesWithBouille(ids: string[]): Promise<ProfileWithBou
 
 // ===================== Notifications =====================
 
-export type NotificationKind = 'friend_request' | 'friend_accept' | 'like' | 'comment' | 'group_add';
+export type NotificationKind = 'friend_request' | 'friend_accept' | 'like' | 'comment' | 'group_add' | 'reply';
 export interface Notification {
   id: number;
   actor_id: string;

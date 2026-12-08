@@ -9,6 +9,7 @@
   import type { FileActions } from './common/types';
   import ReferenceWindow from './studio/ReferenceWindow.svelte';
   import StudioDialogs from './studio/StudioDialogs.svelte';
+  import RadialPalette from './studio/RadialPalette.svelte';
   import { studio } from './studio/studio.svelte';
   import { colorPrefs } from '../lib/colorPrefs.svelte';
 
@@ -62,6 +63,7 @@
 {/if}
 {#if studio.referenceOpen}<ReferenceWindow {editor} />{/if}
 <StudioDialogs {editor} {files} />
+<RadialPalette {editor} />
 </div>
 
 <style>

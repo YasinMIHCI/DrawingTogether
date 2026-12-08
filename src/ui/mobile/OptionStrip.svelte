@@ -25,6 +25,7 @@
       sel: { ...editor.selectOpts },
       liq: { ...editor.liquifyOpts },
       grad: { ...editor.gradient },
+      sym: { ...editor.symmetry },
       hasSelection: editor.selection.active,
       hasClipboard: editor.hasClipboard,
       transforming: editor.transform.active,
@@ -49,6 +50,11 @@
     <MSlider label={t('m.brushSize')} value={b.size} min={1} max={300} toPos={sizeToPos} fromPos={posToSize} format={formatSize} onchange={(v) => tweak({ size: v })} />
     <MSlider label={t('m.brushOpacity')} value={b.opacity * 100} min={1} max={100} onchange={(v) => tweak({ opacity: v / 100 })}
       track="linear-gradient(to right, transparent, {s.tool === 'eraser' ? '#888' : s.color}), {CHECKER}" />
+    <div class="m-seg sym" role="group" aria-label={t('sym.title')}>
+      <span class="lbl"><Icon name="symmetry" size={16} /> {t('sym.title')}</span>
+      <button aria-pressed={s.sym.x} onclick={() => editor.configure('symmetry', { x: !s.sym.x })} title={t('sym.x')}>↔ {t('sym.short.x')}</button>
+      <button aria-pressed={s.sym.y} onclick={() => editor.configure('symmetry', { y: !s.sym.y })} title={t('sym.y')}>↕ {t('sym.short.y')}</button>
+    </div>
   {:else if s.tool === 'fill'}
     <p class="lbl">{t('fill.tolerance')}</p>
     <MSlider label={t('fill.tolerance')} value={s.fill.tolerance} min={0} max={255} onchange={(v) => editor.configure('fill', { tolerance: Math.round(v) })} />
@@ -149,5 +155,7 @@
   .scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   .scroll button { flex: none; }
   .icons { gap: 2px; flex-wrap: wrap; }
+  .sym { align-items: center; flex-wrap: nowrap; }
+  .sym .lbl { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
 </style>

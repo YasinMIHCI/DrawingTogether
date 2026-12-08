@@ -14,7 +14,7 @@
     void tick;
     const doc = editor.doc;
     const l = doc.active;
-    return { l, index: doc.indexOf(l.id), count: doc.layers.length, name: l.name ?? t('layers.default', { n: String(l.number) }) };
+    return { l, index: doc.indexOf(l.id), count: doc.layers.length, name: l.name ?? t('layers.default', { n: String(l.number) }), g: doc.groupOf(l) };
   });
   type Row = { icon: IconName; label: Key; run: () => void; disabled?: boolean; on?: boolean; danger?: boolean };
   const set = (p: Parameters<Editor['setLayerProps']>[1]) => editor.setLayerProps(s.l.id, p);
@@ -31,6 +31,12 @@
     { icon: 'arrowUp', label: 'layers.up', disabled: s.index >= s.count - 1, run: () => editor.moveLayer(s.l.id, 1) },
     { icon: 'arrowDown', label: 'layers.down', disabled: s.index <= 0, run: () => editor.moveLayer(s.l.id, -1) },
     { icon: 'eraser', label: 'layers.clear', disabled: s.l.locked, run: () => editor.clearLayer() },
+    ...(s.g ? [
+      { icon: 'ungroup' as IconName, label: 'layers.ungroup' as Key, disabled: editor.sharedLayers, run: () => editor.ungroupLayer() },
+    ] : [
+      { icon: 'group' as IconName, label: 'layers.groupBelow' as Key, disabled: s.index <= 0 || editor.sharedLayers, run: () => editor.groupWithBelow() },
+      { icon: 'folder' as IconName, label: 'layers.newGroup' as Key, disabled: editor.sharedLayers, run: () => editor.newGroup() },
+    ]),
     { icon: 'flatten', label: 'layers.flatten', disabled: s.count <= 1 || editor.sharedLayers, run: () => editor.flatten() },
     { icon: 'trash', label: 'layers.remove', disabled: s.count <= 1, danger: true, run: () => editor.removeLayer() },
   ]);
@@ -57,6 +63,21 @@
       </li>
     {/each}
   </ul>
+  {#if s.g}
+    {@const g = s.g}
+    <div class="group">
+      <label class="name">
+        <Icon name="folder" size={18} />
+        <input type="text" value={g.name ?? t('layers.group')} aria-label={t('layers.groupName')} onchange={(e) => editor.setGroupProps(g.id, { name: e.currentTarget.value || null })} />
+      </label>
+      <MSlider label={t('layers.groupOpacity')} value={g.opacity * 100} min={0} max={100} onchange={(v) => editor.setGroupProps(g.id, { opacity: v / 100 })} />
+      <ul class="rows">
+        <li><button role="switch" aria-checked={!g.visible} onclick={() => editor.setGroupProps(g.id, { visible: !g.visible })}>
+          <Icon name={g.visible ? 'eye' : 'eyeOff'} size={22} /><span>{t('layers.groupHide')}</span><i class="sw" aria-hidden="true"></i></button></li>
+        <li><button disabled={editor.sharedLayers} onclick={() => editor.dissolveGroup(g.id)}><Icon name="ungroup" size={22} /><span>{t('layers.dissolve')}</span></button></li>
+      </ul>
+    </div>
+  {/if}
   <ul class="rows">
     {#each actions as r (r.label)}
       <li><button disabled={r.disabled} class:danger={r.danger} onclick={r.run}><Icon name={r.icon} size={22} /><span>{t(r.label)}</span></button></li>
@@ -69,6 +90,7 @@
   .lm { padding: 10px 16px 14px; display: grid; gap: 8px; max-height: 62vh; overflow-y: auto; }
   .name { display: flex; align-items: center; gap: 8px; color: var(--m-soft); }
   .name input { flex: 1; font-size: 1.05rem; font-weight: 700; }
+  .group { display: grid; gap: 6px; padding: 8px 10px; border-radius: 14px; border: 1px dashed var(--m-line); }
   .blend { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .rows { list-style: none; margin: 4px 0 0; padding: 0; border-radius: 14px; background: var(--m-card); overflow: hidden; }
   .rows li + li { border-top: 1px solid var(--m-line); }

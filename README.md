@@ -47,6 +47,7 @@ Les comptes sont **facultatifs** (pseudo + mot de passe, sans e-mail ; question 
 | [`social-6.sql`](supabase/social-6.sql) | dessins envoyés en message privé : hors du fil |
 | [`social-7.sql`](supabase/social-7.sql) | messages : modifier, supprimer, réactions, photos (stockage privé `messages`) |
 | [`social-8.sql`](supabase/social-8.sql) | fil « Global » : publications visibles par tout le monde (les anciennes restent réservées aux amis) |
+| [`social-9.sql`](supabase/social-9.sql) | « Dessine ta version » (réponses en dessin), time-lapse GIF publié, abonnements Web Push, sauvegarde de la galerie dans le compte (stockage privé `gallery`) |
 
 Pour nommer un modérateur (page « Modération » dans la barre de gauche) :
 
@@ -67,6 +68,23 @@ les lance tous avec une imitation minimale de Supabase, puis vérifie les droits
 
 « … écrit » et « Vu » passent par un canal Realtime *broadcast* par discussion (rien n'est enregistré) ;
 « Vu » s'appuie sur `last_read_at`, déjà présent depuis `social.sql`.
+
+### Notifications sur le téléphone (Web Push, facultatif)
+
+Pour prévenir même quand le site est fermé (« Bob a répondu à ton dessin ») :
+
+1. Créer une paire de clés : `npx web-push generate-vapid-keys`.
+2. Construire le site avec la clé **publique** : variable `VITE_VAPID_PUBLIC_KEY` (sans elle, l'option est cachée).
+3. Déployer la fonction [`supabase/functions/push`](supabase/functions/push/index.ts) avec ses secrets
+   (la clé **privée** ne va que là) :
+   ```bash
+   supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=mailto:… PUSH_WEBHOOK_SECRET=…
+   supabase functions deploy push --no-verify-jwt
+   ```
+4. **Database → Webhooks** : à chaque *Insert* sur `public.notifications`, appeler la fonction `push`
+   avec l'en-tête `x-push-secret` = la valeur de `PUSH_WEBHOOK_SECRET`.
+
+Chacun active ensuite « Me prévenir sur cet appareil » dans **Réglages**.
 
 ## Hors ligne / application
 

@@ -10,6 +10,8 @@ interface ColorPrefs {
   secondary: string;
   palettes: Palette[];
   active: number;
+  /** Dernières couleurs utilisées (palette circulaire) */
+  recent?: string[];
 }
 
 const KEY = 'dt.colors';
@@ -44,4 +46,11 @@ export function removePalette(index: number): void {
   if (colorPrefs.palettes.length <= 1) return;
   colorPrefs.palettes.splice(index, 1);
   colorPrefs.active = Math.max(0, Math.min(colorPrefs.active, colorPrefs.palettes.length - 1));
+}
+
+/** Retient une couleur utilisée (12 au plus, la plus récente d'abord). */
+export function rememberColor(c: string): void {
+  const hex = c.toLowerCase();
+  const list = (colorPrefs.recent ?? []).filter((x) => x !== hex);
+  colorPrefs.recent = [hex, ...list].slice(0, 12);
 }

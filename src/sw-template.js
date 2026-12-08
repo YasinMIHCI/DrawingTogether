@@ -20,6 +20,29 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Web Push (supabase/functions/push) : notification même quand le site est fermé.
+// Si un onglet du site est au premier plan, il affiche déjà la nouveauté : on ne double pas.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      if (list.some((c) => c.visibilityState === 'visible' && c.focused)) return;
+      return self.registration.showNotification(data.title || 'DrawingTogether', {
+        body: data.body || '',
+        icon: 'icons/icon-192.png',
+        badge: 'icons/icon-192.png',
+        tag: data.tag || undefined,
+        data: { hash: data.hash || '#/notifications' },
+      });
+    }),
+  );
+});
+
 // Clic sur une notification de message : on revient dans l'onglet ouvert (ou on en ouvre un) sur la discussion
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

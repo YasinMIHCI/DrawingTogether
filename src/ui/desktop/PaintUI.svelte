@@ -79,7 +79,7 @@
   const sizes = [2, 5, 10, 20];
   const LAYER_MENU = [
     'layer.new', 'layer.duplicate', 'layer.remove', '-', 'layer.merge', 'layer.up', 'layer.down', '-',
-    'layer.clear', 'layer.visible', 'layer.lock', '-', 'layer.clip', 'layer.alphaLock', 'layer.border', '-', 'layer.flatten',
+    'layer.clear', 'layer.visible', 'layer.lock', '-', 'layer.clip', 'layer.alphaLock', 'layer.border', '-', 'layer.groupBelow', 'layer.newGroup', 'layer.ungroup', '-', 'layer.flatten',
   ];
   const VIEW_MENU: MenuEntry[] = [
     'view.fit', 'view.100', 'view.zoomIn', 'view.zoomOut', '-', 'view.rotateLeft', 'view.rotateRight', 'view.resetRotation', 'view.flip', '-',

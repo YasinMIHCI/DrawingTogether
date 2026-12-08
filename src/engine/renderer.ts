@@ -139,9 +139,11 @@ export function drawLayers(ctx: CanvasRenderingContext2D, doc: DrawingDocument, 
     const base = layers[i];
     let end = i + 1;
     while (end < to && layers[end].clip) end++;
-    const clipped = layers.slice(i + 1, end).filter((l) => l.visible && l.opacity > 0);
+    const clipped = layers.slice(i + 1, end).filter((l) => doc.shown(l) && l.opacity > 0);
     i = end;
-    if (!base.visible || base.opacity <= 0) continue;
+    // Groupe : sa visibilité et son opacité s'appliquent à ses calques
+    const alpha = doc.alpha(base);
+    if (!doc.shown(base) || alpha <= 0) continue;
     let src: CanvasImageSource = base.surface.canvas;
     if (clipped.length) {
       const { width: w, height: h } = doc;
@@ -161,7 +163,7 @@ export function drawLayers(ctx: CanvasRenderingContext2D, doc: DrawingDocument, 
       g.globalCompositeOperation = 'source-over';
       src = groupSurface.canvas;
     }
-    ctx.globalAlpha = base.opacity;
+    ctx.globalAlpha = alpha;
     ctx.globalCompositeOperation = compositeOp(base.blend);
     ctx.drawImage(src, 0, 0);
   }

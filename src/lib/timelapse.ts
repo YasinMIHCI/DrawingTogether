@@ -30,6 +30,49 @@ export function thinFrames<T>(frames: T[], max: number): T[] {
   return kept.length > max ? thinFrames(kept, max) : kept;
 }
 
+/** Images enregistrées du time-lapse d'un dessin de la galerie. */
+export async function timelapseFrames(id: string): Promise<Blob[]> {
+  const s = await dbGet<Stored>(key(id));
+  return s?.v === 1 && Array.isArray(s.frames) ? s.frames : [];
+}
+
+/** Time-lapse d'un dessin de la galerie en GIF (null s'il n'y a pas assez d'images). */
+export async function timelapseGif(id: string, maxFrames = 120): Promise<Blob | null> {
+  const frames = await timelapseFrames(id);
+  return frames.length >= 3 ? framesToGif(thinFrames(frames, maxFrames)) : null;
+}
+
+/** GIF animé : environ 12 s au plus, la dernière image reste affichée 2 s. */
+export async function framesToGif(frames: Blob[]): Promise<Blob | null> {
+  if (!frames.length) return null;
+  const { GIFEncoder, quantize, applyPalette } = await import('gifenc');
+  const first = await createImageBitmap(frames[frames.length - 1]);
+  const W = first.width;
+  const H = first.height;
+  first.close?.();
+  const s = createSurface(W, H);
+  const gif = GIFEncoder();
+  const delay = Math.max(40, Math.min(200, Math.round(12000 / frames.length)));
+  for (let i = 0; i < frames.length; i++) {
+    const bmp = await createImageBitmap(frames[i]);
+    // Si la toile a changé de taille entre-temps, l'image est centrée sans être déformée
+    const k = Math.min(W / bmp.width, H / bmp.height);
+    const dw = bmp.width * k;
+    const dh = bmp.height * k;
+    s.ctx.fillStyle = '#ffffff';
+    s.ctx.fillRect(0, 0, W, H);
+    s.ctx.drawImage(bmp, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    bmp.close?.();
+    const data = s.ctx.getImageData(0, 0, W, H).data;
+    const palette = quantize(data, 256);
+    gif.writeFrame(applyPalette(data, palette), W, H, { palette, delay: i === frames.length - 1 ? 2000 : delay });
+    // Laisse respirer l'interface pendant l'encodage
+    if (i % 10 === 9) await new Promise((r) => setTimeout(r));
+  }
+  gif.finish();
+  return new Blob([gif.bytes().slice()], { type: 'image/gif' });
+}
+
 export class TimelapseRecorder {
   frames: Blob[] = [];
   private surface: Surface | null = null;
@@ -104,34 +147,7 @@ export class TimelapseRecorder {
   async toGif(): Promise<Blob | null> {
     await this.capture();
     await this.loaded;
-    const frames = this.frames;
-    if (!frames.length) return null;
-    const { GIFEncoder, quantize, applyPalette } = await import('gifenc');
-    const first = await createImageBitmap(frames[frames.length - 1]);
-    const W = first.width;
-    const H = first.height;
-    first.close?.();
-    const s = createSurface(W, H);
-    const gif = GIFEncoder();
-    const delay = Math.max(40, Math.min(200, Math.round(12000 / frames.length)));
-    for (let i = 0; i < frames.length; i++) {
-      const bmp = await createImageBitmap(frames[i]);
-      // Si la toile a changé de taille entre-temps, l'image est centrée sans être déformée
-      const k = Math.min(W / bmp.width, H / bmp.height);
-      const dw = bmp.width * k;
-      const dh = bmp.height * k;
-      s.ctx.fillStyle = '#ffffff';
-      s.ctx.fillRect(0, 0, W, H);
-      s.ctx.drawImage(bmp, (W - dw) / 2, (H - dh) / 2, dw, dh);
-      bmp.close?.();
-      const data = s.ctx.getImageData(0, 0, W, H).data;
-      const palette = quantize(data, 256);
-      gif.writeFrame(applyPalette(data, palette), W, H, { palette, delay: i === frames.length - 1 ? 2000 : delay });
-      // Laisse respirer l'interface pendant l'encodage
-      if (i % 10 === 9) await new Promise((r) => setTimeout(r));
-    }
-    gif.finish();
-    return new Blob([gif.bytes().slice()], { type: 'image/gif' });
+    return framesToGif(this.frames);
   }
 
   dispose(): void {

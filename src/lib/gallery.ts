@@ -21,6 +21,15 @@ const docKey = (id: string) => `gallery:doc:${id}`;
 const thumbKey = (id: string) => `gallery:thumb:${id}`;
 const LAST = 'dt.lastDrawing';
 
+// Sauvegarde dans le compte (cloudGallery.ts) : prévenue de chaque changement de la galerie
+type ChangeListener = (id: string, kind: 'save' | 'delete') => void;
+const changeListeners = new Set<ChangeListener>();
+export function onGalleryChange(fn: ChangeListener): () => void {
+  changeListeners.add(fn);
+  return () => changeListeners.delete(fn);
+}
+const emit = (id: string, kind: 'save' | 'delete') => changeListeners.forEach((fn) => fn(id, kind));
+
 export const newDrawingId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** Liste des dessins, du plus récent au plus ancien. */
@@ -79,7 +88,29 @@ export async function saveDrawing(id: string, doc: DrawingDocument): Promise<boo
     return [...list, { id, name: '', width: doc.width, height: doc.height, createdAt: now, updatedAt: now }];
   });
   rememberLast(id);
+  emit(id, 'save');
   return ok;
+}
+
+/** Fiche d'un dessin de la galerie. */
+export async function drawingInfo(id: string): Promise<DrawingInfo | undefined> {
+  return ((await dbGet<DrawingInfo[]>(INDEX)) ?? []).find((d) => d.id === id);
+}
+
+/** Range un dessin reçu d'ailleurs (sauvegarde du compte) avec son numéro et ses dates. */
+export async function putDrawing(info: DrawingInfo, data: ProjectData, thumb: Blob | null): Promise<void> {
+  await dbSet(docKey(info.id), data);
+  if (thumb) await dbSet(thumbKey(info.id), thumb);
+  await updateIndex((list) => [...list.filter((d) => d.id !== info.id), info]);
+}
+
+/** Retire un dessin de cet appareil seulement (supprimé sur un autre appareil). */
+export async function removeLocalDrawing(id: string): Promise<void> {
+  await dbDelete(docKey(id));
+  await dbDelete(thumbKey(id));
+  await deleteTimelapse(id);
+  await updateIndex((list) => list.filter((d) => d.id !== id));
+  if (lastDrawing() === id) rememberLast(null);
 }
 
 /** Ajoute un projet existant (fichier .dtproj) comme nouveau dessin. */
@@ -87,11 +118,13 @@ export async function addProject(data: ProjectData, name = ''): Promise<string> 
   const id = newDrawingId();
   await dbSet(docKey(id), data);
   await updateIndex((list) => [...list, { id, name, width: data.width, height: data.height, createdAt: Date.now(), updatedAt: Date.now() }]);
+  emit(id, 'save');
   return id;
 }
 
 export async function renameDrawing(id: string, name: string): Promise<void> {
   await updateIndex((list) => list.map((d) => (d.id === id ? { ...d, name: name.trim().slice(0, 60) } : d)));
+  emit(id, 'save');
 }
 
 export async function duplicateDrawing(id: string, suffix: string): Promise<string | null> {
@@ -106,11 +139,8 @@ export async function duplicateDrawing(id: string, suffix: string): Promise<stri
 }
 
 export async function deleteDrawing(id: string): Promise<void> {
-  await dbDelete(docKey(id));
-  await dbDelete(thumbKey(id));
-  await deleteTimelapse(id);
-  await updateIndex((list) => list.filter((d) => d.id !== id));
-  if (lastDrawing() === id) rememberLast(null);
+  await removeLocalDrawing(id);
+  emit(id, 'delete');
 }
 
 export function lastDrawing(): string | null {

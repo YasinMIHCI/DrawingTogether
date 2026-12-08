@@ -159,6 +159,7 @@
       }
       // Enregistre d'abord la dernière version, puis ouvre la fenêtre de publication
       await saveDrawing(drawingId, editor.doc);
+      await recorder?.save();
       sharing = true;
     },
   };

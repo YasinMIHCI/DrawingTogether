@@ -9,7 +9,7 @@ export const KRITA_MENUS: MenuDef[] = [
   { label: 'menu.file', items: ['file.share', '-', 'file.new', 'file.open', 'file.save', '-', 'file.import', 'file.exportPng', 'file.exportJpg', 'file.timelapse', '-', 'file.gallery', 'file.home'] },
   { label: 'menu.edit', items: ['edit.undo', 'edit.redo', '-', 'edit.cut', 'edit.copy', 'edit.paste', 'edit.clear', 'edit.fill', '-', 'edit.swapColors', 'edit.defaultColors'] },
   { label: 'menu.image', items: ['image.bgWhite', 'image.bgTransparent', '-', 'image.flipH', 'image.flipV', 'image.rotateLeft', 'image.rotateRight', '-', 'image.canvasSize', 'image.scale', 'image.crop'] },
-  { label: 'menu.layer', items: ['layer.new', 'layer.duplicate', 'layer.remove', '-', 'layer.merge', 'layer.up', 'layer.down', '-', 'layer.clear', 'layer.visible', 'layer.lock', '-', 'layer.clip', 'layer.alphaLock', 'layer.border', '-', 'layer.flatten'] },
+  { label: 'menu.layer', items: ['layer.new', 'layer.duplicate', 'layer.remove', '-', 'layer.merge', 'layer.up', 'layer.down', '-', 'layer.clear', 'layer.visible', 'layer.lock', '-', 'layer.clip', 'layer.alphaLock', 'layer.border', '-', 'layer.groupBelow', 'layer.newGroup', 'layer.ungroup', '-', 'layer.flatten'] },
   { label: 'menu.select', items: ['select.all', 'select.none', 'select.invert', 'select.layer', 'select.modify', '-', 'tool.smartLasso', '-', 'edit.clear', 'edit.fill'] },
   { label: 'menu.filters', items: [...filters('filter'), '-', { head: 'menu.effects' }, ...filters('effect')] },
   {

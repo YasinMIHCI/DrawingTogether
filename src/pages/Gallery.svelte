@@ -11,6 +11,8 @@
   import { auth } from '../social/auth.svelte';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import { cloud, startCloudGallery, syncGallery } from '../lib/cloudGallery.svelte';
+  import { relativeTime } from '../lib/time';
 
   let sharing = $state<string | null>(null);
   let shared = $state(false);
@@ -27,8 +29,19 @@
       if (b) thumbs[d.id] = URL.createObjectURL(b);
     }
   }
+  async function sync() {
+    startCloudGallery();
+    await syncGallery();
+    if (cloud.received || !cloud.error) refresh();
+  }
+  async function toggleCloud() {
+    settings.cloudGallery = !settings.cloudGallery;
+    if (settings.cloudGallery) await sync();
+  }
   onMount(() => {
-    refresh();
+    refresh().then(() => {
+      if (settings.cloudGallery && auth.userId) sync();
+    });
     return () => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u));
   });
 
@@ -66,6 +79,24 @@
       <button class="btn" onclick={importProject}>{t('gallery.importProject')}</button>
     </div>
   </header>
+  {#if auth.userId}
+    <section class="cloud" aria-live="polite">
+      <button class="switch" role="switch" aria-checked={settings.cloudGallery} onclick={toggleCloud}>
+        <span class="ico" aria-hidden="true">☁️</span>
+        <span class="txt"><b>{t('cloud.title')}</b><small>{t('cloud.hint')}</small></span>
+        <i class="sw" aria-hidden="true"></i>
+      </button>
+      {#if settings.cloudGallery}
+        <p class="status small">
+          {#if cloud.busy}{t('cloud.syncing')}
+          {:else if cloud.error === 'setup'}⚠️ {t('cloud.setup')}
+          {:else if cloud.error}⚠️ {t('cloud.offline')}
+          {:else if cloud.last}✓ {t('cloud.synced', { when: relativeTime(new Date(cloud.last).toISOString(), settings.locale) })}{/if}
+          {#if !cloud.busy}<button class="mini" onclick={sync}>{t('cloud.now')}</button>{/if}
+        </p>
+      {/if}
+    </section>
+  {/if}
 
   {#if list && !list.length}
     <EmptyState text={t('gallery.empty')} expr="happy">
@@ -108,6 +139,16 @@
 {/if}
 
 <style>
+  .cloud { display: grid; gap: 6px; margin-bottom: 14px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 16px; background: var(--surface); }
+  .switch { display: flex; align-items: center; gap: 12px; width: 100%; font: inherit; text-align: left; border: 0; background: none; color: var(--ink); cursor: pointer; padding: 0; }
+  .switch .ico { font-size: 1.5rem; }
+  .switch .txt { flex: 1; display: grid; }
+  .switch small { color: var(--ink-soft); }
+  .sw { position: relative; width: 42px; height: 24px; border-radius: 12px; background: var(--line); flex: none; transition: background 0.15s; }
+  .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: translate 0.15s; }
+  [aria-checked='true'] .sw { background: var(--green-bright, #2a8a4a); }
+  [aria-checked='true'] .sw::after { translate: 18px 0; }
+  .status { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--ink-soft); }
   main { max-width: 1040px; margin: 0 auto; padding: 8px 16px 40px; display: grid; gap: 16px; }
   header { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; }
   h1 { margin: 0; }

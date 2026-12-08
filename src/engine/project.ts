@@ -1,4 +1,4 @@
-import { DrawingDocument, Layer, BLEND_MODES, type BlendMode } from './layers';
+import { DrawingDocument, Layer, BLEND_MODES, type BlendMode, type LayerGroup } from './layers';
 import { createSurface } from './canvas';
 import { renderComposite } from './renderer';
 
@@ -13,6 +13,8 @@ export interface LayerData {
   clip?: boolean;
   /** Pixels transparents verrouillés (absent dans les anciens projets). */
   alphaLock?: boolean;
+  /** Groupe du calque (absent dans les anciens projets). */
+  group?: number | null;
   /** Image PNG du calque. */
   image: Blob;
 }
@@ -25,6 +27,8 @@ export interface ProjectData {
   background: string | null;
   active: number;
   layers: LayerData[];
+  /** Groupes de calques (absents dans les anciens projets). */
+  groups?: LayerGroup[];
 }
 
 export const PROJECT_EXTENSION = '.dtproj';
@@ -47,10 +51,13 @@ export async function saveProject(doc: DrawingDocument): Promise<ProjectData> {
       locked: l.locked,
       clip: l.clip,
       alphaLock: l.alphaLock,
+      group: l.group,
       image: await toBlob(l.surface.canvas),
     });
   }
-  return { version: 1, width: doc.width, height: doc.height, background: doc.background, active: doc.indexOf(doc.activeId), layers };
+  const used = new Set(doc.layers.map((l) => l.group));
+  const groups = doc.groups.filter((g) => used.has(g.id)).map((g) => ({ ...g }));
+  return { version: 1, width: doc.width, height: doc.height, background: doc.background, active: doc.indexOf(doc.activeId), layers, ...(groups.length ? { groups } : {}) };
 }
 
 /** Charge les calques du projet dans un document de même taille. */
@@ -67,6 +74,7 @@ export async function loadProject(doc: DrawingDocument, data: ProjectData): Prom
       locked: ld.locked,
       clip: !!ld.clip,
       alphaLock: !!ld.alphaLock,
+      group: typeof ld.group === 'number' ? ld.group : null,
     });
     const bmp = await createImageBitmap(ld.image);
     layer.surface.ctx.drawImage(bmp, 0, 0);
@@ -75,6 +83,12 @@ export async function loadProject(doc: DrawingDocument, data: ProjectData): Prom
   }
   doc.background = data.background;
   doc.replaceLayers(layers, data.active);
+  const groups = (data.groups ?? []).filter((g) => typeof g?.id === 'number').map((g) => ({
+    id: g.id, name: g.name ?? null, visible: g.visible !== false, opacity: Math.max(0, Math.min(1, Number(g.opacity ?? 1))), collapsed: !!g.collapsed,
+  }));
+  doc.setGroups(groups);
+  // Calque d'un groupe inconnu : sans groupe
+  for (const l of doc.layers) if (l.group !== null && !groups.some((g) => g.id === l.group)) l.group = null;
 }
 
 /** Image aplatie (tous les calques visibles + fond). JPEG : fond blanc si transparent. */
@@ -111,5 +125,8 @@ export async function projectFromFile(file: Blob): Promise<ProjectData> {
   const layers: LayerData[] = await Promise.all(
     json.layers.map(async (l: LayerData & { image: string }) => ({ ...l, image: await (await fetch(l.image)).blob() })),
   );
-  return { version: 1, width: json.width, height: json.height, background: json.background, active: json.active ?? 0, layers };
+  return {
+    version: 1, width: json.width, height: json.height, background: json.background, active: json.active ?? 0, layers,
+    ...(Array.isArray(json.groups) ? { groups: json.groups } : {}),
+  };
 }

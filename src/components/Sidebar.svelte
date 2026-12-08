@@ -67,6 +67,8 @@
   function back() {
     location.hash = parent();
   }
+  // Premiers pas : les bulles d'aide se posent sur ces liens
+  const TIP: Record<string, string | undefined> = { feed: 'publish', friends: 'friends' };
 </script>
 
 <nav class="side" aria-label={t('nav.menu')}>
@@ -74,14 +76,14 @@
     <span class="avatar-frame">{#if mine}<span class="bq"><BouilleImg bouille={mine} view="head" w={40} h={40} /></span>{:else}<Avatar id={settings.avatar} {url} size={40} />{/if}</span>
     <span class="label">{auth.profile ? t('nav.profile') : t('nav.signin')}</span>
   </a>
-  <a class="cta" href={href('draw')}>
+  <a class="cta" href={href('draw')} data-tip="draw">
     <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5zM13 6l5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
     <span class="label">{t('nav.draw')}</span>
   </a>
   <div class="list">
     {#each items as i (i.route)}
       {@const n = i.badge?.() ?? 0}
-      <a class="item" class:on={active(i)} href={href(i.route)} aria-current={active(i) ? 'page' : undefined}>
+      <a class="item" class:on={active(i)} href={href(i.route)} aria-current={active(i) ? 'page' : undefined} data-tip={TIP[i.route]}>
         <span class="ico">
           <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d={i.icon} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
           {#if n}<span class="dot">{n > 99 ? '99+' : n}</span>{/if}
@@ -111,12 +113,12 @@
 
 <nav class="tabs" aria-label={t('nav.menu')}>
   {#each tabs as i, n (i.route)}
-    <a class="tab" class:on={active(i) && !moreOpen} href={href(i.route)} aria-current={active(i) ? 'page' : undefined}>
+    <a class="tab" class:on={active(i) && !moreOpen} href={href(i.route)} aria-current={active(i) ? 'page' : undefined} data-tip={TIP[i.route]}>
       {@render icon(i.icon, i.badge?.() ?? 0)}
       <span class="label">{t(i.label)}</span>
     </a>
     {#if n === 1}
-      <a class="tab draw" href={href('draw')}>
+      <a class="tab draw" href={href('draw')} data-tip="draw">
         <span class="plus"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5zM13 6l5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
         <span class="label">{t('nav.draw')}</span>
       </a>

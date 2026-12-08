@@ -230,6 +230,8 @@
           <dt>{t('ref.title')}</dt><dd>{t('help.reference')}</dd>
           <dt>{t('tl.title')}</dt><dd>{t('help.timelapse')}</dd>
           <dt>{t('view.flip')}</dt><dd>{t('help.flip')}</dd>
+          <dt>{t('radial.title')}</dt><dd>{t('radial.help')}</dd>
+          <dt>{t('layers.group')}</dt><dd>{t('help.groups')}</dd>
         </dl>
         <div class="actions"><button class="primary" onclick={close}>{t('m.close')}</button></div>
       </div>

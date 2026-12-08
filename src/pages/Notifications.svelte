@@ -42,11 +42,11 @@
   });
 
   const link = (n: Notification) =>
-    n.kind === 'like' || n.kind === 'comment' ? `#/post/${n.post_id}`
+    n.kind === 'like' || n.kind === 'comment' || n.kind === 'reply' ? `#/post/${n.post_id}`
     : n.kind === 'group_add' ? `#/messages/${n.conversation_id}`
     : n.kind === 'friend_request' ? '#/friends'
     : `#/u/${n.actor?.username ?? ''}`;
-  const ICON: Record<Notification['kind'], string> = { friend_request: '👋', friend_accept: '🤝', like: '😊', comment: '💬', group_add: '👥' };
+  const ICON: Record<Notification['kind'], string> = { friend_request: '👋', friend_accept: '🤝', like: '😊', comment: '💬', group_add: '👥', reply: '🎨' };
 </script>
 
 <div class="withside">

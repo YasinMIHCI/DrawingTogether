@@ -20,6 +20,8 @@
     if (!auth.ready) return;
     void auth.userId;
     startSocial();
+    // Galerie sauvegardée dans le compte : chargée seulement si l'option est activée
+    if (auth.userId && settings.cloudGallery) import('./lib/cloudGallery.svelte').then((m) => m.startCloudGallery());
   });
 
   // Pages chargées à la demande : l'accueil s'affiche plus vite

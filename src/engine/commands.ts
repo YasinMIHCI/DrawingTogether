@@ -2,7 +2,7 @@ import type { Command } from './history';
 import type { Rect } from './geometry';
 import { createSurface } from './canvas';
 import { drawLayers } from './renderer';
-import { compositeOp, type DrawingDocument, type Layer, type LayerProps } from './layers';
+import { compositeOp, type DrawingDocument, type Layer, type LayerGroup, type LayerProps } from './layers';
 
 /**
  * Pixels transparents verrouillés : `after` garde la transparence de `before`.
@@ -234,5 +234,44 @@ export class CompoundCommand implements Command {
   }
   affected() {
     return this.parts.flatMap((c) => c.affected?.() ?? []);
+  }
+}
+
+/** État des groupes : les groupes et le groupe de chaque calque. */
+export interface GroupSnapshot {
+  groups: LayerGroup[];
+  members: [Layer, number | null][];
+}
+export function groupSnapshot(doc: DrawingDocument): GroupSnapshot {
+  return { groups: doc.groups.map((g) => ({ ...g })), members: doc.layers.map((l) => [l, l.group]) };
+}
+
+/** Changement des groupes de calques (créer, renommer, masquer, sortir un calque…), annulable d'un coup. */
+export class SetGroups implements Command {
+  readonly label = 'groups';
+  readonly bytes = 256;
+  private time = Date.now();
+  constructor(
+    private readonly doc: DrawingDocument,
+    private readonly before: GroupSnapshot,
+    private after: GroupSnapshot,
+    /** Réglage glissé (opacité) : les changements rapprochés sont fusionnés */
+    private readonly mergeKey: string | null = null,
+  ) {}
+  private apply(s: GroupSnapshot) {
+    this.doc.setGroups(s.groups.map((g) => ({ ...g })));
+    for (const [l, g] of s.members) l.group = g;
+  }
+  redo(): void {
+    this.apply(this.after);
+  }
+  undo(): void {
+    this.apply(this.before);
+  }
+  merge(next: Command): boolean {
+    if (!(next instanceof SetGroups) || !this.mergeKey || next.mergeKey !== this.mergeKey || next.time - this.time > 1000) return false;
+    this.after = next.after;
+    this.time = next.time;
+    return true;
   }
 }

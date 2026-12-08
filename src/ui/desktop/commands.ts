@@ -89,6 +89,9 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'layer.alphaLock', label: 'layers.alphaLock', icon: 'alphaLock', run: () => e.setLayerProps(e.doc.activeId, { alphaLock: !e.doc.active.alphaLock }), checked: () => e.doc.active.alphaLock },
     { id: 'layer.flatten', label: 'layers.flatten', icon: 'flatten', run: () => e.flatten(), enabled: () => e.doc.layers.length > 1 && !e.sharedLayers },
     { id: 'layer.border', label: 'border.menu', icon: 'border', run: () => openDialog('border') },
+    { id: 'layer.groupBelow', label: 'layers.groupBelow', keys: ['Mod+G'], icon: 'group', run: () => e.groupWithBelow(), enabled: () => e.doc.indexOf(e.doc.activeId) > 0 && !e.sharedLayers },
+    { id: 'layer.newGroup', label: 'layers.newGroup', icon: 'folder', run: () => e.newGroup(), enabled: () => e.doc.active.group === null && !e.sharedLayers },
+    { id: 'layer.ungroup', label: 'layers.ungroup', keys: ['Mod+Shift+G'], icon: 'ungroup', run: () => e.ungroupLayer(), enabled: () => e.doc.active.group !== null && !e.sharedLayers },
     // Sélection
     { id: 'select.all', label: 'select.all', keys: ['Mod+A'], displayOnly: true, run: () => e.selectAll() },
     { id: 'select.none', label: 'select.none', keys: ['Mod+Shift+A', 'Mod+D'], displayOnly: true, run: () => e.deselect(), enabled: () => e.selection.active },
