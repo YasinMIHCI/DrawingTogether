@@ -150,7 +150,7 @@
           {:else if shownPanel === 'layerMenu'}
             <LayerMenu {editor} {tick} />
           {:else if shownPanel === 'menu'}
-            <MenuPanel {editor} {tick} onclose={() => (panel = null)} />
+            <MenuPanel {editor} {files} {tick} onclose={() => (panel = null)} />
           {:else if shownPanel === 'file'}
             <FilePanel {files} onclose={() => (panel = null)} />
           {:else if shownPanel === 'filter' || shownPanel === 'effect'}

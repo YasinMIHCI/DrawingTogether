@@ -6,6 +6,7 @@
   import Icon from '../common/Icon.svelte';
   import LayerThumb from '../common/LayerThumb.svelte';
   import DSlider from './DSlider.svelte';
+  import { openDialog } from '../studio/studio.svelte';
 
   let { editor, tick }: { editor: Editor; tick: number } = $props();
   const s = $derived.by(() => {
@@ -38,6 +39,13 @@
     </select>
     <DSlider label={t('brush.opacity')} value={Math.round(s.active.opacity * 100)} min={0} max={100} width={70} unit="%"
       onchange={(v) => editor.setLayerProps(s.active.id, { opacity: v / 100 })} />
+    <div class="flags">
+      <button class="d-ibtn" onclick={() => editor.setLayerProps(s.active.id, { clip: !s.active.clip })} aria-pressed={s.active.clip}
+        disabled={s.index <= 0 || editor.sharedLayers} title={t('layers.clip')} aria-label={t('layers.clip')}><Icon name="clip" size={16} /></button>
+      <button class="d-ibtn" onclick={() => editor.setLayerProps(s.active.id, { alphaLock: !s.active.alphaLock })} aria-pressed={s.active.alphaLock}
+        title={t('layers.alphaLock')} aria-label={t('layers.alphaLock')}><Icon name="alphaLock" size={16} /></button>
+      <button class="d-ibtn" onclick={() => openDialog('border')} title={t('border.menu')} aria-label={t('border.menu')}><Icon name="border" size={16} /></button>
+    </div>
   </div>
   <ul class="list" aria-label={t('layers.title')} ondragover={(e) => e.preventDefault()} ondrop={drop}>
     {#each s.layers as l, i (l.id)}
@@ -47,6 +55,7 @@
         <button class="d-ibtn" onclick={() => editor.setLayerProps(l.id, { visible: !l.visible })} aria-label="{t('layers.visible')} : {name(l)}" aria-pressed={l.visible}>
           <Icon name={l.visible ? 'eye' : 'eyeOff'} size={15} />
         </button>
+        {#if l.clip && s.layers[i + 1] !== undefined}<span class="clipmark" title={t('layers.clip')}><Icon name="clip" size={13} /></span>{/if}
         <LayerThumb source={l.surface.canvas} docW={s.w} docH={s.h} {tick} width={40} />
         {#if renaming === l.id}
           <!-- svelte-ignore a11y_autofocus -->
@@ -59,6 +68,7 @@
             onkeydown={(e) => e.key === 'F2' && (renaming = l.id)}>{name(l)}</button>
         {/if}
         {#if l.opacity < 1}<span class="op">{Math.round(l.opacity * 100)}%</span>{/if}
+        {#if l.alphaLock}<span class="op" title={t('layers.alphaLock')}><Icon name="alphaLock" size={14} /></span>{/if}
         <button class="d-ibtn" onclick={() => editor.setLayerProps(l.id, { locked: !l.locked })} aria-label="{t('layers.lock')} : {name(l)}" aria-pressed={l.locked}>
           <Icon name={l.locked ? 'lock' : 'unlock'} size={14} />
         </button>
@@ -92,7 +102,11 @@
   li.drop::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--d-accent); }
   .name { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 2px; border-radius: 4px; }
   li input { flex: 1; min-width: 0; }
-  .op { color: var(--d-soft); font-size: 11px; }
+  .op { color: var(--d-soft); font-size: 11px; display: inline-flex; }
+  .flags { display: flex; gap: 2px; }
+  .flags [aria-pressed='true'] { background: var(--d-accent-soft); color: var(--d-accent); }
+  /* Calque écrêté : petite flèche vers le calque de base, juste en dessous */
+  .clipmark { color: var(--d-accent); display: grid; margin: 0 -4px; }
   .bgrow { padding: 4px; position: relative; }
   .bgrow.drop::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--d-accent); }
   .bgrow .d-tbtn { width: 100%; justify-content: center; }

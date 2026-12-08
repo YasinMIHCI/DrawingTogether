@@ -4,6 +4,7 @@ import { saveProject } from '../engine/project';
 import { createSurface } from '../engine/canvas';
 import { renderComposite } from '../engine/renderer';
 import { dbDelete, dbGet, dbSet } from './db';
+import { deleteTimelapse } from './timelapse';
 
 /** Un dessin de la galerie locale (les données sont dans IndexedDB, à part). */
 export interface DrawingInfo {
@@ -107,6 +108,7 @@ export async function duplicateDrawing(id: string, suffix: string): Promise<stri
 export async function deleteDrawing(id: string): Promise<void> {
   await dbDelete(docKey(id));
   await dbDelete(thumbKey(id));
+  await deleteTimelapse(id);
   await updateIndex((list) => list.filter((d) => d.id !== id));
   if (lastDrawing() === id) rememberLast(null);
 }

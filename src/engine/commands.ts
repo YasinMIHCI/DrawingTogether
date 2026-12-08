@@ -1,6 +1,32 @@
 import type { Command } from './history';
 import type { Rect } from './geometry';
+import { createSurface } from './canvas';
 import { compositeOp, type DrawingDocument, type Layer, type LayerProps } from './layers';
+
+/**
+ * Pixels transparents verrouillés : `after` garde la transparence de `before`.
+ * Les couleurs nouvelles restent là où il y avait déjà quelque chose ; ailleurs rien ne change
+ * (la gomme ne fait donc rien, comme dans les logiciels de dessin).
+ */
+export function keepAlpha(before: ImageData, after: ImageData): void {
+  const b = before.data;
+  const a = after.data;
+  for (let i = 0; i < a.length; i += 4) {
+    const alpha = b[i + 3];
+    if (alpha === 0) {
+      a[i] = a[i + 1] = a[i + 2] = a[i + 3] = 0;
+    } else if (a[i + 3] === 0) {
+      a[i] = b[i];
+      a[i + 1] = b[i + 1];
+      a[i + 2] = b[i + 2];
+      a[i + 3] = alpha;
+    } else {
+      a[i + 3] = alpha;
+    }
+  }
+}
+
+const PAINT_LABELS = new Set(['stroke', 'fill', 'shape', 'text', 'filter']);
 
 /** Modification de pixels d'un calque : on garde les pixels avant/après de la zone touchée. */
 export class PixelPatch implements Command {
@@ -13,6 +39,12 @@ export class PixelPatch implements Command {
     private readonly after: ImageData,
   ) {
     this.bytes = rect.w * rect.h * 8;
+    // Les outils de dessin passent tous par ici : on y applique le verrou de transparence
+    // (pas aux déplacements ni à « effacer le calque », qui doivent rester possibles)
+    if (layer.alphaLock && PAINT_LABELS.has(label)) {
+      keepAlpha(before, after);
+      layer.surface.ctx.putImageData(after, rect.x, rect.y);
+    }
   }
   undo(): void {
     this.layer.surface.ctx.putImageData(this.before, this.rect.x, this.rect.y);
@@ -79,6 +111,9 @@ export class MoveLayer implements Command {
   }
 }
 
+/** Interrupteurs : chaque changement reste une étape d'annulation à part. */
+const TOGGLES = new Set(['visible', 'locked', 'clip', 'alphaLock']);
+
 /** Changement de propriétés (opacité, visibilité…). Les changements rapprochés du même réglage sont fusionnés. */
 export class SetLayerProps implements Command {
   readonly label = 'layerProps';
@@ -98,7 +133,7 @@ export class SetLayerProps implements Command {
   merge(next: Command): boolean {
     if (!(next instanceof SetLayerProps) || next.layer !== this.layer) return false;
     const keys = (p: LayerProps) => Object.keys(p).sort().join();
-    if (keys(next.after) !== keys(this.after) || keys(this.after) === 'visible' || keys(this.after) === 'locked') {
+    if (keys(next.after) !== keys(this.after) || TOGGLES.has(keys(this.after))) {
       return false;
     }
     if (next.time - this.time > 1000) return false;
@@ -128,9 +163,23 @@ export class MergeDown implements Command {
     if (!this.before) {
       this.before = ctx.getImageData(0, 0, w, h);
       ctx.save();
-      ctx.globalAlpha = this.upper.opacity;
-      ctx.globalCompositeOperation = compositeOp(this.upper.blend);
-      ctx.drawImage(this.upper.surface.canvas, 0, 0);
+      if (this.upper.clip) {
+        // Calque écrêté : il ne déborde pas du calque du dessous
+        const tmp = createSurface(w, h);
+        tmp.ctx.drawImage(this.lower.surface.canvas, 0, 0);
+        tmp.ctx.globalAlpha = this.upper.opacity;
+        tmp.ctx.globalCompositeOperation = compositeOp(this.upper.blend);
+        tmp.ctx.drawImage(this.upper.surface.canvas, 0, 0);
+        tmp.ctx.globalAlpha = 1;
+        tmp.ctx.globalCompositeOperation = 'destination-in';
+        tmp.ctx.drawImage(this.lower.surface.canvas, 0, 0);
+        ctx.globalCompositeOperation = 'copy';
+        ctx.drawImage(tmp.canvas, 0, 0);
+      } else {
+        ctx.globalAlpha = this.upper.opacity;
+        ctx.globalCompositeOperation = compositeOp(this.upper.blend);
+        ctx.drawImage(this.upper.surface.canvas, 0, 0);
+      }
       ctx.restore();
       this.after = ctx.getImageData(0, 0, w, h);
     } else {

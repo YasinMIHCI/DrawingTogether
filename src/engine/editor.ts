@@ -8,6 +8,7 @@ import { getPreset } from './brush/presets';
 import type { InputPoint } from './brush/sampler';
 import { attachInput } from './input';
 import { render, renderComposite } from './renderer';
+import { addBorder } from './tools/border';
 import { createSurface, type Surface } from './canvas';
 import { rgbToHex, hexToRgb } from './color';
 import type { Point } from './geometry';
@@ -161,6 +162,8 @@ export class Editor {
     const nBelow = ai;
     const nAbove = doc.layers.length - ai - 1;
     if (doc.layers.length < 3 || ai < 0) return null;
+    // Masque d'écrêtage à cheval sur le calque actif : on dessine tout le groupe ensemble
+    if (doc.layers[ai].clip || doc.layers[ai + 1]?.clip) return null;
     const c = this.cache;
     if (c && c.version === this.renderVersion && c.activeIndex === ai && c.w === doc.width && c.h === doc.height) {
       return { below: c.below?.canvas ?? null, above: c.above?.canvas ?? null, activeIndex: ai };
@@ -1193,7 +1196,9 @@ export class Editor {
     if (!src) return;
     const copy = this.doc.createLayer();
     copy.surface.ctx.drawImage(src.surface.canvas, 0, 0);
-    Object.assign(copy, { name: src.name, number: src.number, opacity: src.opacity, blend: src.blend, visible: src.visible });
+    Object.assign(copy, {
+      name: src.name, number: src.number, opacity: src.opacity, blend: src.blend, visible: src.visible, clip: src.clip, alphaLock: src.alphaLock,
+    });
     this.exec(new AddLayer(this.doc, copy, this.doc.indexOf(id) + 1, this.doc.activeId));
   }
 
@@ -1238,6 +1243,45 @@ export class Editor {
     ctx.clearRect(0, 0, w, h);
     const after = ctx.getImageData(0, 0, w, h);
     this.pushCommand(new PixelPatch('clear', layer, { x: 0, y: 0, w, h }, before, after));
+  }
+
+  /** Bordure de `size` px de la couleur actuelle autour du contenu du calque (derrière le dessin). */
+  addBorder(size: number, id = this.doc.activeId): boolean {
+    const layer = this.doc.get(id);
+    if (!layer || layer.locked || size <= 0) return false;
+    const { width: w, height: h } = this.doc;
+    const ctx = layer.surface.ctx;
+    const before = ctx.getImageData(0, 0, w, h);
+    const after = ctx.getImageData(0, 0, w, h);
+    if (!addBorder(after, Math.round(size), hexToRgb(this.color))) return false;
+    ctx.putImageData(after, 0, 0);
+    this.pushCommand(new PixelPatch('border', layer, { x: 0, y: 0, w, h }, before, after));
+    return true;
+  }
+
+  /** Vue retournée horizontalement (le dessin lui-même ne change pas). */
+  get viewFlipped(): boolean {
+    return this.view.flipped;
+  }
+
+  flipView(): void {
+    this.view.flipAt({ x: this.viewW / 2, y: this.viewH / 2 });
+    this.changed();
+  }
+
+  /**
+   * Taille de la toile : `anchor` (0 à 1 sur chaque axe) dit où reste le dessin
+   * (0,0 = en haut à gauche, 0.5,0.5 = centré). L'historique d'annulation est vidé.
+   */
+  resizeCanvas(width: number, height: number, anchor: { x: number; y: number }): boolean {
+    if (this.refuseStructure()) return false;
+    width = Math.round(width);
+    height = Math.round(height);
+    if (width < 1 || height < 1 || (width === this.doc.width && height === this.doc.height)) return false;
+    const dx = Math.round((width - this.doc.width) * anchor.x);
+    const dy = Math.round((height - this.doc.height) * anchor.y);
+    this.resizeDocument(width, height, dx, dy);
+    return true;
   }
 
   setLayerProps(id: number, props: LayerProps): void {

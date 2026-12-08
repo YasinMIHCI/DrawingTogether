@@ -71,6 +71,15 @@ export const ICONS = {
   moon: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
   pin: ['M12 21v-6', 'M7 15h10l-2-4V5h1V3H8v2h1v6z'],
   chevronLeft: ['M15 5l-7 7 7 7'],
+  clip: ['M19 4h-8a4 4 0 0 0-4 4v10', 'M3 14l4 4 4-4'],
+  alphaLock: ['M3 3h10v10H3z', 'M3 3h5v5H3z', 'M8 8h5v5H8z', 'M14 15h7v6h-7z', 'M15.5 15v-2a2 2 0 0 1 4 0v2'],
+  border: [circle(12, 12, 4, true), circle(12, 12, 8.5)],
+  film: ['M4 5h16v14H4z', 'M8 5v14', 'M16 5v14', 'M4 9.5h4', 'M4 14.5h4', 'M16 9.5h4', 'M16 14.5h4'],
+  reference: ['M3 4h12v10H3z', 'M3 12l4-4 3 3 2-2 3 3', 'M18 8h3v12H9v-3'],
+  canvasSize: ['M6 2v16h16', 'M2 6h16v16'],
+  gear: [circle(12, 12, 3), 'M12 2v3', 'M12 19v3', 'M2 12h3', 'M19 12h3', 'M4.9 4.9L7 7', 'M17 17l2.1 2.1', 'M4.9 19.1L7 17', 'M17 7l2.1-2.1'],
+  help: [circle(12, 12, 9), 'M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.5v.5', circle(12, 17, 0.6, true)],
+  monitor: ['M3 4h18v12H3z', 'M9 20h6', 'M12 16v4'],
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof ICONS;

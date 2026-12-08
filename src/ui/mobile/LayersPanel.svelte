@@ -74,6 +74,7 @@
       <div class="item" data-layer role="listitem"
         class:active={l.id === s.activeId}
         class:dragging={drag?.id === l.id}
+        class:clipped={l.clip && i < s.layers.length - 1}
         class:drop-before={drag && drag.target === i && drag.id !== l.id}>
         <button class="thumb" onpointerdown={(e) => down(e, l.id)} onpointerleave={() => !drag && clearTimeout(timer)}
           onclick={() => tap(l.id)} aria-label={l.name ?? t('layers.default', { n: String(l.number) })}>
@@ -82,7 +83,8 @@
         <button class="eye" onclick={() => editor.setLayerProps(l.id, { visible: !l.visible })} aria-label={t('layers.visible')} aria-pressed={l.visible}>
           <Icon name={l.visible ? 'eye' : 'eyeOff'} size={16} />
         </button>
-        {#if l.locked}<span class="lock"><Icon name="lock" size={14} /></span>{/if}
+        {#if l.locked}<span class="lock"><Icon name="lock" size={14} /></span>{:else if l.alphaLock}<span class="lock"><Icon name="alphaLock" size={14} /></span>{/if}
+        {#if l.clip && i < s.layers.length - 1}<span class="clip" title={t('layers.clip')}><Icon name="clip" size={12} /></span>{/if}
         {#if l.opacity < 1}<span class="op">{Math.round(l.opacity * 100)}</span>{/if}
       </div>
     {/each}
@@ -106,6 +108,9 @@
   .item.dragging { opacity: 0.5; }
   .item.drop-before::before { content: ''; position: absolute; left: 0; right: 0; top: -7px; height: 3px; background: var(--m-accent); border-radius: 2px; }
   .thumb { display: block; width: 100%; }
+  /* Calque écrêté : un peu en retrait, avec une flèche vers le calque de base */
+  .item.clipped { margin-left: 10px; }
+  .clip { position: absolute; left: -11px; top: 50%; translate: 0 -50%; color: var(--m-accent); display: grid; }
   .eye { position: absolute; left: 3px; bottom: 3px; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, 0.9); color: #444; display: grid; place-items: center; }
   .lock { position: absolute; right: 4px; bottom: 4px; color: #444; background: rgba(255, 255, 255, 0.9); border-radius: 6px; padding: 1px; display: grid; }
   .op { position: absolute; right: 4px; top: 4px; font-size: 0.7rem; background: rgba(255, 255, 255, 0.9); color: #333; border-radius: 6px; padding: 0 4px; }

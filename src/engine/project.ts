@@ -9,6 +9,10 @@ export interface LayerData {
   opacity: number;
   blend: BlendMode;
   locked: boolean;
+  /** Masque d'écrêtage sur le calque du dessous (absent dans les anciens projets). */
+  clip?: boolean;
+  /** Pixels transparents verrouillés (absent dans les anciens projets). */
+  alphaLock?: boolean;
   /** Image PNG du calque. */
   image: Blob;
 }
@@ -41,6 +45,8 @@ export async function saveProject(doc: DrawingDocument): Promise<ProjectData> {
       opacity: l.opacity,
       blend: l.blend,
       locked: l.locked,
+      clip: l.clip,
+      alphaLock: l.alphaLock,
       image: await toBlob(l.surface.canvas),
     });
   }
@@ -59,6 +65,8 @@ export async function loadProject(doc: DrawingDocument, data: ProjectData): Prom
       opacity: ld.opacity,
       blend: (BLEND_MODES as readonly string[]).includes(ld.blend) ? ld.blend : 'normal',
       locked: ld.locked,
+      clip: !!ld.clip,
+      alphaLock: !!ld.alphaLock,
     });
     const bmp = await createImageBitmap(ld.image);
     layer.surface.ctx.drawImage(bmp, 0, 0);

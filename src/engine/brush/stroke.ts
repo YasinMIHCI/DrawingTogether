@@ -1,7 +1,7 @@
 import { createSurface, type Surface } from '../canvas';
 import { clampRect, unionRect, type Rect } from '../geometry';
 import type { Layer } from '../layers';
-import { PixelPatch } from '../commands';
+import { keepAlpha, PixelPatch } from '../commands';
 import { inDisk, rng } from '../random';
 import { StrokeSampler, type Dab, type InputPoint } from './sampler';
 import type { BrushSettings } from './settings';
@@ -107,7 +107,10 @@ export class StrokeRenderer {
     const r = this.pending;
     if (!r || !this.layer || !this.s) return null;
     this.pending = null;
-    if (this.direct) return r;
+    if (this.direct) {
+      this.lockAlpha(r);
+      return r;
+    }
     const ctx = this.layer.surface.ctx;
     ctx.save();
     ctx.clearRect(r.x, r.y, r.w, r.h);
@@ -138,7 +141,17 @@ export class StrokeRenderer {
     ctx.drawImage(src, sx, sy, r.w, r.h, r.x, r.y, r.w, r.h);
     ctx.restore();
     if (this.selection) clipToSelection(ctx, this.snapshot.canvas, this.selection, r, this.clipTmp.get(r.w, r.h));
+    this.lockAlpha(r);
     return r;
+  }
+
+  /** Pixels transparents verrouillés : aperçu exact pendant le trait (la commande finale l'applique aussi). */
+  private lockAlpha(r: Rect): void {
+    if (!this.layer?.alphaLock) return;
+    const ctx = this.layer.surface.ctx;
+    const after = ctx.getImageData(r.x, r.y, r.w, r.h);
+    keepAlpha(this.snapshot.ctx.getImageData(r.x, r.y, r.w, r.h), after);
+    ctx.putImageData(after, r.x, r.y);
   }
 
   /** Termine le trait et renvoie la commande d'annulation (null si rien n'a été dessiné). */

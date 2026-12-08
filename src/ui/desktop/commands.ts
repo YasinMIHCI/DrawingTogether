@@ -7,6 +7,7 @@ import type { Key } from '../../lib/i18n/i18n.svelte';
 import { navigate } from '../../lib/router.svelte';
 import type { IconName } from '../common/icons';
 import type { FileActions } from '../common/types';
+import { openDialog, studio, toggleReference } from '../studio/studio.svelte';
 import { activeBrushKind, defaultColors, swapColors, tweakActiveBrush } from '../brushActions';
 
 /** Une action de l'interface bureau : menus, ruban, raccourcis. */
@@ -51,6 +52,7 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'file.exportPng', label: 'file.exportPng', keys: ['Mod+Shift+E'], icon: 'export', run: () => files.exportImage('png') },
     { id: 'file.exportJpg', label: 'file.exportJpg', icon: 'export', run: () => files.exportImage('jpeg') },
     { id: 'file.share', label: 'file.share', keys: ['Mod+Shift+P'], icon: 'share', run: () => files.share?.(), enabled: () => !!files.share },
+    { id: 'file.timelapse', label: 'tl.menu', icon: 'film', run: () => openDialog('timelapse'), enabled: () => !!files.timelapse },
     { id: 'file.home', label: 'm.home', icon: 'home', run: () => navigate('home') },
     { id: 'file.gallery', label: 'file.gallery', icon: 'image', run: () => navigate('gallery') },
     // Édition
@@ -70,6 +72,7 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'image.flipV', label: 'cmd.flipV', icon: 'flipV', run: () => quickTransform(e, (t) => t.flip(false)) },
     { id: 'image.rotateLeft', label: 'cmd.rotateLeft', icon: 'rotateLeft', run: () => quickTransform(e, (t) => t.rotate90(-1)) },
     { id: 'image.rotateRight', label: 'cmd.rotateRight', icon: 'rotateRight', run: () => quickTransform(e, (t) => t.rotate90(1)) },
+    { id: 'image.canvasSize', label: 'cs.menu', icon: 'canvasSize', run: () => openDialog('canvasSize'), enabled: () => !e.sharedLayers },
     // Calque
     { id: 'layer.new', label: 'layers.add', keys: ['Insert', 'Mod+Shift+L'], icon: 'plus', run: () => e.addLayer() },
     { id: 'layer.duplicate', label: 'layers.duplicate', keys: ['Mod+J'], icon: 'duplicate', run: () => e.duplicateLayer() },
@@ -80,6 +83,9 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'layer.clear', label: 'layers.clear', icon: 'eraser', run: () => e.clearLayer() },
     { id: 'layer.visible', label: 'layers.visible', icon: 'eye', run: () => e.setLayerProps(e.doc.activeId, { visible: !e.doc.active.visible }), checked: () => e.doc.active.visible },
     { id: 'layer.lock', label: 'layers.lock', icon: 'lock', run: () => e.setLayerProps(e.doc.activeId, { locked: !e.doc.active.locked }), checked: () => e.doc.active.locked },
+    { id: 'layer.clip', label: 'layers.clip', icon: 'clip', run: () => e.setLayerProps(e.doc.activeId, { clip: !e.doc.active.clip }), checked: () => e.doc.active.clip, enabled: () => e.doc.indexOf(e.doc.activeId) > 0 && !e.sharedLayers },
+    { id: 'layer.alphaLock', label: 'layers.alphaLock', icon: 'alphaLock', run: () => e.setLayerProps(e.doc.activeId, { alphaLock: !e.doc.active.alphaLock }), checked: () => e.doc.active.alphaLock },
+    { id: 'layer.border', label: 'border.menu', icon: 'border', run: () => openDialog('border') },
     // Sélection
     { id: 'select.all', label: 'select.all', keys: ['Mod+A'], displayOnly: true, run: () => e.selectAll() },
     { id: 'select.none', label: 'select.none', keys: ['Mod+Shift+A', 'Mod+D'], displayOnly: true, run: () => e.deselect(), enabled: () => e.selection.active },
@@ -92,6 +98,8 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'view.rotateLeft', label: 'cmd.viewRotateLeft', keys: ['4'], icon: 'rotateLeft', run: () => e.setRotation(e.view.rotation - ROT) },
     { id: 'view.rotateRight', label: 'cmd.viewRotateRight', keys: ['6'], icon: 'rotateRight', run: () => e.setRotation(e.view.rotation + ROT) },
     { id: 'view.resetRotation', label: 'draw.resetRotation', keys: ['5'], run: () => e.setRotation(0) },
+    { id: 'view.flip', label: 'view.flip', keys: ['H'], icon: 'flipH', run: () => e.flipView(), checked: () => e.viewFlipped },
+    { id: 'view.reference', label: 'ref.menu', keys: ['R'], icon: 'reference', run: () => toggleReference(), checked: () => studio.referenceOpen },
     { id: 'view.panels', label: 'cmd.togglePanels', keys: ['Tab'], icon: 'sidebar', run: () => ui.togglePanels() },
     ...(['auto', 'light', 'dark'] as ThemePreference[]).map((t): Command => ({
       id: `view.theme.${t}`, label: `theme.${t}` as Key, run: () => (settings.theme = t), checked: () => settings.theme === t,
@@ -112,6 +120,8 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'brush.smaller', label: 'cmd.brushSmaller', keys: ['['], run: () => resize(e, 1 / 1.15) },
     { id: 'brush.bigger', label: 'cmd.brushBigger', keys: [']'], run: () => resize(e, 1.15) },
     // Aide
+    { id: 'help.studio', label: 'help.title', icon: 'help', run: () => openDialog('help') },
+    { id: 'help.settings', label: 'menu.preferences', icon: 'gear', run: () => navigate('settings') },
     { id: 'help.shortcuts', label: 'cmd.shortcuts', keys: ['Shift+?'], icon: 'keyboard', run: () => ui.showShortcuts() },
     // Filtres
     ...(Object.keys(FILTERS) as FilterKind[]).map((k): Command => ({

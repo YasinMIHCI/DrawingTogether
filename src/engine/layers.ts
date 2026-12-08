@@ -24,6 +24,10 @@ export class Layer {
   opacity = 1;
   blend: BlendMode = 'normal';
   locked = false;
+  /** Masque d'écrêtage : le calque ne s'affiche que là où le calque de base (premier calque non écrêté en dessous) a des pixels. */
+  clip = false;
+  /** Pixels transparents verrouillés : on ne peint que sur ce qui est déjà dessiné. */
+  alphaLock = false;
   /** Toile partagée : identifiant du joueur à qui appartient le calque (null = calque local). */
   owner: string | null = null;
   surface: Surface;
@@ -41,7 +45,7 @@ export class Layer {
   }
 }
 
-export type LayerProps = Partial<Pick<Layer, 'name' | 'visible' | 'opacity' | 'blend' | 'locked'>>;
+export type LayerProps = Partial<Pick<Layer, 'name' | 'visible' | 'opacity' | 'blend' | 'locked' | 'clip' | 'alphaLock'>>;
 
 /** Un dessin : taille, fond et pile de calques (index 0 = calque du bas). */
 export class DrawingDocument {

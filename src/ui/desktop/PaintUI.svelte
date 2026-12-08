@@ -76,9 +76,9 @@
   const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'wand'];
   const sizes = [2, 5, 10, 20];
   const VIEW_MENU: MenuEntry[] = [
-    'view.fit', 'view.100', 'view.zoomIn', 'view.zoomOut', '-', 'view.rotateLeft', 'view.rotateRight', 'view.resetRotation', '-',
-    { head: 'menu.theme' }, 'view.theme.auto', 'view.theme.light', 'view.theme.dark',
-    { head: 'menu.interface' }, 'view.ui.auto', 'view.ui.krita', 'view.ui.paint', 'view.ui.mobile', '-', 'help.shortcuts',
+    'view.fit', 'view.100', 'view.zoomIn', 'view.zoomOut', '-', 'view.rotateLeft', 'view.rotateRight', 'view.resetRotation', 'view.flip', '-',
+    'view.reference', 'image.canvasSize', '-', { head: 'menu.theme' }, 'view.theme.auto', 'view.theme.light', 'view.theme.dark',
+    { head: 'menu.interface' }, 'view.ui.auto', 'view.ui.krita', 'view.ui.paint', 'view.ui.mobile', '-', 'help.studio', 'help.shortcuts', 'help.settings',
   ];
   function setSelect(kind: SelectOptions['kind']) {
     editor.configure('selectOpts', { kind });
@@ -100,7 +100,7 @@
     <Dropdown label={t('menu.file')}>
       {#snippet button()}<span class="filebtn">{t('menu.file')}</span>{/snippet}
       {#snippet children(close)}
-        {#each ['file.share', '-', 'file.new', 'file.open', 'file.save', '-', 'file.import', 'file.exportPng', 'file.exportJpg', '-', 'file.gallery', 'file.home'] as id, i (i)}
+        {#each ['file.share', '-', 'file.new', 'file.open', 'file.save', '-', 'file.import', 'file.exportPng', 'file.exportJpg', 'file.timelapse', '-', 'file.gallery', 'file.home'] as id, i (i)}
           {#if id === '-'}<div class="d-mline"></div>{:else}
             {@const c = commands[id]}
             <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}><span class="chk"><Icon name={c.icon!} size={15} /></span>{t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}</button>
@@ -119,7 +119,7 @@
           {:else if typeof it === 'object'}<div class="d-mhead">{t(it.head)}</div>
           {:else}
             {@const c = commands[it]}
-            <button class="d-mitem" onclick={() => (close(), c.run())}>
+            <button class="d-mitem" disabled={c.enabled ? !c.enabled() : false} onclick={() => (close(), c.run())}>
               <span class="chk">{#if c.checked}{#if c.checked()}<Icon name="check" size={14} />{/if}{:else if c.icon}<Icon name={c.icon} size={15} />{/if}</span>
               {t(c.label)}{#if c.keys}<span class="k">{formatKeys(c.keys[0])}</span>{/if}
             </button>
