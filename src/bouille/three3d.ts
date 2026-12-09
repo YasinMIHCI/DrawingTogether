@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FLAT_HEAD_BOX, PAINT_BOX, PAINT_SHEETS, type BouilleData, type PaintSheet } from './model';
 import { toDataUrl, type Expression, type View } from './render';
 import type { Pose } from './poses';
-import { BODY_SHEET, BouilleV2, FLAT_BODY, V2_BOTTOM } from './v2';
+import { BODY_SHEET, BouilleV2, FLAT_BODY } from './v2';
 
 /**
  * Bouille en 3D (three.js) : le personnage de v2.ts dans une scène, avec la caméra, le pinceau, les images fixes
@@ -134,7 +134,7 @@ export class Bouille3D {
     const headOnly = this.view === 'head';
     const topY = Math.max(this.v2.top, this.v2.flatTop) + 0.06;
     const top = headOnly ? Math.min(topY, 2.2) : topY;
-    const bottom = full ? V2_BOTTOM - 0.05 : headOnly ? this.v2.chin - 0.1 : -1.95;
+    const bottom = full ? this.v2.ground - 0.05 : headOnly ? this.v2.chin - 0.1 : -1.95;
     const h = top - bottom;
     const mid = (top + bottom) / 2;
     const fov = (this.camera.fov * Math.PI) / 180;
@@ -272,6 +272,9 @@ export class Bouille3D {
     };
     root.rotation.set(0, 0, 0);
     root.position.y = 0;
+    // Les feuilles sont calées sur le corps d'origine : Grandeur et Carrure neutres le temps du rendu
+    const shape = { ...this.v2.shape };
+    this.v2.bodyShape(0, 0);
     this.v2.showFlats(false);
     // Corps : sans la tête, qui cacherait le haut de la feuille
     if (sheet === 'body' || sheet === 'back') this.v2.showHead(false);
@@ -282,6 +285,7 @@ export class Bouille3D {
     const url = this.canvas.toDataURL('image/png');
     this.v2.showHead(true);
     this.v2.showFlats(true);
+    this.v2.bodyShape(shape.h, shape.w);
     root.rotation.copy(saved.rot);
     root.position.y = saved.y;
     this.renderer.setClearColor(saved.clear, saved.alpha);

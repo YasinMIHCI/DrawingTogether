@@ -562,6 +562,7 @@ export class BouilleV2 {
   private lensU = { uTint: { value: new THREE.Color() }, uAlpha: { value: 0.2 } };
   private sheetTex = {} as Record<PaintSheet, THREE.CanvasTexture>;
   private flats: THREE.Mesh[] = [];
+  private flatBody: THREE.Mesh[] = [];
   private flatTex: THREE.CanvasTexture[] = [];
   private headMesh: THREE.Mesh;
   private ears: THREE.Mesh;
@@ -573,6 +574,12 @@ export class BouilleV2 {
   private frame: THREE.Mesh;
   private lens: THREE.Mesh;
   private seq = 0;
+  /** Pièces du corps et ce qu'il faut pour les déformer (Grandeur, Carrure) */
+  private limbs: Limb[] = [];
+  /** Grandeur et Carrure appliquées (crans −4…4) */
+  shape = { h: 0, w: 0 };
+  /** Bas des chaussures (repère three) : bouge avec la Grandeur */
+  ground = META.ground;
   /** Pièces peignables (pour viser au pinceau) */
   paintable: THREE.Mesh[] = [];
   ready: Promise<void>;
@@ -703,9 +710,83 @@ export class BouilleV2 {
         const pv = this.pivots[name as keyof typeof this.pivots];
         geo.translate(-pv.position.x, -pv.position.y, -pv.position.z);
         pv.add(m);
-      } else this.root.add(m);
+        this.limbs.push(limbOf(m, pv, name.startsWith('arm') ? 'arm' : 'leg'));
+      } else {
+        this.root.add(m);
+        this.limbs.push(limbOf(m, null, 'torso'));
+      }
     }
     this.buildFlats();
+    this.bodyShape(this.shape.h, this.shape.w, true);
+  }
+
+  /**
+   * Grandeur et Carrure (crans −4…4, mêmes facteurs que le dessin 2D) : le corps s'allonge vers le bas
+   * sous les épaules (la tête ne bouge pas), mains et chaussures gardent leur taille ; la carrure élargit
+   * le torse, écarte bras et jambes. La position de repos ne change pas : la peinture reste en place.
+   */
+  bodyShape(h: number, w: number, force = false) {
+    if (!force && h === this.shape.h && w === this.shape.w) return;
+    this.shape = { h, w };
+    const hf = 1 + h * 0.12, bw = 1 + w * 0.1;
+    const zc = 0.13;
+    const sz = 1 + (bw - 1) * 0.5;
+    let drop = 0;
+    for (const L of this.limbs) {
+      const geo = L.m.geometry;
+      const rest = geo.getAttribute('rest') as THREE.BufferAttribute;
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      const nor = geo.getAttribute('normal') as THREE.BufferAttribute;
+      const n0 = L.n0;
+      const r = new THREE.Vector3(), n = new THREE.Vector3(), a = L.axis;
+      if (L.kind === 'torso') {
+        for (let i = 0; i < pos.count; i++) {
+          r.fromBufferAttribute(rest, i);
+          // Le cou ne s'élargit pas : la carrure arrive progressivement jusqu'aux épaules
+          const k = smooth((NECK_Y - r.y) / (NECK_Y - SHOULDER_Y));
+          const sx = 1 + (bw - 1) * k, szv = 1 + (sz - 1) * k, sy = r.y < SHOULDER_Y ? hf : 1;
+          pos.setXYZ(i, r.x * sx, r.y < SHOULDER_Y ? SHOULDER_Y + (r.y - SHOULDER_Y) * hf : r.y, zc + (r.z - zc) * szv);
+          n.set(n0[i * 3] / sx, n0[i * 3 + 1] / sy, n0[i * 3 + 2] / szv).normalize();
+          nor.setXYZ(i, n.x, n.y, n.z);
+        }
+      } else {
+        // Pivot (épaule, hanche) déplacé par la carrure et, pour les hanches, par l'allongement du torse
+        const p = L.p0!;
+        const py = L.kind === 'leg' ? SHOULDER_Y + (p.y - SHOULDER_Y) * hf : p.y;
+        L.pv!.position.set(p.x * bw, py, zc + (p.z - zc) * sz);
+        if (L.kind === 'leg') drop = py - p.y - L.end * (hf - 1);
+        // Épaisseur : manche, jambe de pantalon (mains et chaussures : seulement un peu plus larges)
+        const kp = 1 + (bw - 1) * (L.kind === 'arm' ? 0.5 : 0.6);
+        const d = new THREE.Vector3(), perp = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i++) {
+          d.fromBufferAttribute(rest, i).sub(p);
+          const t = d.dot(a);
+          perp.copy(d).addScaledVector(a, -t);
+          // Le long du membre : allongé jusqu'au poignet / à la cheville, la main / la chaussure suit sans s'étirer
+          const t2 = t <= 0 ? t : t < L.end ? t * hf : t + L.end * (hf - 1);
+          const sa = t > 0 && t < L.end ? hf : 1;
+          const kb = 1 + (kp - 1) * smooth((L.end - t) / 0.12);
+          if (L.kind === 'leg') perp.x *= kp; else perp.multiplyScalar(kb);
+          if (L.kind === 'leg') perp.z *= 1 + (kb - 1) * 0.6;
+          pos.setXYZ(i, a.x * t2 + perp.x, a.y * t2 + perp.y, a.z * t2 + perp.z);
+          n.set(n0[i * 3], n0[i * 3 + 1], n0[i * 3 + 2]);
+          const na = n.dot(a);
+          n.addScaledVector(a, -na).multiplyScalar(1 / (L.kind === 'leg' ? kp : kb)).addScaledVector(a, na / sa).normalize();
+          nor.setXYZ(i, n.x, n.y, n.z);
+        }
+      }
+      pos.needsUpdate = nor.needsUpdate = true;
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+    }
+    this.ground = META.ground + drop;
+    // Calques plats du corps : suivent l'allongement et l'élargissement
+    const f = FLAT_BODY;
+    for (const m of this.flatBody) {
+      const ky = (f.h - drop) / f.h;
+      m.scale.set(bw, ky, 1);
+      m.position.y = f.top - (f.h * ky) / 2;
+    }
   }
 
   /** Calques plats (devant / derrière la tête et le corps), comme dans l'ancien moteur. */
@@ -731,6 +812,7 @@ export class BouilleV2 {
     const b = FLAT_BODY;
     plane(t.flatBody, b.w, b.h, b.top - b.h / 2, 0.45, false, this.root);
     plane(t.flatBack, b.w, b.h, b.top - b.h / 2, -0.45, true, this.root);
+    this.flatBody = this.flats.slice(-2);
   }
 
   /** Calques plats visibles ou non (rendu des guides de dessin) */
@@ -809,6 +891,7 @@ export class BouilleV2 {
     ]);
     if (seq !== this.seq) return;
 
+    this.bodyShape(b.body.h ?? 0, b.body.w ?? 0);
     // Tête, oreilles, nez
     this.put(this.headMesh, geo);
     this.put(this.ears, ears);
@@ -926,8 +1009,49 @@ export class BouilleV2 {
   }
 }
 
-/** Bas du personnage (repère three) : pour le cadrage. */
-export const V2_BOTTOM = META.ground;
+/** Hauteur des épaules (pivot des bras) et bas du cou : repères de la Grandeur et de la Carrure */
+const SHOULDER_Y = -1.1, NECK_Y = -0.9;
+const smooth = (t: number) => {
+  const k = Math.max(0, Math.min(1, t));
+  return k * k * (3 - 2 * k);
+};
+
+/** Pièce du corps : torse (fixe) ou membre sur son pivot, avec l'axe du membre et la longueur à étirer. */
+interface Limb {
+  m: THREE.Mesh;
+  kind: 'torso' | 'arm' | 'leg';
+  pv: THREE.Group | null;
+  /** Pivot d'origine (épaule, hanche) */
+  p0: THREE.Vector3 | null;
+  /** Normales d'origine */
+  n0: Float32Array;
+  /** Direction du membre, de l'épaule vers la main, de la hanche vers le pied */
+  axis: THREE.Vector3;
+  /** Distance du pivot au poignet / à la cheville, le long de l'axe */
+  end: number;
+}
+
+function limbOf(m: THREE.Mesh, pv: THREE.Group | null, kind: Limb['kind']): Limb {
+  const geo = m.geometry;
+  const n0 = new Float32Array((geo.getAttribute('normal') as THREE.BufferAttribute).array);
+  const L: Limb = { m, kind, pv, p0: pv ? pv.position.clone() : null, n0, axis: new THREE.Vector3(0, -1, 0), end: 0 };
+  if (!pv) return L;
+  // Main (zone peau) ou chaussure : ce qui ne s'étire pas
+  const rest = geo.getAttribute('rest') as THREE.BufferAttribute;
+  const col = geo.getAttribute('color') as THREE.BufferAttribute;
+  const zone = kind === 'arm' ? ZONE_SKIN : ZONE_SHOE;
+  const tip = new THREE.Vector3(), v = new THREE.Vector3();
+  const ids: number[] = [];
+  for (let i = 0; i < rest.count; i++) {
+    if (Math.floor(col.getX(i) * 8 + 0.001) !== zone) continue;
+    ids.push(i);
+    tip.add(v.fromBufferAttribute(rest, i));
+  }
+  if (!ids.length) return L;
+  if (kind === 'arm') L.axis.copy(tip.divideScalar(ids.length)).sub(L.p0!).normalize();
+  L.end = Math.min(...ids.map((i) => v.fromBufferAttribute(rest, i).sub(L.p0!).dot(L.axis)));
+  return L;
+}
 /**
  * Cadre des feuilles de peinture du corps (devant, dos) dans le repère du personnage : celui du shader
  * (1,244·x de −1 à 1 ; 1,244·(y + 0,86) de −3,15 à 0,1).
