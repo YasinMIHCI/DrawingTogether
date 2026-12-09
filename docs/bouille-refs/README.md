@@ -38,3 +38,28 @@ Les trois vues de `01-planche-boucles-REFERENCE.webp`, découpées sur fond blan
 
 Les 23 coiffures découpées une par une (et leurs variantes) ne sont pas dans le dépôt (trop lourdes) :
 les refaire avec `python tools/meshy/decouper.py <dossier>`.
+
+## Yeux (`yeux.webp`)
+Planche des 12 styles d'yeux, dans l'ordre de l'app (de gauche à droite, ligne par ligne) : ronds brillants,
+petits ronds, amande, endormis, étincelles, heureux (fermés), cils, étonnés, paupière plate, inquiets, eye-liner,
+ovales pleins. Redessinés en vecteur dans `src/bouille/eyes.ts`, utilisés tels quels par le dessin 2D **et** par le
+visage de la Bouille 3D (la texture du visage est le même dessin, placé sur la tête sculptée).
+
+## Planches 3D Meshy → pièces du site (`public/models/bouille3`)
+Les 6 archives de Meshy (12 têtes par planche : `bouille`, `courtes`, `longues`, `lunettes`, `visages`, `barbes`) ne
+sont pas dans le dépôt. Les pièces du site en sont tirées par :
+```bash
+python -m pip install bpy==5.3.0 scipy pillow
+python tools/meshy/extraire.py <dossier des .zip> --etapes tetes,cheveux,lunettes,barbes,lisieres [--seul 3,7] [--cache <dossier>]
+```
+- **Têtes** (planche `visages`) : 12 cartes radiales `tete_<n>.bin` (rayon selon la direction, 72 × 128, uint16) et
+  la tête moyenne `tete_moy.bin` ; reliefs peints (yeux, nez, bouche) aplanis ; oreilles à part (`oreilles.glb`).
+  Repères des traits de chaque tête (yeux, nez, bouche, sourcils) dans `src/bouille/bouille3.json`.
+- **Coiffures** 1 à 12 (planche `courtes`), 13 à 24 (planche `longues`) ; **lunettes** 1 à 12 (monture + verres) ;
+  **barbes** 1 à 8 (1 et 2 : barbes de trois jours en texture `stubble_<n>.png`) et **moustaches** 1 à 5 (planche `barbes`).
+  Chaque pièce est recalée sur la tête moyenne ; sur le site, elle suit la forme de tête choisie en glissant le
+  long des rayons (lunettes : pièce rigide mise à la largeur de la tête).
+- Couleurs de sommets : zone (canal rouge), occlusion cuite (vert), sillons entre les mèches (bleu).
+
+Limites connues : verres clairs presque absents de certaines montures (la planche les rend transparents), verre du
+masque (lunettes 12) un peu bosselé, lisières des coiffures estimées (cuir chevelu assombri sous les mèches).

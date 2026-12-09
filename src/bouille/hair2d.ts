@@ -3,7 +3,7 @@
  * contour brun foncé, aplats, mèches rondes en bord de frange, silhouette légèrement bosselée,
  * traits de séparation des mèches, reflets, ombre de la frange sur le front, couche arrière plus sombre.
  * Repère du dessin 2D : tête centrée en (100, 100), crâne de 38 à 162 en x, sommet en y = 26, oreilles en y ≈ 114.
- * Numéros identiques à l'app : 0 chauve, 1 à 12 courtes (planche A), 13 à 23 longues (planche B).
+ * Numéros identiques à l'app : 0 chauve, 1 à 12 courtes (planche A), 13 à 24 longues (planche B).
  */
 
 type P = [number, number];
@@ -256,6 +256,12 @@ const STYLES: Style[] = [
   },
   // 23 — carré rideau
   { front: longCap(CURTAIN, 1, 4.5, 166, { outX: 26, inX: 44, bottomN: 2, bottomD: 6 }), flow: [100, 40], flowLen: 0.45 },
+  // 24 — courts ondulés : volume bouclé qui s'arrête à la mâchoire
+  {
+    front: { start: [100, 62], segs: [{ to: [52, 86], n: 3, d: 6, away: [100, 30] }, { to: [46, 146], n: 2, d: 6, away: [100, 120] }, ...bumpy([[46, 146], [26, 160], [14, 130], [16, 92], [28, 56], [56, 26], [100, 14], [144, 26], [172, 56], [184, 92], [186, 130], [174, 160], [154, 146]], 7, [100, 100]), { to: [148, 86], n: 2, d: 6, away: [100, 120] }, { to: [100, 62], n: 3, d: 6, away: [100, 30] }] },
+    back: [longBack(160, 20, 4, 6)],
+    curls: [[66, 34], [134, 34], [100, 24], [26, 110], [174, 110], [30, 148], [170, 148]],
+  },
 ];
 
 export const HAIR2D_COUNT = STYLES.length;

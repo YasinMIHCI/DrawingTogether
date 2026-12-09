@@ -5,3 +5,6 @@ dist/
 
 # Archives de travail (exports 3D bruts…) : à garder hors du dépôt
 *.zip
+
+# Caches Python (outils tools/)
+__pycache__/

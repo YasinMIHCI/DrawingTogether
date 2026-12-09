@@ -210,19 +210,24 @@
     return renderBouille(copy, { only: c });
   }
   const icon = (c: Category) =>
-    c === 'body' ? renderBouille(b, { view: 'full' }) : OPTIONAL.has(c) && partOf(c).s === 0 ? thumb(c, 1) : renderBouille(b, { only: c });
+    c === 'body' ? renderBouille(b, { view: 'full' }) : OPTIONAL.has(c) && partOf(c).s === 0 ? thumb(c, c === 'beard' ? 3 : 1) : renderBouille(b, { only: c });
   /**
-   * Vignettes 3D des coiffures (la 3D a ses propres coiffures) : tête neutre avec ma forme de visage, ma peau et
-   * ma couleur de cheveux, pour que le cache serve tant qu'on ne change que les yeux, la bouche…
+   * Vignettes 3D des parties qui ont leurs propres modèles en 3D (formes de tête, coiffures, lunettes, barbes,
+   * moustaches) : tête neutre avec ma forme de visage, ma peau et ma couleur de cheveux, pour que le cache serve
+   * tant qu'on ne change que les yeux, la bouche…
    */
-  function hairThumb(s: number): BouilleData {
+  const THUMB3D = new Set<Category>(['face', 'hair', 'glasses', 'beard', 'must']);
+  function thumb3d(c: Category, s: number): BouilleData {
     const n = defaultBouille();
-    n.face = { ...n.face, s: b.face.s, c: b.face.c };
-    n.hair = { ...n.hair, s, c: b.hair.c, f: b.hair.f };
+    n.face = { ...n.face, s: c === 'face' ? s : b.face.s, c: b.face.c };
+    n.hair = { ...n.hair, s: c === 'hair' ? s : 0, c: b.hair.c, f: b.hair.f };
     n.brows = { ...n.brows, c: b.hair.c };
+    if (c === 'glasses') n.glasses = { ...n.glasses, s, c: b.glasses.c, ...(b.glasses.k ? { k: b.glasses.k } : {}) };
+    if (c === 'beard') n.beard = { ...n.beard, s, ...(b.beard.k ? { k: b.beard.k } : {}) };
+    if (c === 'must') n.must = { ...n.must, s, ...(b.must.k ? { k: b.must.k } : {}) };
     return n;
   }
-  const hair3d = $derived(cat === 'hair' && mode3d);
+  const t3d = $derived(mode3d && THUMB3D.has(cat));
   const thumbs = $derived(cat === 'body' ? [] : Array.from({ length: COUNT[cat] }, (_, s) => (OPTIONAL.has(cat) && s === 0 ? '' : thumb(cat, s))));
 
   // Glisser l'aperçu pour tourner la tête
@@ -409,7 +414,7 @@
           {#each thumbs as svg, s (s)}
             <button class="opt" class:on={partOf(cat).s === s} aria-pressed={partOf(cat).s === s} aria-label="{t(`bou.cat.${cat}` as Key)} {s + 1}"
               onclick={() => edit(() => (partOf(cat).s = s))}>
-              {#if hair3d && s > 0}<span class="t3d"><BouilleImg bouille={hairThumb(s)} view="head" yaw={-0.35} w={72} h={72} /></span>
+              {#if t3d && (cat === 'face' || s > 0)}<span class="t3d"><BouilleImg bouille={thumb3d(cat, s)} view="head" yaw={-0.35} w={72} h={72} /></span>
               {:else if svg}{@html svg}{:else}<span class="none">{t('bou.none')}</span>{/if}
             </button>
           {/each}

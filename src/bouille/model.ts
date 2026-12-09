@@ -14,7 +14,8 @@ export interface Part {
 }
 
 export interface BouilleData {
-  v: 1;
+  /** 2 : yeux, lunettes, barbes, moustaches des planches 3D (voir migrateV1) */
+  v: 2;
   face: Part; // s = forme du visage, c = teint
   hair: Part & { f: boolean }; // f = coiffure en miroir
   brows: Part;
@@ -88,7 +89,7 @@ export const pantsOf = (b: BouilleData) => (b.body.pk && HEX.test(b.body.pk) ? b
 
 /** Nombre de modèles par partie (le 0 vaut « aucun » pour les parties facultatives). */
 export const COUNT: Record<Exclude<Category, 'body'>, number> = {
-  face: 12, hair: 24, brows: 12, eyes: 20, nose: 10, mouth: 16, beard: 7, must: 7, glasses: 9, mark: 8,
+  face: 12, hair: 25, brows: 12, eyes: 12, nose: 10, mouth: 16, beard: 9, must: 6, glasses: 13, mark: 8,
 };
 export const COLORS: Partial<Record<Category, string[]>> = {
   face: SKIN, hair: HAIR, brows: HAIR, eyes: EYE, mouth: LIP, glasses: GLASS, body: CLOTH,
@@ -104,7 +105,7 @@ const part = (s = 0, c = 0): Part => ({ s, c, z: 0, y: 0, x: 0, r: 0 });
 
 export function defaultBouille(): BouilleData {
   return {
-    v: 1,
+    v: 2,
     face: part(2, 1), hair: { ...part(4, 1), f: false }, brows: part(1, 1), eyes: part(0, 0), nose: part(0),
     mouth: part(0, 0), beard: part(0), must: part(0), glasses: part(0), mark: part(0),
     body: { h: 0, w: 0, c: 5, p: 0 },
@@ -161,6 +162,25 @@ function cleanPart(p: Partial<Part> | undefined, count: number, colors: number, 
   return out;
 }
 
+/**
+ * Bouilles enregistrées avant les planches 3D (v1) : 20 styles d'yeux, 8 lunettes, 6 barbes, 6 moustaches.
+ * Chaque ancien modèle prend le nouveau qui lui ressemble le plus.
+ */
+const FROM_V1: Partial<Record<Category, number[]>> = {
+  eyes: [0, 1, 2, 9, 10, 3, 4, 8, 5, 11, 7, 2, 6, 6, 10, 9, 10, 6, 6, 10],
+  glasses: [0, 1, 3, 11, 2, 7, 6, 5, 4],
+  beard: [0, 1, 3, 6, 5, 5, 8],
+  must: [0, 5, 4, 2, 3, 1, 2],
+};
+function migrateV1(o: Partial<BouilleData>): Partial<BouilleData> {
+  const out = { ...o } as Record<string, unknown>;
+  for (const [k, map] of Object.entries(FROM_V1)) {
+    const p = out[k] as Partial<Part> | undefined;
+    if (p && typeof p.s === 'number' && p.s >= 0 && p.s < map.length) out[k] = { ...p, s: map[Math.round(p.s)] };
+  }
+  return out as Partial<BouilleData>;
+}
+
 /** Lit une Bouille (venue du stockage ou du réseau) en corrigeant toute valeur invalide. */
 export function parseBouille(raw: unknown): BouilleData | null {
   let o: Partial<BouilleData>;
@@ -170,6 +190,7 @@ export function parseBouille(raw: unknown): BouilleData | null {
     return null;
   }
   if (!o || typeof o !== 'object') return null;
+  if ((o as { v?: unknown }).v !== 2) o = migrateV1(o);
   const d = defaultBouille();
   const cats = Object.keys(COUNT) as (keyof typeof COUNT)[];
   const out = { ...d } as BouilleData;

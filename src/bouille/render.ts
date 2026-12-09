@@ -1,4 +1,5 @@
 import { hair2d } from './hair2d';
+import { eyeSvg } from './eyes';
 import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
 /**
@@ -22,6 +23,20 @@ export interface RenderOptions {
   noPaint?: boolean;
   /** Seulement les traits du visage, sur fond transparent, cadrés 0 0 200 200 (texture de la Bouille 3D) */
   featuresOnly?: boolean;
+  /** Place des traits (texture du visage 3D : proportions des têtes sculptées) ; sans : proportions du dessin 2D */
+  layout?: FeatureLayout;
+}
+
+/** Place et taille des traits du visage dans le repère 2D (200 × 200). */
+export interface FeatureLayout {
+  eyeY: number; eyeDx: number; eyeK: number;
+  browY: number; browDx: number; browK: number;
+  noseY: number; noseK: number;
+  mouthY: number; mouthK: number;
+  /** Les barbes, moustaches et lunettes sont des pièces 3D : pas dessinées */
+  noHairParts?: boolean;
+  /** Échelle (x, y) du repère 2D vers celui de la texture : pour les marques (taches, grains de beauté…) */
+  frame?: [number, number];
 }
 
 export type Expression = 'neutral' | 'happy' | 'surprised' | 'sad' | 'angry' | 'wink';
@@ -77,47 +92,7 @@ function facePath(s: number): { d: string; chin: number; cheek: number } {
 
 // ---------- Yeux ----------
 
-/** Contour du blanc de l'œil (œil droit à l'écran, centré en 0, 0) et ligne de la paupière. */
-const EYE_SHAPES: { white: string; lid: string; iris: number }[] = [
-  { white: 'M-9 0A9 10.5 0 1 1 9 0A9 10.5 0 1 1 -9 0Z', lid: 'M-9 -1A9 10.5 0 0 1 9 -1', iris: 6.2 },
-  { white: 'M-8 0A8 11.5 0 1 1 8 0A8 11.5 0 1 1 -8 0Z', lid: 'M-8 -1A8 11.5 0 0 1 8 -1', iris: 5.8 },
-  { white: 'M-11 1Q-1 -11 11 -2Q1 9 -11 1Z', lid: 'M-11 1Q-1 -11 11 -2', iris: 5.6 },
-  { white: 'M-10 -3Q0 -10 10 2Q0 9 -10 -3Z', lid: 'M-10 -3Q0 -10 10 2', iris: 5.4 },
-  { white: 'M-10 2Q-2 -10 11 -5Q2 8 -10 2Z', lid: 'M-10 2Q-2 -10 11 -5', iris: 5.4 },
-  { white: 'M-11 0Q0 -6.5 11 0Q0 5.5 -11 0Z', lid: 'M-11 0Q0 -6.5 11 0', iris: 4.6 },
-  { white: 'M-11 0A11 12 0 1 1 11 0A11 12 0 1 1 -11 0Z', lid: 'M-11 -1A11 12 0 0 1 11 -1', iris: 7.4 },
-  { white: 'M-10 -1L10 -1Q10 9 0 9Q-10 9 -10 -1Z', lid: 'M-11 -1L11 -1', iris: 5.6 },
-  { white: '', lid: 'M-9 2Q0 -8 9 2', iris: 0 },
-  { white: '', lid: '', iris: 0 },
-  { white: 'M-10 0A10 11 0 1 1 10 0A10 11 0 1 1 -10 0Z', lid: 'M-10 -1A10 11 0 0 1 10 -1', iris: 7 },
-  { white: 'M-10 -1Q0 -9 10 -1Q0 7 -10 -1Z', lid: 'M-10 -1Q0 -9 10 -1', iris: 5 },
-];
-/** Styles d'yeux : [forme, cils] */
-const EYES: [number, boolean][] = [
-  [0, false], [1, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false], [8, false], [9, false],
-  [10, false], [11, false], [0, true], [1, true], [2, true], [3, true], [4, true], [6, true], [10, true], [11, true],
-];
-
-function eye(s: number, color: string, clip: string): string {
-  const [shape, lashes] = EYES[s] ?? EYES[0];
-  const e = EYE_SHAPES[shape];
-  if (shape === 9) return `<ellipse cx="0" cy="0" rx="3.6" ry="4.8" fill="${INK}"/><circle cx="-1" cy="-1.8" r="1.2" fill="#fff"/><circle cx="1.3" cy="1.6" r=".55" fill="#fff"/>`;
-  if (!e.white) return `<path d="${e.lid}" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
-  // Yeux des planches de référence : iris en dégradé (plus sombre en haut), grande pupille, deux reflets
-  const r = e.iris * 1.3;
-  const f = (v: number) => v.toFixed(2);
-  let out = `<clipPath id="${clip}"><path d="${e.white}"/></clipPath>` +
-    `<linearGradient id="${clip}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shade(color, -0.45)}"/><stop offset=".55" stop-color="${color}"/><stop offset="1" stop-color="${shade(color, 0.28)}"/></linearGradient>` +
-    `<path d="${e.white}" fill="#fff" stroke="${INK}" stroke-width="1.3"/>` +
-    `<g clip-path="url(#${clip})"><circle cx="0" cy="1" r="${r}" fill="url(#${clip}g)" stroke="${shade(color, -0.55)}" stroke-width="${f(r * 0.12)}"/>` +
-    `<circle cx="0" cy="1" r="${f(r * 0.52)}" fill="#1b1512"/>` +
-    `<circle cx="${f(-r * 0.34)}" cy="${f(1 - r * 0.36)}" r="${f(r * 0.34)}" fill="#fff"/>` +
-    `<circle cx="${f(r * 0.38)}" cy="${f(1 + r * 0.4)}" r="${f(r * 0.15)}" fill="#fff" fill-opacity=".9"/>` +
-    `<path d="M-14 -14H14V-4Q0 -9 -14 -4Z" fill="#000" fill-opacity=".06"/></g>` +
-    `<path d="${e.lid}" fill="none" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>`;
-  if (lashes) out += `<path d="M7 -6l5 -4M9.5 -2.5l5 -2" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`;
-  return out;
-}
+// Styles : voir eyes.ts (planche de référence des 12 yeux)
 
 // ---------- Sourcils ----------
 
@@ -191,55 +166,167 @@ function mouth(s: number, lip: string): string {
 }
 
 // ---------- Barbe, moustache ----------
+// D'après les pièces 3D (planches Meshy, voir v2.ts) : 1-2 barbes de trois jours, 3 barbe pleine, 4 bouc,
+// 5 collier, 6 barbiche, 7 favoris, 8 grande barbe ; moustaches 1 à 5.
 
-function beard(s: number, color: string, face: string, chin: number, id: string): string {
-  if (!s) return '';
-  const clip = (y: number) => `<clipPath id="${id}b"><rect x="0" y="${y}" width="200" height="120"/></clipPath>`;
-  const scaled = (k: number) => `<path d="${face}" transform="translate(100 100) scale(${k}) translate(-100 -100)"/>`;
+/**
+ * Dessine des formes de poils comme une seule masse : contour autour de l'ensemble (traits d'abord, puis
+ * les aplats par-dessus), puis les sillons plus sombres.
+ */
+function furry(shapes: string[], color: string, grooves = ''): string {
+  const all = shapes.map((d) => `<path d="${d}" fill-rule="evenodd"/>`).join('');
+  return `<g fill="${color}" stroke="${shade(color, -0.45)}" stroke-width="2.4" stroke-linejoin="round">${all}</g><g fill="${color}">${all}</g>` +
+    (grooves ? `<path d="${grooves}" fill="none" stroke="${shade(color, -0.35)}" stroke-width="1.3" stroke-linecap="round"/>` : '');
+}
+
+/** Ouverture de la bouche dans une barbe (ellipse, à soustraire en evenodd) */
+const mouthHole = (my: number, rx = 11, ry = 5.5) => `M${100 - rx} ${my}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0Z`;
+
+/** Moustache intégrée aux barbes pleines */
+const beardMust = (my: number, w = 16) =>
+  `M100 ${my - 4}Q${100 - w * 0.55} ${my - 8} ${100 - w} ${my - 1}Q${100 - w - 2} ${my + 4} ${100 - w * 0.75} ${my + 3}Q${100 - w * 0.4} ${my + 2} 100 ${my + 1}` +
+  `Q${100 + w * 0.4} ${my + 2} ${100 + w * 0.75} ${my + 3}Q${100 + w + 2} ${my + 4} ${100 + w} ${my - 1}Q${100 + w * 0.55} ${my - 8} 100 ${my - 4}Z`;
+
+function beard(s: number, color: string, shape: number, face: string, my: number, id: string): string {
+  if (s <= 0) return '';
+  const [cw, jw, cy, round] = FACES[shape] ?? FACES[0];
+  const L = 100 - cw, R = 100 + cw;
+  const k = (1 - round) * 12;
+  const mid = (t: number) => 128 + (cy - 128) * t;
+  if (s === 1 || s === 2) {
+    // Barbe de trois jours : petits points, fondus vers le haut, sans la bouche
+    const top = s === 1 ? 120 : 132;
+    const dots = s === 1
+      ? '<circle cx="1.2" cy="1.4" r=".62"/><circle cx="3.8" cy="3.9" r=".62"/><circle cx="3.9" cy="1.1" r=".45"/><circle cx="1.4" cy="4.1" r=".45"/>'
+      : '<circle cx="1.2" cy="1.4" r=".5"/><circle cx="3.8" cy="3.9" r=".5"/>';
+    return `<pattern id="${id}st" width="5" height="5" patternUnits="userSpaceOnUse" fill="${shade(color, -0.1)}">${dots}</pattern>` +
+      `<linearGradient id="${id}sg" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${top + 16}"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>` +
+      `<mask id="${id}sm"><path d="${face}" fill="url(#${id}sg)"/><path d="${mouthHole(my, 9, 4.5)}" fill="#000"/></mask>` +
+      `<g mask="url(#${id}sm)"><path d="${face}" fill="${color}" fill-opacity="${s === 1 ? 0.12 : 0.06}"/><rect x="30" y="100" width="140" height="100" fill="url(#${id}st)" opacity="${s === 1 ? 0.85 : 0.6}"/></g>`;
+  }
+  // Pourtour de la mâchoire, décalé de `out` vers l'extérieur et prolongé de `ext` sous le menton
+  const jaw = (out: number, ext: number, top = 110) =>
+    `M${L - out} ${top}L${L - out} 128C${L - out + 1} ${mid(0.62)} ${100 - jw - out * 2} ${cy + ext - k * 0.6} 100 ${cy + ext}` +
+    `C${100 + jw + out * 2} ${cy + ext - k * 0.6} ${R + out - 1} ${mid(0.62)} ${R + out} 128L${R + out} ${top}`;
   switch (s) {
-    // Barbe de trois jours : fondue vers le haut (pas de bord net en travers du visage)
-    case 1: return `<linearGradient id="${id}bg" gradientUnits="userSpaceOnUse" x1="0" y1="128" x2="0" y2="${chin}"><stop offset="0" stop-color="${color}" stop-opacity="0"/><stop offset=".45" stop-color="${color}" stop-opacity=".2"/><stop offset="1" stop-color="${color}" stop-opacity=".26"/></linearGradient>` +
-      `${clip(124)}<g clip-path="url(#${id}b)" fill="url(#${id}bg)">${scaled(1)}</g>`;
-    case 2: return `${clip(130)}<g clip-path="url(#${id}b)" fill="${color}">${scaled(1.07)}</g><ellipse cx="100" cy="149" rx="14" ry="7" fill="${color}" stroke="${shade(color, -0.3)}" stroke-width="1"/>`;
-    case 3: return `<path d="M88 ${chin - 22}Q100 ${chin - 28} 112 ${chin - 22}L110 ${chin - 2}Q100 ${chin + 5} 90 ${chin - 2}Z" fill="${color}"/>`;
-    case 4: return `${clip(118)}<g clip-path="url(#${id}b)" fill="none" stroke="${color}" stroke-width="7">${scaled(1.02)}</g>`;
-    case 5: return `${clip(100)}<g clip-path="url(#${id}b)" fill="none" stroke="${color}" stroke-width="13" stroke-opacity=".95">${scaled(1.04)}</g>`;
-    default: return `${clip(124)}<g clip-path="url(#${id}b)" fill="${color}" stroke="${shade(color, -0.3)}" stroke-width="1">${scaled(1.13)}</g>`;
+    case 3:
+    case 8: {
+      // Barbe pleine (8 : plus longue et plus large), moustache comprise, bouche dégagée
+      const ext = s === 3 ? 14 : 30;
+      const out = s === 3 ? 1.5 : 4;
+      const body = `${jaw(out, ext)}L${R - 7} 110C${R - 7} 130 ${100 + 30} 137 ${100 + 15} ${my - 6}L${100 - 15} ${my - 6}C${100 - 30} 137 ${L + 7} 130 ${L + 7} 110Z` + mouthHole(my + 1);
+      const lumps: string[] = [];
+      const n = s === 3 ? 5 : 7;
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1) - 0.5;
+        const x = 100 + t * 2 * (jw + out * 2 + 4);
+        const y = cy + ext - 3 - Math.abs(t) * (ext * 0.9 + k * 0.4) * 1.3;
+        lumps.push(`M${x - 6.5} ${y}a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0Z`);
+      }
+      const g = `M${100 - 22} ${cy - 4}q5 6 3 13M${100 + 22} ${cy - 4}q-5 6 -3 13M100 ${my + 10}v${ext - 2}M${L + 9} 134q3 9 9 13M${R - 9} 134q-3 9 -9 13` +
+        (s === 8 ? `M${100 - 12} ${cy + 6}q2 10 -2 18M${100 + 12} ${cy + 6}q-2 10 2 18` : '');
+      return furry([body, ...lumps], color, g) + furry([beardMust(my - 5, s === 3 ? 16 : 18)], color, `M100 ${my - 8}v4`);
+    }
+    case 4:
+      // Bouc : moustache reliée au menton autour de la bouche
+      return furry([
+        `M${100 - 9} ${my - 9}Q100 ${my - 11} ${100 + 9} ${my - 9}Q${100 + 19} ${my - 9} ${100 + 18} ${my + 1}L${100 + 15} ${cy - 5}Q${100 + 11} ${cy + 5} 100 ${cy + 5}Q${100 - 11} ${cy + 5} ${100 - 15} ${cy - 5}L${100 - 18} ${my + 1}Q${100 - 19} ${my - 9} ${100 - 9} ${my - 9}Z` + mouthHole(my + 1, 11, 5),
+      ], color, `M100 ${my + 9}v${Math.max(4, cy - my - 10)}M${100 - 9} ${cy - 3}q3 4 3 7M${100 + 9} ${cy - 3}q-3 4 -3 7`);
+    case 5: {
+      // Collier : bande le long de la mâchoire, d'une oreille à l'autre, plus épaisse au menton
+      const inner = `L${R - 5} 110L${R - 5} 128C${R - 6} ${mid(0.55)} ${100 + jw - 3} ${cy - 7 - k * 0.6} 100 ${cy - 8}C${100 - jw + 3} ${cy - 7 - k * 0.6} ${L + 6} ${mid(0.55)} ${L + 5} 128L${L + 5} 110Z`;
+      return furry([jaw(1, 4) + inner], color, `M${100 - 10} ${cy - 3}q2 4 1 7M${100 + 10} ${cy - 3}q-2 4 -1 7`);
+    }
+    case 6:
+      // Barbiche : sous la lèvre jusqu'au menton, en pointe
+      return furry([`M${100 - 10} ${my + 8}Q100 ${my + 5} ${100 + 10} ${my + 8}Q${100 + 13} ${cy - 1} 100 ${cy + 9}Q${100 - 13} ${cy - 1} ${100 - 10} ${my + 8}Z`], color, `M100 ${my + 11}v${cy - my - 6}`);
+    default:
+      // Favoris : bandes sur les joues, devant les oreilles
+      return furry([
+        `M${L - 1} 106L${L - 1} 130Q${L + 1} 146 ${L + 8} 151Q${L + 7} 136 ${L + 8} 106Z`,
+        `M${R + 1} 106L${R + 1} 130Q${R - 1} 146 ${R - 8} 151Q${R - 7} 136 ${R - 8} 106Z`,
+      ], color, `M${L + 3} 116q1 12 3 22M${R - 3} 116q-1 12 -3 22`);
   }
 }
 
+/** Moustaches (centrées en 0, sous le nez) */
+const MUSTACHES: string[] = [
+  '',
+  // 1. Pointes relevées
+  'M0 -3Q-7 -7 -13 -2Q-16 1 -19 -2.5Q-18.5 3.5 -12 3.5Q-6 3 0 1.5Q6 3 12 3.5Q18.5 3.5 19 -2.5Q16 1 13 -2Q7 -7 0 -3Z',
+  // 2. Petite, en chevron
+  'M0 -3.5Q-6 -6.5 -11.5 1Q-6 0.5 0 1Q6 0.5 11.5 1Q6 -6.5 0 -3.5Z',
+  // 3. Morse : épaisse, tombante
+  'M0 -6Q-12 -9 -18 -2Q-21 6 -18 15Q-15 7 -9 5Q-4 4 0 3Q4 4 9 5Q15 7 18 15Q21 6 18 -2Q12 -9 0 -6Z',
+  // 4. Guidon : longues pointes enroulées
+  'M0 -3Q-8 -6.5 -15 -1Q-19 2 -23 -0.5Q-26.5 -3.5 -24 -7.5Q-21.5 -9.5 -20 -7Q-22.5 -5 -20.5 -3Q-17.5 0.5 -14 2.5Q-7 4.5 0 1.5Q7 4.5 14 2.5Q17.5 0.5 20.5 -3Q22.5 -5 20 -7Q21.5 -9.5 24 -7.5Q26.5 -3.5 23 -0.5Q19 2 15 -1Q8 -6.5 0 -3Z',
+  // 5. Fine, bouts frisés
+  'M0 -2Q-6 -5 -11 -1.5Q-14 0.5 -16.5 -2.5Q-16 2.2 -11 2.2Q-5 2 0 1Q5 2 11 2.2Q16 2.2 16.5 -2.5Q14 0.5 11 -1.5Q6 -5 0 -2Z',
+];
+
 function mustache(s: number, color: string): string {
-  const st = `fill="${color}" stroke="${shade(color, -0.3)}" stroke-width="1" stroke-linejoin="round"`;
-  switch (s) {
-    case 1: return `<path ${st} d="M0 -2Q-8 -5 -15 2Q-8 1 0 2Q8 1 15 2Q8 -5 0 -2Z"/>`;
-    case 2: return `<path ${st} d="M0 -2Q-10 -6 -16 0Q-20 4 -22 -3Q-21 6 -14 4Q-6 2 0 2Q6 2 14 4Q21 6 22 -3Q20 4 16 0Q10 -6 0 -2Z"/>`;
-    case 3: return `<path d="M-11 0Q0 -4 11 0" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>`;
-    case 4: return `<path ${st} d="M0 -4Q-12 -6 -16 4Q-10 8 -4 5Q0 3 4 5Q10 8 16 4Q12 -6 0 -4Z"/>`;
-    case 5: return `<path ${st} d="M0 -2Q-6 -5 -12 -1Q-16 2 -15 -4Q-17 4 -11 3Q-5 2 0 2Q5 2 11 3Q17 4 15 -4Q16 2 12 -1Q6 -5 0 -2Z"/>`;
-    case 6: return `<path ${st} d="M-6 -2H6V2H-6Z"/>`;
-    default: return '';
-  }
+  const d = MUSTACHES[s];
+  if (!d) return '';
+  return `<path d="${d}" fill="${color}" stroke="${shade(color, -0.45)}" stroke-width="1.1" stroke-linejoin="round"/>` +
+    `<path d="M0 -2.5V0.5" stroke="${shade(color, -0.35)}" stroke-width="1" stroke-linecap="round"/>`;
 }
 
 // ---------- Lunettes ----------
+// D'après les pièces 3D : 1 rondes, 2 grandes arrondies, 3 rectangulaires, 4 carrées épaisses, 5 pantos,
+// 6 papillon, 7 aviateur, 8 rondes noires, 9 cœurs, 10 étoiles, 11 demi-cerclées, 12 masque.
 
-function glasses(s: number, color: string, dx: number): string {
-  if (!s) return '';
-  const st = `fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round"`;
-  const pair = (one: string, fill = '') =>
-    [-dx, dx].map((x) => `<g transform="translate(${x} 0)${x < 0 ? ' scale(-1 1)' : ''}">${fill}${one}</g>`).join('');
-  const bridge = `<path d="M${-dx + 10} -2Q0 -6 ${dx - 10} -2" ${st}/>`;
-  const lens = `fill="#bfe3ff" fill-opacity=".18"`;
-  switch (s) {
-    case 1: return pair(`<circle r="12" ${st}/>`, `<circle r="12" ${lens}/>`) + bridge;
-    case 2: return pair(`<rect x="-13" y="-10" width="26" height="20" rx="4" ${st}/>`, `<rect x="-13" y="-10" width="26" height="20" rx="4" ${lens}/>`) + bridge;
-    case 3: return pair(`<path d="M-13 -2H13Q13 10 0 10Q-13 10 -13 -2" ${st}/>`) + bridge;
-    case 4: return pair(`<circle r="15" ${st}/>`, `<circle r="15" ${lens}/>`) + bridge;
-    case 5: return pair(`<path d="M-13 -8H13Q14 10 0 10Q-14 10 -13 -8Z" fill="#20242a" fill-opacity=".88" stroke="${color}" stroke-width="2"/>`) + bridge;
-    case 6: return pair(`<path d="M-12 -4Q-4 -10 15 -11Q14 8 0 9Q-12 9 -12 -4Z" ${st}/>`) + bridge;
-    case 7: return pair(`<ellipse rx="13" ry="9" ${st}/>`, `<ellipse rx="13" ry="9" ${lens}/>`) + bridge;
-    default: return pair(`<rect x="-13" y="-5" width="26" height="10" rx="2" ${st}/>`) + bridge;
+const rrect = (x0: number, y0: number, x1: number, y1: number, r: number) =>
+  `M${x0 + r} ${y0}H${x1 - r}Q${x1} ${y0} ${x1} ${y0 + r}V${y1 - r}Q${x1} ${y1} ${x1 - r} ${y1}H${x0 + r}Q${x0} ${y1} ${x0} ${y1 - r}V${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}Z`;
+const circlePath = (r: number) => `M${-r} 0A${r} ${r} 0 1 1 ${r} 0A${r} ${r} 0 1 1 ${-r} 0Z`;
+function starPath(r: number, ri: number): string {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const q = i % 2 ? ri : r;
+    d += `${i ? 'L' : 'M'}${(Math.cos(a) * q).toFixed(1)} ${(Math.sin(a) * q + 1).toFixed(1)}`;
   }
+  return d + 'Z';
+}
+
+/** Verre (côté extérieur vers +x), demi-largeur, épaisseur de la monture, teinte et opacité des verres */
+const GLASSES: { lens: string; w: number; sw: number; tint?: string; a?: number; top?: string }[] = [
+  { lens: '', w: 0, sw: 0 },
+  { lens: circlePath(12.5), w: 12.5, sw: 2.2 },
+  { lens: rrect(-15, -11, 15, 12, 7), w: 15, sw: 3.4 },
+  { lens: 'M-15 -9H15L14 6Q13 9.5 9 9.5H-10Q-14 9.5 -14.5 6Z', w: 15, sw: 3 },
+  { lens: rrect(-13, -12, 13, 12, 3), w: 13, sw: 4 },
+  { lens: 'M-13 -4Q-12 -11 0 -11Q12 -11 13 -4Q14 10 0 11Q-14 10 -13 -4Z', w: 13.5, sw: 2.4 },
+  { lens: 'M-12 -6Q-4 -11 10 -10Q15 -10 19 -14Q18 -2 13 6Q8 11 0 11Q-11 10 -12 -6Z', w: 17, sw: 3 },
+  { lens: 'M-12 -9Q0 -11 15 -9Q16 3 10 10Q4 14 -3 11Q-13 6 -12 -9Z', w: 15, sw: 2, tint: '#2b2522', a: 0.88, top: 'bar' },
+  { lens: circlePath(13), w: 13, sw: 2.4, tint: '#2b2522', a: 0.88 },
+  { lens: 'M0 11C-6 6 -15 0 -15 -6C-15 -11 -10 -13 -6.5 -12C-3.5 -11 -1.5 -8.5 0 -6.5C1.5 -8.5 3.5 -11 6.5 -12C10 -13 15 -11 15 -6C15 0 6 6 0 11Z', w: 15, sw: 2.6, tint: '#5a3a3a', a: 0.75 },
+  { lens: starPath(15.5, 7.2), w: 14, sw: 2.6, tint: '#9a9aa4', a: 0.5 },
+  { lens: 'M-14 -7Q0 -10 14 -7Q14 8 0 10Q-14 8 -14 -7Z', w: 14.5, sw: 1.1, top: 'brow' },
+  { lens: '', w: 0, sw: 3, tint: '#8ea0b8', a: 0.45 },
+];
+
+function glasses(s: number, color: string, dx: number, edge: number): string {
+  const g = GLASSES[s];
+  if (!s || !g) return '';
+  const st = (w: number) => `fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+  const tint = g.tint ?? '#dfeaf2';
+  const alpha = g.a ?? 0.22;
+  const glint = (w: number) => `<path d="M${-w * 0.55} ${-w * 0.25}L${-w * 0.25} ${-w * 0.55}" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-opacity=".75"/>`;
+  if (s === 12) {
+    // Masque : un seul verre sur les deux yeux, sangle jusqu'aux tempes
+    const W = dx + 16;
+    const d = `M${-W} -10Q0 -15 ${W} -10Q${W + 3} 0 ${W - 1} 10Q${dx} 15 7 9Q0 5 -7 9Q${-dx} 15 ${-W + 1} 10Q${-W - 3} 0 ${-W} -10Z`;
+    return `<path d="M${-edge} -3H${edge}" ${st(5)}/>` +
+      `<path d="${d}" fill="${tint}" fill-opacity="${alpha}" ${st(g.sw)}/>` +
+      `<path d="M${-W + 6} -6Q${-dx} -10 ${-dx + 8} -9" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-opacity=".7"/>`;
+  }
+  const one = `<path d="${g.lens}" fill="${tint}" fill-opacity="${alpha}"/>` + glint(g.w) +
+    (g.top === 'brow' ? `<path d="${g.lens}" ${st(g.sw)}/><path d="M-14.5 -6Q0 -11.5 14.5 -6" ${st(4.4)}/>` : `<path d="${g.lens}" ${st(g.sw)}/>`);
+  const pair = [-dx, dx].map((x) => `<g transform="translate(${x} 0)${x < 0 ? ' scale(-1 1)' : ''}">${one}</g>`).join('');
+  const bridge = `<path d="M${-dx + g.w - 1} -2Q0 -6 ${dx - g.w + 1} -2" ${st(Math.max(1.8, g.sw * 0.85))}/>` +
+    (g.top === 'bar' ? `<path d="M${-dx + 6} -10H${dx - 6}" ${st(1.8)}/>` : '');
+  const temples = edge > dx + g.w + 1 ? `<path d="M${dx + g.w - 0.5} -4L${edge} -6M${-dx - g.w + 0.5} -4L${-edge} -6" ${st(Math.max(1.8, g.sw * 0.8))}/>` : '';
+  return temples + pair + bridge;
 }
 
 // ---------- Marques du visage ----------
@@ -313,8 +400,8 @@ function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: 
 let counter = 0;
 
 const VIEWBOX: Partial<Record<Category, string>> = {
-  brows: '64 78 72 30', eyes: '62 96 76 32', nose: '84 114 32 30', mouth: '78 134 44 30', must: '74 128 52 26',
-  glasses: '54 90 92 44', beard: '28 96 144 104', mark: '26 60 148 124', face: '22 14 156 176',
+  brows: '64 78 72 30', eyes: '62 96 76 32', nose: '84 114 32 30', mouth: '78 134 44 30', must: '68 124 64 34',
+  glasses: '34 88 132 48', beard: '24 96 152 124', mark: '26 60 148 124', face: '22 14 156 176',
 };
 
 export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
@@ -329,20 +416,21 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   const ex = EXPR[opt.expr ?? 'neutral'] ?? EXPR.neutral;
 
   // Positions (en crans → pixels)
-  const eyeY = 112 + b.eyes.y * 2.5;
-  const eyeDx = 23 + b.eyes.x * 1.6;
-  const browY = 92 + b.brows.y * 2.5;
-  const browDx = 23 + b.brows.x * 1.6;
-  const noseY = 131 + b.nose.y * 2.5;
-  const mouthY = 150 + b.mouth.y * 2.5;
+  const L = opt.layout;
+  const eyeY = (L?.eyeY ?? 112) + b.eyes.y * 2.5 * (L?.eyeK ?? 1);
+  const eyeDx = (L?.eyeDx ?? 23) + b.eyes.x * 1.6 * (L?.eyeK ?? 1);
+  const browY = (L?.browY ?? 92) + b.brows.y * 2.5 * (L?.browK ?? 1);
+  const browDx = (L?.browDx ?? 23) + b.brows.x * 1.6 * (L?.browK ?? 1);
+  const noseY = (L?.noseY ?? 131) + b.nose.y * 2.5 * (L?.noseK ?? 1);
+  const mouthY = (L?.mouthY ?? 150) + b.mouth.y * 2.5 * (L?.mouthK ?? 1);
   const mustY = 141 + b.must.y * 2.5;
   const glassY = eyeY + b.glasses.y * 2;
   const k = (z: number) => 1 + z * 0.09;
   const tx = turn * 7;
 
-  const pairOf = (inner: (side: 1 | -1) => string, dx: number, y: number, z: number, r: number) =>
+  const pairOf = (inner: (side: 1 | -1) => string, dx: number, y: number, z: number, r: number, base = 1) =>
     ([-1, 1] as const)
-      .map((side) => `<g transform="translate(${100 + side * dx} ${y}) scale(${side * k(z)} ${k(z)}) rotate(${-r * 5})">${inner(side)}</g>`)
+      .map((side) => `<g transform="translate(${100 + side * dx} ${y}) scale(${side * k(z) * base} ${k(z) * base}) rotate(${-r * 5})">${inner(side)}</g>`)
       .join('');
 
   const hair = hair2d(b.hair.s, hairC, skin, id);
@@ -387,22 +475,33 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     }
   }
   const feats: string[] = [];
-  if (show('mark') && only !== 'face') feats.push(mark(b.mark, skin, eyeY, eyeDx));
-  if (show('beard') && only !== 'face') feats.push(beard(b.beard.s, b.beard.k ?? hairC, face.d, face.chin, id));
+  const hairParts = !L?.noHairParts;
+  if (show('mark') && only !== 'face') {
+    // Marques : dessinées dans le repère 2D, ramenées dans celui de la texture 3D
+    const [fx, fy] = L?.frame ?? [1, 1];
+    const m = mark(b.mark, skin, 100 + (eyeY - 100) / fy, eyeDx / fx);
+    feats.push(L?.frame ? `<g transform="translate(100 100) scale(${fx} ${fy}) translate(-100 -100)">${m}</g>` : m);
+  }
+  if (show('beard') && only !== 'face' && hairParts) feats.push(beard(b.beard.s, b.beard.k ?? hairC, b.face.s, face.d, mouthY, id));
   if (show('eyes') && b.eyes.s >= 0) {
     feats.push(pairOf((side) => {
       if (opt.expr === 'wink' && side === 1) return `<path d="M-9 2Q0 -8 9 2" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
-      const inner = eye(b.eyes.s, colorOf(b.eyes, EYE), `${id}e${side}`);
+      const inner = eyeSvg(b.eyes.s, colorOf(b.eyes, EYE), `${id}e${side}`);
       return ex.eyeY === 1 && ex.eyeK === 1 ? inner : `<g transform="scale(${ex.eyeK} ${ex.eyeY * ex.eyeK})">${inner}</g>`;
-    }, eyeDx, eyeY, b.eyes.z + 2.8, b.eyes.r));
+    }, eyeDx, eyeY, b.eyes.z, b.eyes.r, L?.eyeK ?? 1.25));
   }
-  if (show('brows') && b.brows.s >= 0) feats.push(pairOf(() => brow(b.brows.s, colorOf(b.brows, HAIR)), browDx, browY + ex.browY, b.brows.z, b.brows.r + ex.browR));
-  if (show('nose') && b.nose.s >= 0) feats.push(`<g transform="translate(${100 + turn * 3} ${noseY}) scale(${k(b.nose.z)})">${nose(b.nose.s, skin)}</g>`);
-  if (show('mouth') && b.mouth.s >= 0) feats.push(`<g transform="translate(100 ${mouthY}) scale(${k(b.mouth.z)})">${mouth(ex.mouth ?? b.mouth.s, colorOf(b.mouth, LIP))}</g>`);
-  if (show('must')) feats.push(`<g transform="translate(100 ${mustY}) scale(${k(b.must.z)})">${mustache(b.must.s, b.must.k ?? hairC)}</g>`);
+  if (show('brows') && b.brows.s >= 0) feats.push(pairOf(() => brow(b.brows.s, colorOf(b.brows, HAIR)), browDx, browY + ex.browY * (L?.browK ?? 1), b.brows.z, b.brows.r + ex.browR, L?.browK ?? 1));
+  if (show('nose') && b.nose.s >= 0 && !L) feats.push(`<g transform="translate(${100 + turn * 3} ${noseY}) scale(${k(b.nose.z)})">${nose(b.nose.s, skin)}</g>`);
+  if (show('mouth') && b.mouth.s >= 0) feats.push(`<g transform="translate(100 ${mouthY}) scale(${k(b.mouth.z) * (L?.mouthK ?? 1)})">${mouth(ex.mouth ?? b.mouth.s, colorOf(b.mouth, LIP))}</g>`);
+  if (show('must') && hairParts) feats.push(`<g transform="translate(100 ${mustY}) scale(${k(b.must.z)})">${mustache(b.must.s, b.must.k ?? hairC)}</g>`);
   if (feats.length) parts.push(`<g transform="translate(${tx} 0)">${feats.join('')}</g>`);
   if (!fo && (!only || only === 'hair')) parts.push(`<g transform="translate(${turn * 3} 0) ${flip}">${hair.front}</g>`);
-  if (!fo && show('glasses')) parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${k(b.glasses.z)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / k(b.glasses.z))}</g>`);
+  if (!fo && show('glasses')) {
+    // Branches jusqu'au bord du visage (demi-largeur au niveau des yeux)
+    const cw = FACES[b.face.s]?.[0] ?? 58;
+    const edge = 62 + (cw - 62) * Math.min(1, Math.max(0, (glassY - 92) / 36));
+    parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${k(b.glasses.z)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / k(b.glasses.z), edge / k(b.glasses.z))}</g>`);
+  }
 
   // Calque plat du visage : posé par-dessus tout, il peut dépasser de la tête
   if (!fo && b.flatFace && isSafePaint(b.flatFace) && (!only || only === 'face')) {
@@ -457,19 +556,4 @@ export async function toDataUrl(url: string): Promise<string> {
     r.onerror = () => rej(r.error);
     r.readAsDataURL(blob);
   });
-}
-
-/** Constantes de forme exportées pour la Bouille 3D : [demi-largeur des joues, demi-largeur de la mâchoire, y du menton, rondeur]. */
-export const FACE_SHAPES = FACES;
-/** Position des yeux (repère 2D) pour placer les lunettes en 3D. */
-export function eyeLayout(b: BouilleData): { y: number; dx: number; glassY: number; glassK: number } {
-  const y = 112 + b.eyes.y * 2.5;
-  return { y, dx: 23 + b.eyes.x * 1.6, glassY: y + b.glasses.y * 2, glassK: 1 + b.glasses.z * 0.09 };
-}
-
-/** Coiffures (calotte avant, volume arrière) pour la Bouille 3D. */
-
-/** Contour du visage (chemin SVG, repère 2D) d'une forme. */
-export function faceOutline(shape: number): string {
-  return facePath(shape).d;
 }
