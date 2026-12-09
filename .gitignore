@@ -2,3 +2,6 @@ node_modules/
 dist/
 *.local
 .DS_Store
+
+# Archives de travail (exports 3D bruts…) : à garder hors du dépôt
+*.zip
