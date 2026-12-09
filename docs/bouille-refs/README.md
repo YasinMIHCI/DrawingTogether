@@ -45,6 +45,11 @@ petits ronds, amande, endormis, étincelles, heureux (fermés), cils, étonnés,
 ovales pleins. Redessinés en vecteur dans `src/bouille/eyes.ts`, utilisés tels quels par le dessin 2D **et** par le
 visage de la Bouille 3D (la texture du visage est le même dessin, placé sur la tête sculptée).
 
+## Planches 2D pour ChatGPT (`chatgpt/`)
+Prompts des 13 planches qui servent à redessiner la Bouille 2D dans le style de `yeux.webp`, avec la tête de base
+(`00-tete-de-base.png`, case 1 de `yeux.webp`) et un guide par planche (rendu 3D actuel, ou ancien dessin 2D) :
+voir `chatgpt/README.md`.
+
 ## Planches 3D Meshy → pièces du site (`public/models/bouille3`)
 Les 6 archives de Meshy (12 têtes par planche : `bouille`, `courtes`, `longues`, `lunettes`, `visages`, `barbes`) ne
 sont pas dans le dépôt. Les pièces du site en sont tirées par :
