@@ -543,6 +543,8 @@ export class BouilleV2 {
   top = 1.05;
   /** Bas de la tête (menton) */
   chin = -1.2;
+  /** Demi-largeur de la tête et de ce qu'elle porte (pour le cadrage : couettes, cheveux bouffants…) */
+  half = 1.2;
   /** Haut des calques plats de la tête (0 s'il n'y en a pas) */
   flatTop = 0;
   private faceCanvas = document.createElement('canvas');
@@ -825,6 +827,11 @@ export class BouilleV2 {
     this.top = Math.max(map.at(0, 0), hair?.boundingBox?.max.y ?? 0, beard?.boundingBox?.max.y ?? 0);
     if (!geo.boundingBox) geo.computeBoundingBox();
     this.chin = geo.boundingBox!.min.y;
+    this.half = Math.max(1, ...[geo, ears, hair, beard].map((g) => {
+      if (!g) return 0;
+      if (!g.boundingBox) g.computeBoundingBox();
+      return Math.max(-g.boundingBox!.min.x, g.boundingBox!.max.x);
+    }));
     // Barbe, moustache (posée sous le nez, suit la bouche de la forme)
     this.put(this.beard, beard);
     this.put(this.must, must);

@@ -139,7 +139,9 @@ export class Bouille3D {
     const mid = (top + bottom) / 2;
     const fov = (this.camera.fov * Math.PI) / 180;
     const fitH = h / 2 / Math.tan(fov / 2);
-    const fitW = (full ? 3.2 : headOnly ? 2.9 : 3.6) / 2 / Math.tan(fov / 2) / this.camera.aspect;
+    // Largeur : celle du corps, ou plus si la coiffure déborde (couettes, cheveux bouffants)
+    const w = Math.max(full ? 3.2 : headOnly ? 2.9 : 3.6, this.v2.half * 2 + 0.3);
+    const fitW = w / 2 / Math.tan(fov / 2) / this.camera.aspect;
     const d = Math.max(fitH, fitW) * 1.06 + 1;
     this.camera.position.set(0, mid + (headOnly ? 0.1 : 0.35), d);
     this.camera.lookAt(0, mid, 0);
