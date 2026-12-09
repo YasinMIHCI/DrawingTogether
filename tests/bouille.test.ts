@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { COUNT, defaultBouille, parseBouille, randomBouille, stringifyBouille } from '../src/bouille/model';
-import { EXPRESSIONS, renderBouille } from '../src/bouille/render';
+import { ADJUST, COLORS, COUNT, RANGE, defaultBouille, parseBouille, randomBouille, stringifyBouille, type BouilleData, type Category, type Part } from '../src/bouille/model';
+import { EXPRESSIONS, partShown, renderBouille, usesColor } from '../src/bouille/render';
 import { isSafePaint, presenceBouille } from '../src/bouille/model';
 import { EYE_COUNT } from '../src/bouille/eyes';
 import { HAIR2D_COUNT } from '../src/bouille/hair2d';
-import { faceLayout } from '../src/bouille/v2';
+import { NOSES, faceLayout } from '../src/bouille/v2';
 import B3 from '../src/bouille/bouille3.json';
 
 describe('Bouille', () => {
@@ -94,5 +94,60 @@ describe('Bouille', () => {
       const svg = renderBouille(b, { featuresOnly: true, noPaint: true, layout: L });
       expect(svg).not.toMatch(/NaN|undefined/);
     }
+  });
+  it('ne produit que des SVG valides (sinon l’image de la Bouille ne s’affiche pas)', () => {
+    const invalid = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml').getElementsByTagName('parsererror').length > 0;
+    // Le contrôle voit bien un attribut en double
+    expect(invalid('<svg xmlns="http://www.w3.org/2000/svg"><path fill="#000" fill="none"/></svg>')).toBe(true);
+    for (const [cat, n] of Object.entries(COUNT) as [Exclude<Category, 'body'>, number][]) {
+      for (let s = -1; s < n; s++) {
+        const b = defaultBouille();
+        b[cat].s = s;
+        b[cat].k = '#30c030';
+        for (const view of ['bust', 'full', 'head'] as const) {
+          for (const expr of EXPRESSIONS) expect(invalid(renderBouille(b, { view, expr })), `${cat} ${s} ${view} ${expr}`).toBe(false);
+        }
+        expect(invalid(renderBouille(b, { featuresOnly: true, noPaint: true, layout: faceLayout(b.face.s) })), `${cat} ${s} 3D`).toBe(false);
+      }
+    }
+  });
+
+  it('chaque modèle, couleur et réglage proposé change le dessin', () => {
+    // Le dessin porte un identifiant unique à chaque rendu : on le neutralise pour comparer
+    // (et les groupes vides : un modèle qui ne dessine rien doit compter comme « aucun »)
+    const draw = (b: BouilleData) => renderBouille(b, { view: 'bust' }).replace(/bq\d+/g, 'bq').replace(/<g[^>]*><\/g>/g, '');
+    const with_ = (cat: Exclude<Category, 'body'>, s: number, f: (p: Part) => void = () => {}) => {
+      const b = defaultBouille();
+      b[cat].s = s;
+      f(b[cat]);
+      return draw(b);
+    };
+    for (const [cat, n] of Object.entries(COUNT) as [Exclude<Category, 'body'>, number][]) {
+      const seen = new Map<string, number>();
+      for (let s = cat === 'brows' || cat === 'eyes' || cat === 'nose' || cat === 'mouth' ? -1 : 0; s < n; s++) {
+        const base = with_(cat, s);
+        // Deux modèles ne donnent jamais le même dessin (le 10e nez était vide : comme « aucun »)
+        expect(seen.get(base), `${cat} ${s} = ${seen.get(base)}`).toBeUndefined();
+        seen.set(base, s);
+        if (!partShown(cat, s)) continue;
+        // Les réglages que l'éditeur montre pour ce modèle ont un effet
+        for (const k of ADJUST[cat]) {
+          expect(with_(cat, s, (p) => (p[k] = RANGE[k])), `${cat} ${s} ${k}+`).not.toBe(base);
+          expect(with_(cat, s, (p) => (p[k] = -RANGE[k])), `${cat} ${s} ${k}−`).not.toBe(base);
+        }
+        const pal = COLORS[cat];
+        if (pal && usesColor(cat, s) && !(cat === 'hair' && s === 0)) {
+          expect(with_(cat, s, (p) => (p.c = (p.c + 1) % pal.length)), `${cat} ${s} couleur`).not.toBe(base);
+          expect(with_(cat, s, (p) => (p.k = '#30c030')), `${cat} ${s} couleur libre`).not.toBe(base);
+        }
+        if (cat === 'beard' || cat === 'must') expect(with_(cat, s, (p) => (p.k = '#30c030')), `${cat} ${s} couleur`).not.toBe(base);
+      }
+    }
+  });
+
+  it('a un nez 3D pour chaque nez 2D', () => {
+    expect(NOSES.length).toBe(COUNT.nose);
+    // Pas deux nez 3D identiques
+    expect(new Set(NOSES.map((n) => JSON.stringify(n))).size).toBe(NOSES.length);
   });
 });

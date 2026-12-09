@@ -4,7 +4,7 @@
     ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
     type BouilleData, type Category, type Part,
   } from '../bouille/model';
-  import { bouillePng, renderBouille, type View } from '../bouille/render';
+  import { bouillePng, partShown, renderBouille, usesColor, type View } from '../bouille/render';
   import { appChrome } from '../lib/appChrome.svelte';
   import { settings } from '../lib/settings.svelte';
   import { href } from '../lib/router.svelte';
@@ -428,7 +428,8 @@
         {#if cat === 'hair'}
           <label class="check"><input type="checkbox" checked={b.hair.f} onchange={() => edit(() => (b.hair.f = !b.hair.f))} /> {t('bou.flip')}</label>
         {/if}
-        {#if COLORS[cat]}
+        <!-- Réglages sans effet sur le modèle choisi (partie absente, bouche sans lèvres, yeux fermés) : cachés -->
+        {#if COLORS[cat] && usesColor(cat, partOf(cat).s)}
           <h3>{cat === 'face' ? t('bou.skin') : t('bou.color')}</h3>
           <div class="swatches">
             {#each COLORS[cat]! as col, i (col)}
@@ -437,7 +438,7 @@
             {/each}
             {@render picker(partOf(cat).k, colorOf(partOf(cat), COLORS[cat]!), (v) => (partOf(cat).k = v))}
           </div>
-        {:else if cat === 'beard' || cat === 'must'}
+        {:else if (cat === 'beard' || cat === 'must') && partShown(cat, partOf(cat).s)}
           <h3>{t('bou.color')}</h3>
           <div class="swatches">
             <button class="sw" class:on={!partOf(cat).k} style:--c={colorOf(b.hair, HAIR)} aria-label={t('bou.hairColor')} aria-pressed={!partOf(cat).k}
@@ -446,7 +447,7 @@
           </div>
           <p class="note">{t('bou.hairColor')}</p>
         {/if}
-        {#each ADJUST[cat] as k (k)}
+        {#each partShown(cat, partOf(cat).s) ? ADJUST[cat] : [] as k (k)}
           <div class="adj">
             <span>{t(adjKey(k))}</span>
             <button class="step" aria-label="{t(adjKey(k))} −" disabled={partOf(cat)[k] <= -range(k)} onclick={() => edit(() => partOf(cat)[k]--)}>−</button>

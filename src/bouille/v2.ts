@@ -567,6 +567,7 @@ export class BouilleV2 {
   private headMesh: THREE.Mesh;
   private ears: THREE.Mesh;
   private nose: THREE.Mesh;
+  private noseBase: THREE.BufferGeometry | null = null;
   private hair: THREE.Mesh;
   private beard: THREE.Mesh;
   private must: THREE.Mesh;
@@ -688,12 +689,10 @@ export class BouilleV2 {
       const geo = mesh.geometry.clone();
       geo.applyMatrix4(mesh.matrixWorld);
       if (name === 'nose') {
-        // Nez de la référence : petite boule, recentrée (posée sur chaque forme de tête dans set)
+        // Nez de la référence : petite boule, recentrée ; les 10 nez en sont tirés (noseGeo), posés dans set
         geo.computeBoundingBox();
         geo.translate(...geo.boundingBox!.getCenter(new THREE.Vector3()).negate().toArray());
-        geo.setAttribute('rest', geo.getAttribute('position').clone());
-        this.put(this.nose, geo);
-        this.nose.visible = false;
+        this.noseBase = geo;
         continue;
       }
       // La tête et les oreilles viennent des planches 3D (bouille3)
@@ -897,10 +896,10 @@ export class BouilleV2 {
     this.put(this.ears, ears);
     const e = eyesOf(shape);
     const nk = 1 + b.nose.z * 0.09;
-    const ny = shape.nose[1] - b.nose.y * 0.034;
+    const ny = shape.nose[1] - b.nose.y * 0.034 + (NOSES[b.nose.s]?.dy ?? 0);
+    this.put(this.nose, b.nose.s >= 0 && this.noseBase ? noseGeo(this.noseBase, b.nose.s) : null);
     this.nose.position.set(shape.nose[0], ny, map.frontZ(shape.nose[0], ny) - 0.012 * nk);
     this.nose.scale.setScalar(nk);
-    this.nose.visible = b.nose.s >= 0;
     // Coiffure
     const info = HAIRS[String(hn)];
     this.u.uHL.value.fromArray(info?.hl ?? [70, 100, 147]);
@@ -1007,6 +1006,67 @@ export class BouilleV2 {
     this.outlineU.uRes.value.set(w, h);
     this.outlineU.uOutPx.value = Math.max(1.4, Math.min(w, h) / 170);
   }
+}
+
+/**
+ * Les 10 nez en 3D, mêmes numéros que le dessin 2D : la petite boule de la référence, déformée.
+ * k : échelle (largeur, hauteur, avancée) ; point : bout en pointe ; up : bout retroussé (> 0) ou tombant (< 0) ;
+ * dy : décalage vers le haut (nez longs, qui partent plus haut).
+ */
+export const NOSES: { k: [number, number, number]; point?: number; up?: number; dy?: number }[] = [
+  { k: [1, 1, 1] }, // 1 petite boule (référence)
+  { k: [1.85, 0.9, 0.7] }, // 2 large et plat
+  { k: [0.75, 0.7, 0.85] }, // 3 bouton
+  { k: [1, 2, 1.5], up: -0.6, dy: 0.05 }, // 4 long, bout tombant
+  { k: [1.6, 1.2, 1.15] }, // 5 large et rond
+  { k: [1, 1.3, 2.4], point: 0.75 }, // 6 pointu
+  { k: [1.85, 1.8, 1.7] }, // 7 grosse boule
+  { k: [0.85, 2.3, 1.35], dy: 0.07 }, // 8 long et droit
+  { k: [0.55, 0.55, 0.6] }, // 9 tout petit
+  { k: [1.1, 1.15, 1.8], up: 1.1 }, // 10 retroussé
+];
+const noseCache = new Map<number, THREE.BufferGeometry>();
+function noseGeo(base: THREE.BufferGeometry, s: number): THREE.BufferGeometry {
+  let g = noseCache.get(s);
+  if (g) return g;
+  const n = NOSES[s] ?? NOSES[0];
+  if (!base.boundingBox) base.computeBoundingBox();
+  const R = (base.boundingBox!.max.z - base.boundingBox!.min.z) / 2;
+  const f = (p: THREE.Vector3) => {
+    const t = Math.max(0, p.z / R);
+    const q = new THREE.Vector3(p.x * n.k[0], p.y * n.k[1], p.z * n.k[2]);
+    if (n.point) {
+      const w = 1 - n.point * 0.7 * t;
+      q.x *= w;
+      q.y *= w;
+      q.z += n.point * R * 0.6 * t * t;
+    }
+    if (n.up) q.y += n.up * R * t * t;
+    return q;
+  };
+  g = base.clone();
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const nor = g.getAttribute('normal') as THREE.BufferAttribute;
+  const p = new THREE.Vector3(), nn = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3();
+  const e = R * 0.02;
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    nn.fromBufferAttribute(nor, i).normalize();
+    // Normale déformée : image de deux tangentes (la déformation garde l'orientation)
+    t1.set(Math.abs(nn.x) < 0.9 ? 1 : 0, Math.abs(nn.x) < 0.9 ? 0 : 1, 0).cross(nn).normalize();
+    t2.copy(nn).cross(t1);
+    const a = f(p.clone().addScaledVector(t1, e)).sub(f(p.clone().addScaledVector(t1, -e)));
+    const b = f(p.clone().addScaledVector(t2, e)).sub(f(p.clone().addScaledVector(t2, -e)));
+    const m = a.cross(b).normalize();
+    const q = f(p);
+    pos.setXYZ(i, q.x, q.y, q.z);
+    nor.setXYZ(i, m.x, m.y, m.z);
+  }
+  g.setAttribute('rest', pos.clone());
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  noseCache.set(s, g);
+  return g;
 }
 
 /** Hauteur des épaules (pivot des bras) et bas du cou : repères de la Grandeur et de la Carrure */
