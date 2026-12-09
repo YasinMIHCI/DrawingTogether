@@ -178,7 +178,7 @@ Choix : couleur principale verte vive (teinte propre au site), barre de navigati
 - ✅ **T10.4** Peinture sur le visage : éditeur pixel 256×256 avec grille, aperçu en direct, palette verticale, symétrie ; copier la peinture d'un ami, retirer.
 - ✅ **T10.5** Étape « Crée ta Bouille » à l'inscription ; modifiable depuis le profil ; aussi possible sans compte (gardée sur l'appareil).
 - ✅ **T10.6** Expressions (neutre, contente, surprise, triste) utilisées dans le fil, les jeux et l'accueil.
-- **T10.7** Stockage : colonne `avatar` (JSON) dans `profiles`, peinture en PNG dans le bucket `avatars`, rendu PNG en cache.
+- ✅ **T10.7** Stockage : colonne `bouille` (JSON) dans `profiles` (`social-2.sql`), peintures en PNG dans le bucket `avatars`, image de la Bouille comme avatar.
 
 Ordre : T9.1–T9.2 → T10.1–T10.3 → T10.5, T9.4, T9.6 → T10.4 → T9.3 → T10.6, T9.5, T9.7, T9.9 → T9.8.
 
@@ -206,16 +206,18 @@ Ainsi tu as très vite une appli de dessin utilisable sur téléphone, puis la t
 
 ## 4. Questions ouvertes
 
-- **Q1 — Multijoueur** : option A (P2P, gratuit, salle liée à l'hôte) ou B (Firebase/Supabase, compte gratuit nécessaire) ?
-- **Q2 — Modes de jeu** : peux-tu m'envoyer des captures (ou une description) de : la fin de la liste après « Sandwich », l'onglet **Personnalisations**, et préciser les modes marqués ❓ dans le tableau ?
-- **Q3 — Limites** : nombre max de joueurs par salle (jeux et toile partagée) ? Taille de la toile partagée (ex. 4000×4000 px, ou « infinie » qui s'agrandit) ?
-- **Q4 — Langues** : français uniquement, ou français + anglais (+ autres) ?
-- **Q5 — Joueurs** : simple pseudo + avatar choisi dans une liste ? Ou avatar dessiné par le joueur ? Pas de comptes ni de connexion ?
-- **Q6 — Nom du site** et éventuelle couleur/ambiance souhaitée (ou je propose) ?
-- **Q7 — Salles** : uniquement privées (code/lien) ou aussi une liste de salles publiques ? Mot de passe ?
-- **Q8 — Technique** : OK pour Vite + TypeScript + Svelte, ou préférence (React, JS pur…) ?
-- **Q9 — Dépôt** : le site sera servi sur `https://<ton-pseudo>.github.io/DrawingTogether/` — ou un nom de domaine perso ?
-- **Q10 — Toile partagée** : un calque par joueur ou tout le monde sur les mêmes calques ? Doit-elle être sauvegardée quand tout le monde part (nécessite l'option B) ?
-- **Q11 — Bureau** : plutôt **Krita** (complet, panneaux ancrés, sombre) ou plutôt **Paint** (simple, ruban en haut) ? Les deux sont très différents.
-- **Q12 — Pinceaux** : la catégorie « Décoration » (étoiles, motifs…) est-elle importante ? Faut-il les ~40 pinceaux dès le début ou une dizaine d'abord ?
-- **Q13 — Dessin pendant les jeux** : l'éditeur complet (calques, tous les pinceaux) ou une version simplifiée et rapide comme dans les jeux de ce type ?
+- **Q2 — Modes de jeu** : règles des modes reportés (Imitation, Brise-glace, Pièce manquante, Secret, Score, Sandwich) et onglet **Personnalisations**. Je peux aussi proposer des règles à valider.
+
+Questions tranchées (décision prise et réalisée) :
+- **Q1 — Multijoueur** : Supabase (temps réel, comptes facultatifs, sauvegarde des salles).
+- **Q3 — Limites** : 8 joueurs par salle ; toile partagée 4000×3000 par défaut, agrandissable par l'hôte.
+- **Q4 — Langues** : français et anglais.
+- **Q5 — Joueurs** : pseudo + Bouille (personnage créé dans l'appli), comptes facultatifs.
+- **Q6 — Nom** : DrawingTogether ; couleur principale verte vive (Phase 9).
+- **Q7 — Salles** : privées par code / lien / QR avec mot de passe possible ; salons publics par thème.
+- **Q8 — Technique** : Vite + TypeScript + Svelte.
+- **Q9 — Adresse** : GitHub Pages (`https://<pseudo>.github.io/DrawingTogether/`), plus les applis Android et iOS.
+- **Q10 — Toile partagée** : un calque par joueur, sauvegarde en ligne par l'hôte.
+- **Q11 — Bureau** : les deux interfaces, Krita par défaut.
+- **Q12 — Pinceaux** : catégories crayon, croquis, peinture, aérographe, fondu, décoration, gomme.
+- **Q13 — Dessin pendant les jeux** : éditeur simplifié par défaut, bouton vers l'éditeur complet.
