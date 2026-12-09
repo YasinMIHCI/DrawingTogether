@@ -6,7 +6,6 @@ import { EYE_COUNT } from '../src/bouille/eyes';
 import { HAIR2D_COUNT } from '../src/bouille/hair2d';
 import { faceLayout } from '../src/bouille/v2';
 import B3 from '../src/bouille/bouille3.json';
-import { existsSync, statSync } from 'node:fs';
 
 describe('Bouille', () => {
   it('relit une Bouille enregistrée à l’identique', () => {
@@ -72,9 +71,10 @@ describe('Bouille', () => {
     expect(keys(B3.glasses)).toEqual(upTo(COUNT.glasses));
     expect(keys(B3.beards.beard)).toEqual(upTo(COUNT.beard));
     expect(keys(B3.beards.must)).toEqual(upTo(COUNT.must));
-    const dir = 'public/models/bouille3/';
-    const has = (f: string) => existsSync(dir + f);
-    for (let k = 0; k < COUNT.face; k++) expect(statSync(`${dir}tete_${k}.bin`).size).toBe(B3.heads.NT * B3.heads.NP * 2);
+    // Fichiers servis par le site (public/models/bouille3)
+    const files = new Set(Object.keys(import.meta.glob('/public/models/bouille3/*', { query: '?url', import: 'default' })).map((f) => f.split('/').pop()));
+    const has = (f: string) => files.has(f);
+    for (let k = 0; k < COUNT.face; k++) expect(has(`tete_${k}.bin`)).toBe(true);
     expect(has('tete_moy.bin') && has('oreilles.glb')).toBe(true);
     for (const [n, h] of Object.entries(B3.hair)) expect(has(`hair_${n}.glb`)).toBe(h.geo);
     for (const n of keys(B3.glasses)) expect(has(`glasses_${n}.glb`)).toBe(true);

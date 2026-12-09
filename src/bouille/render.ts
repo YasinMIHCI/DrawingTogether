@@ -557,18 +557,3 @@ export async function toDataUrl(url: string): Promise<string> {
     r.readAsDataURL(blob);
   });
 }
-
-/** Constantes de forme exportées pour la Bouille 3D : [demi-largeur des joues, demi-largeur de la mâchoire, y du menton, rondeur]. */
-export const FACE_SHAPES = FACES;
-/** Position des yeux (repère 2D) pour placer les lunettes en 3D. */
-export function eyeLayout(b: BouilleData): { y: number; dx: number; glassY: number; glassK: number } {
-  const y = 112 + b.eyes.y * 2.5;
-  return { y, dx: 23 + b.eyes.x * 1.6, glassY: y + b.glasses.y * 2, glassK: 1 + b.glasses.z * 0.09 };
-}
-
-/** Coiffures (calotte avant, volume arrière) pour la Bouille 3D. */
-
-/** Contour du visage (chemin SVG, repère 2D) d'une forme. */
-export function faceOutline(shape: number): string {
-  return facePath(shape).d;
-}

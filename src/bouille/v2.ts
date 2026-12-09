@@ -726,8 +726,18 @@ export class BouilleV2 {
     const cy = (100 - (f.y + f.s / 2)) / 74;
     plane(t.flatFace, f.s / 62, f.s / 74, cy, 1.0, false, this.head);
     plane(t.flatHead, f.s / 62, f.s / 74, cy, -1.15, true, this.head);
-    plane(t.flatBody, 2.25, 2.87, -0.66 - 2.87 / 2, 0.45, false, this.root);
-    plane(t.flatBack, 2.25, 2.87, -0.66 - 2.87 / 2, -0.45, true, this.root);
+    const b = FLAT_BODY;
+    plane(t.flatBody, b.w, b.h, b.top - b.h / 2, 0.45, false, this.root);
+    plane(t.flatBack, b.w, b.h, b.top - b.h / 2, -0.45, true, this.root);
+  }
+
+  /** Calques plats visibles ou non (rendu des guides de dessin) */
+  showFlats(v: boolean) {
+    for (const m of this.flats) m.visible = v;
+  }
+  /** Tête visible ou non (guide de la peinture du corps) */
+  showHead(v: boolean) {
+    this.head.visible = v;
   }
 
   /** Ce que le pinceau peut toucher (cheveux, barbe, lunettes bloquent : on ne les peint pas) */
@@ -911,6 +921,13 @@ export class BouilleV2 {
 
 /** Bas du personnage (repère three) : pour le cadrage. */
 export const V2_BOTTOM = META.ground;
+/**
+ * Cadre des feuilles de peinture du corps (devant, dos) dans le repère du personnage : celui du shader
+ * (1,244·x de −1 à 1 ; 1,244·(y + 0,86) de −3,15 à 0,1).
+ */
+export const BODY_SHEET = { x: 1 / 1.244, top: 0.1 / 1.244 - 0.86, bottom: -3.15 / 1.244 - 0.86 };
+/** Calques plats du corps : largeur, hauteur, haut */
+export const FLAT_BODY = { w: 2.25, h: 2.87, top: -0.66 };
 
 /** Rendu de contrôle (outils de développement) : renvoie un renderer et la scène, avec le même three que le site. */
 export function devRenderer(size: number) {

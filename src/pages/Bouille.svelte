@@ -210,7 +210,7 @@
     return renderBouille(copy, { only: c });
   }
   const icon = (c: Category) =>
-    c === 'body' ? renderBouille(b, { view: 'full' }) : OPTIONAL.has(c) && partOf(c).s === 0 ? thumb(c, 1) : renderBouille(b, { only: c });
+    c === 'body' ? renderBouille(b, { view: 'full' }) : OPTIONAL.has(c) && partOf(c).s === 0 ? thumb(c, c === 'beard' ? 3 : 1) : renderBouille(b, { only: c });
   /**
    * Vignettes 3D des parties qui ont leurs propres modèles en 3D (formes de tête, coiffures, lunettes, barbes,
    * moustaches) : tête neutre avec ma forme de visage, ma peau et ma couleur de cheveux, pour que le cache serve

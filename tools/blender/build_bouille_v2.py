@@ -841,12 +841,9 @@ def export(obs, path):
                               export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_materials='PLACEHOLDER')
 
 
-# Corps et tête dans un fichier, chaque coiffure dans le sien (chargée seulement si une Bouille la porte)
+# Corps et tête dans un fichier. Les coiffures calculées ici ne sont plus exportées :
+# le site prend celles des planches Meshy (tools/meshy/extraire.py -> public/models/bouille3).
 export([p for p in parts if not p.name.startswith('hair_')], os.path.join(OUT, 'bouille-v2.glb'))
-os.makedirs(os.path.join(OUT, 'hair-v2'), exist_ok=True)
-for h in hairs:
-    if not BODY_ONLY or ONLY:
-        export([h], os.path.join(OUT, 'hair-v2', h.name + '.glb'))
 META_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'bouille', 'bouille-v2.json')
 if BODY_ONLY and os.path.exists(META_PATH):
     # Coiffures non reconstruites : on garde leurs lisières
