@@ -8,3 +8,7 @@ dist/
 
 # Caches Python (outils tools/)
 __pycache__/
+
+# Clés de signature Android : jamais dans le dépôt (secrets GitHub Actions)
+*.jks
+*.keystore
