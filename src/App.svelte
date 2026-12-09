@@ -2,6 +2,7 @@
   import { fade } from 'svelte/transition';
   import Sidebar from './components/Sidebar.svelte';
   import MessageBubbles from './components/MessageBubbles.svelte';
+  import UpdateBanner from './components/UpdateBanner.svelte';
   import Home from './pages/Home.svelte';
   import { router, type Route } from './lib/router.svelte';
   import { t } from './lib/i18n/t.svelte';
@@ -19,6 +20,8 @@
     if (!auth.ready) return;
     void auth.userId;
     startSocial();
+    // Galerie sauvegardée dans le compte : chargée seulement si l'option est activée
+    if (auth.userId && settings.cloudGallery) import('./lib/cloudGallery.svelte').then((m) => m.startCloudGallery());
   });
 
   // Pages chargées à la demande : l'accueil s'affiche plus vite
@@ -79,6 +82,7 @@
   </div>
 {/key}
 {#if auth.userId}<MessageBubbles />{/if}
+<UpdateBanner />
 
 <style>
   .page { display: block; }

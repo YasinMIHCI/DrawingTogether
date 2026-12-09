@@ -7,6 +7,8 @@
   import { screen } from '../lib/screen.svelte';
   import { resolveUi, type UiPreference } from '../lib/device';
   import { notifyPermission, notifySupported, requestNotify } from '../lib/notify';
+  import { disablePush, enablePush, pushSupported } from '../lib/push';
+  import { auth } from '../social/auth.svelte';
   import { native } from '../lib/platform';
   import InstallApp from '../ui/InstallApp.svelte';
 
@@ -37,6 +39,23 @@
     const ok = await requestNotify();
     settings.notify = ok;
     if (!ok) notifyNote = t(native ? 'settings.notifyDeniedApp' : 'settings.notifyDenied');
+  }
+
+  // Notifications sur le téléphone même appli fermée (Web Push, compte requis)
+  let pushNote = $state<string | null>(null);
+  let pushBusy = $state(false);
+  async function togglePush(e: Event & { currentTarget: HTMLInputElement }) {
+    pushNote = null;
+    pushBusy = true;
+    if (!e.currentTarget.checked) {
+      settings.push = false;
+      await disablePush();
+    } else {
+      const r = await enablePush(settings.locale);
+      settings.push = r === 'ok';
+      if (r !== 'ok') pushNote = t(r === 'denied' ? 'settings.notifyDenied' : r === 'setup' ? 'push.setup' : 'acc.err.network');
+    }
+    pushBusy = false;
   }
 </script>
 
@@ -98,8 +117,12 @@
     <div class="choices">
       <label class="choice"><input type="checkbox" checked={settings.notify} disabled={!canNotify} onchange={toggleNotify} /> {t(native ? 'settings.notifyApp' : 'settings.notify')}</label>
       <label class="choice"><input type="checkbox" bind:checked={settings.bubbles} /> {t('settings.bubbles')}</label>
+      {#if pushSupported && auth.userId}
+        <label class="choice"><input type="checkbox" checked={settings.push} disabled={pushBusy} onchange={togglePush} /> {t('push.toggle')}</label>
+      {/if}
     </div>
     <p class="hint" role={notifyNote ? 'alert' : undefined}>{!canNotify ? t('settings.notifyUnsupported') : (notifyNote ?? t('settings.notifyHint'))}</p>
+    {#if pushSupported && auth.userId}<p class="hint" role={pushNote ? 'alert' : undefined}>{pushNote ?? t('push.hint')}</p>{/if}
   </section>
 
   <section>

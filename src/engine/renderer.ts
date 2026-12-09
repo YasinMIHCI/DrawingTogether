@@ -2,6 +2,7 @@ import type { DrawingDocument } from './layers';
 import { compositeOp } from './layers';
 import type { ViewTransform } from './view';
 import type { Point } from './geometry';
+import { createSurface, type Surface } from './canvas';
 
 export interface RenderOptions {
   workspace: string;
@@ -71,24 +72,17 @@ export function render(
   // Pixels nets quand on zoome fort, lissés sinon
   ctx.imageSmoothingEnabled = view.zoom < 2;
   const cache = opts.cache;
-  doc.layers.forEach((layer, i) => {
-    if (cache) {
-      if (i < cache.activeIndex && cache.below) {
-        if (i === 0) ctx.drawImage(cache.below, 0, 0);
-        return;
-      }
-      if (i > cache.activeIndex && cache.above) {
-        if (i === cache.activeIndex + 1) ctx.drawImage(cache.above, 0, 0);
-        return;
-      }
-    }
-    if (!layer.visible || layer.opacity <= 0) return;
-    ctx.globalAlpha = layer.opacity;
-    ctx.globalCompositeOperation = compositeOp(layer.blend);
-    ctx.drawImage(layer.surface.canvas, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-  });
+  const n = doc.layers.length;
+  if (cache) {
+    const ai = cache.activeIndex;
+    if (cache.below) ctx.drawImage(cache.below, 0, 0);
+    else drawLayers(ctx, doc, 0, ai);
+    drawLayers(ctx, doc, ai, ai + 1);
+    if (cache.above) ctx.drawImage(cache.above, 0, 0);
+    else drawLayers(ctx, doc, ai + 1, n);
+  } else {
+    drawLayers(ctx, doc, 0, n);
+  }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 
@@ -128,11 +122,50 @@ export function renderComposite(
     ctx.fillStyle = doc.background;
     ctx.fillRect(0, 0, doc.width, doc.height);
   }
-  for (const layer of doc.layers.slice(from, to)) {
-    if (!layer.visible || layer.opacity <= 0) continue;
-    ctx.globalAlpha = layer.opacity;
-    ctx.globalCompositeOperation = compositeOp(layer.blend);
-    ctx.drawImage(layer.surface.canvas, 0, 0);
+  drawLayers(ctx, doc, from, to);
+}
+
+let groupSurface: Surface | null = null;
+
+/**
+ * Dessine les calques [from, to[ avec leur opacité et leur mode de fusion.
+ * Un calque de base suivi de calques écrêtés est assemblé à part : les calques écrêtés
+ * ne s'affichent que sur les pixels du calque de base (ni en dehors, ni s'il est masqué).
+ */
+export function drawLayers(ctx: CanvasRenderingContext2D, doc: DrawingDocument, from: number, to: number): void {
+  const layers = doc.layers;
+  let i = from;
+  while (i < to) {
+    const base = layers[i];
+    let end = i + 1;
+    while (end < to && layers[end].clip) end++;
+    const clipped = layers.slice(i + 1, end).filter((l) => doc.shown(l) && l.opacity > 0);
+    i = end;
+    // Groupe : sa visibilité et son opacité s'appliquent à ses calques
+    const alpha = doc.alpha(base);
+    if (!doc.shown(base) || alpha <= 0) continue;
+    let src: CanvasImageSource = base.surface.canvas;
+    if (clipped.length) {
+      const { width: w, height: h } = doc;
+      if (!groupSurface || groupSurface.canvas.width !== w || groupSurface.canvas.height !== h) groupSurface = createSurface(w, h);
+      const g = groupSurface.ctx;
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'copy';
+      g.drawImage(base.surface.canvas, 0, 0);
+      for (const l of clipped) {
+        g.globalAlpha = l.opacity;
+        g.globalCompositeOperation = compositeOp(l.blend);
+        g.drawImage(l.surface.canvas, 0, 0);
+      }
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(base.surface.canvas, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      src = groupSurface.canvas;
+    }
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = compositeOp(base.blend);
+    ctx.drawImage(src, 0, 0);
   }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';

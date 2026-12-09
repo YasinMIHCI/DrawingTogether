@@ -6,6 +6,7 @@
   import { t } from '../../lib/i18n/t.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import PostImage from './PostImage.svelte';
+  import ShareDialog from './ShareDialog.svelte';
   import BouilleImg from '../../components/BouilleImg.svelte';
   import { parseBouille } from '../../bouille/model';
   import { renderBouille } from '../../bouille/render';
@@ -53,6 +54,10 @@
     await setHidden(post.id, hidden).catch(() => (hidden = !hidden));
   }
   let draft = $state('');
+  // « Dessine ta version » et time-lapse (chargé seulement quand on le demande)
+  let replying = $state(false);
+  let replied = $state(false);
+  let playing = $state(false);
   const name = $derived(post.owner?.display_name || post.owner?.username || '?');
   const mine = $derived(post.owner_id === auth.userId);
 
@@ -89,7 +94,12 @@
   <div class="main">
     <div class="meta">
       <a class="tag" href="#/u/{post.owner?.username}">{name}</a>
-      <time datetime={post.created_at}>{relativeTime(post.created_at, settings.locale)}</time>
+      <span class="when">
+        {#if post.is_public !== undefined && !post.community_id}
+          <span class="aud" title={post.is_public ? t('feed.audience.publicHint') : t('feed.audience.friendsHint')}>{post.is_public ? '🌍' : '👥'} {post.is_public ? t('feed.badge.public') : t('feed.badge.friends')}</span>
+        {/if}
+        <time datetime={post.created_at}>{relativeTime(post.created_at, settings.locale)}</time>
+      </span>
     </div>
     <div class="bubble">
       {#if community || hidden || theme}
@@ -99,22 +109,35 @@
           {#if hidden}<span class="hid">{t('mod.hidden')}</span>{/if}
         </p>
       {/if}
+      {#if post.reply_to}
+        <a class="re" href="#/post/{post.reply_to}">↪ {post.reply_owner ? t('feed.reply.to', { name: post.reply_owner.username }) : t('feed.reply.toPost')}</a>
+      {/if}
       {#if post.title}<p class="topic">✎ {post.title}</p>{/if}
       {#if post.body}<p class="body">{post.body}</p>{/if}
-      {#if post.image_path}<PostImage path={post.image_path} width={post.width} height={post.height} alt={post.title} />{/if}
+      {#if post.image_path}
+        {#if playing && post.timelapse_path}<PostImage path={post.timelapse_path} width={post.width} height={post.height} alt={post.title} />
+        {:else}<PostImage path={post.image_path} width={post.width} height={post.height} alt={post.title} />{/if}
+      {/if}
       <div class="actions">
         <button class="yeah" class:on={liked} aria-pressed={liked} onclick={toggleLike} title={t('feed.like')}>
           {#if myB}<span class="me">{@html renderBouille(myB, { view: 'head', expr: liked ? 'happy' : 'neutral', viewBox: '30 50 140 130' })}</span>
           {:else}<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="2"/><path d="M8.5 13.5q3.5 4 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="15" cy="10" r="1.3" fill="currentColor"/></svg>{/if}
-          {t('feed.like')}
+          {t('feed.like')}{#if likes}<span class="n">{likes}</span>{/if}
         </button>
+        <button class="yeah" class:on={!!comments} aria-expanded={!!comments} onclick={() => (comments ? (comments = null) : loadComments())}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 5h16v10H10l-4 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          {t('feed.commentAction')}{#if count}<span class="n">{count}</span>{/if}
+        </button>
+        {#if post.image_path}
+          <button class="yeah" class:on={replied} onclick={() => (replying = true)} title={t('feed.reply.hint')}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+            {t('feed.reply.title')}
+          </button>
+        {/if}
+        {#if post.timelapse_path}
+          <button class="yeah" class:on={playing} aria-pressed={playing} onclick={() => (playing = !playing)}>🎞️ {t('feed.timelapse.play')}</button>
+        {/if}
         <span class="grow"></span>
-        <span class="count" title={t('feed.like')}>
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 13.5q3.5 4 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{likes}
-        </span>
-        <button class="count" aria-expanded={!!comments} title={t('feed.comments')} onclick={() => (comments ? (comments = null) : loadComments())}>
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v10H10l-4 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>{count}
-        </button>
         {#if !mine}
           <span class="rep-wrap">
             <button class="count" class:done={reported} title={reported ? t('rep.done') : t('rep.title')} aria-label={t('rep.title')} aria-expanded={reporting} disabled={reported} onclick={() => (reporting = !reporting)}>
@@ -157,6 +180,7 @@
     </div>
   </div>
 </article>
+{#if replying}<ShareDialog reply={post} onclose={() => (replying = false)} ondone={() => (replied = true)} />{/if}
 
 <style>
   .post { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; min-width: 0; }
@@ -166,6 +190,9 @@
   .meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
   .tag { background: #5d6268; color: #fff; font-weight: 800; font-size: 0.82rem; padding: 2px 10px; border-radius: 9px; text-decoration: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   time { color: var(--ink-soft); font-size: 0.8rem; white-space: nowrap; }
+  .when { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .aud { font-size: 0.75rem; font-weight: 700; color: var(--ink-soft); background: var(--surface-2); padding: 1px 8px; border-radius: 8px; white-space: nowrap; }
+  .n { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface); font-size: 0.78rem; text-align: center; }
   .bubble { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 12px 14px 8px; display: grid; gap: 8px; }
   .post:not(.compact) .bubble::before {
     content: ''; position: absolute; left: -9px; top: 18px; width: 16px; height: 16px; background: var(--surface);
@@ -182,6 +209,8 @@
   .rep-menu { position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 5; display: grid; min-width: 170px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
   .rep-menu button { font: inherit; text-align: left; padding: 8px 12px; border: 0; background: none; color: var(--ink); cursor: pointer; }
   .rep-menu button:hover { background: var(--surface-2); }
+  .re { justify-self: start; font-size: 0.82rem; font-weight: 800; color: var(--accent-text); text-decoration: none; }
+  .re:hover { text-decoration: underline; }
   .topic { margin: 0; color: var(--accent-text); font-weight: 800; font-size: 0.85rem; }
   .body { margin: 0; font-size: 1.05rem; white-space: pre-wrap; word-break: break-word; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; border-top: 1px solid var(--line); margin: 0 -14px; padding: 6px 10px 0; }

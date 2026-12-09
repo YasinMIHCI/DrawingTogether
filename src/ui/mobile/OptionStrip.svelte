@@ -8,6 +8,7 @@
   import { t } from '../../lib/i18n/t.svelte';
   import Icon from '../common/Icon.svelte';
   import MSlider from './MSlider.svelte';
+  import { openDialog } from '../studio/studio.svelte';
   import { CHECKER, formatSize, posToSize, sizeToPos } from './sliders';
 
   /** Réglages rapides de l'outil actif, au-dessus de la barre du bas. */
@@ -23,6 +24,8 @@
       text: { ...editor.text },
       sel: { ...editor.selectOpts },
       liq: { ...editor.liquifyOpts },
+      grad: { ...editor.gradient },
+      sym: { ...editor.symmetry },
       hasSelection: editor.selection.active,
       hasClipboard: editor.hasClipboard,
       transforming: editor.transform.active,
@@ -37,7 +40,7 @@
     editor.setBrush(brushSettings(id), which);
   }
   const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
-  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'wand'];
+  const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const selModes: SelectMode[] = ['replace', 'add', 'subtract', 'intersect'];
   const liqModes: LiquifyMode[] = ['push', 'twirlRight', 'twirlLeft', 'pinch', 'expand'];
 </script>
@@ -47,6 +50,11 @@
     <MSlider label={t('m.brushSize')} value={b.size} min={1} max={300} toPos={sizeToPos} fromPos={posToSize} format={formatSize} onchange={(v) => tweak({ size: v })} />
     <MSlider label={t('m.brushOpacity')} value={b.opacity * 100} min={1} max={100} onchange={(v) => tweak({ opacity: v / 100 })}
       track="linear-gradient(to right, transparent, {s.tool === 'eraser' ? '#888' : s.color}), {CHECKER}" />
+    <div class="m-seg sym" role="group" aria-label={t('sym.title')}>
+      <span class="lbl"><Icon name="symmetry" size={16} /> {t('sym.title')}</span>
+      <button aria-pressed={s.sym.x} onclick={() => editor.configure('symmetry', { x: !s.sym.x })} title={t('sym.x')}>↔ {t('sym.short.x')}</button>
+      <button aria-pressed={s.sym.y} onclick={() => editor.configure('symmetry', { y: !s.sym.y })} title={t('sym.y')}>↕ {t('sym.short.y')}</button>
+    </div>
   {:else if s.tool === 'fill'}
     <p class="lbl">{t('fill.tolerance')}</p>
     <MSlider label={t('fill.tolerance')} value={s.fill.tolerance} min={0} max={255} onchange={(v) => editor.configure('fill', { tolerance: Math.round(v) })} />
@@ -82,7 +90,7 @@
     </div>
     <MSlider label={t('text.size')} value={s.text.size} min={8} max={400} onchange={(v) => editor.configure('text', { size: Math.round(v) })} />
   {:else if s.tool === 'select'}
-    <div class="m-seg">
+    <div class="m-seg scroll">
       {#each selKinds as k (k)}
         <button aria-pressed={s.sel.kind === k} onclick={() => editor.configure('selectOpts', { kind: k })}>{t(`select.${k}`)}</button>
       {/each}
@@ -93,6 +101,10 @@
     {#if s.sel.kind === 'wand'}
       <MSlider label={t('fill.tolerance')} value={s.sel.tolerance} min={0} max={255} onchange={(v) => editor.configure('selectOpts', { tolerance: Math.round(v) })} />
     {/if}
+    {#if s.sel.kind === 'smart'}
+      <MSlider label={t('select.sensitivity')} value={s.sel.sensitivity} min={0} max={100} onchange={(v) => editor.configure('selectOpts', { sensitivity: Math.round(v) })} />
+      <p class="m-hint">{t('select.smartShort')}</p>
+    {/if}
     <div class="m-seg scroll">
       <button onclick={() => editor.selectAll()}>{t('select.all')}</button>
       <button onclick={() => editor.deselect()} disabled={!s.hasSelection}>{t('select.none')}</button>
@@ -101,6 +113,8 @@
       <button onclick={() => editor.cut()}>{t('select.cut')}</button>
       <button onclick={() => editor.paste()} disabled={!s.hasClipboard}>{t('select.paste')}</button>
       <button onclick={() => editor.deleteSelection()}>{t('select.delete')}</button>
+      <button onclick={() => editor.selectLayerContent()}>{t('select.layer')}</button>
+      <button onclick={() => openDialog('selectModify')} disabled={!s.hasSelection}>{t('sm.menu')}</button>
     </div>
   {:else if s.tool === 'transform'}
     <div class="m-row icons">
@@ -114,6 +128,15 @@
     </div>
     <label class="check"><input type="checkbox" checked={s.proportional}
       onchange={(e) => ((editor.transform.proportional = e.currentTarget.checked), editor.notify())} /> {t('transform.proportional')}</label>
+  {:else if s.tool === 'gradient'}
+    <div class="m-seg scroll">
+      <button aria-pressed={s.grad.kind === 'linear'} onclick={() => editor.configure('gradient', { kind: 'linear' })}>{t('grad.linear')}</button>
+      <button aria-pressed={s.grad.kind === 'radial'} onclick={() => editor.configure('gradient', { kind: 'radial' })}>{t('grad.radial')}</button>
+      <button aria-pressed={s.grad.toTransparent} onclick={() => editor.configure('gradient', { toTransparent: true })}>{t('grad.toTransparent')}</button>
+      <button aria-pressed={!s.grad.toTransparent} onclick={() => editor.configure('gradient', { toTransparent: false })}>{t('grad.toSecondary')}</button>
+    </div>
+    <MSlider label={t('fill.opacity')} value={s.grad.opacity * 100} min={1} max={100} onchange={(v) => editor.configure('gradient', { opacity: v / 100 })} />
+    <p class="m-hint">{t('grad.hint')}</p>
   {:else if s.tool === 'liquify'}
     <div class="m-seg">
       {#each liqModes as m (m)}
@@ -132,5 +155,7 @@
   .scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
   .scroll button { flex: none; }
   .icons { gap: 2px; flex-wrap: wrap; }
+  .sym { align-items: center; flex-wrap: nowrap; }
+  .sym .lbl { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
 </style>

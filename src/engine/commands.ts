@@ -1,6 +1,33 @@
 import type { Command } from './history';
 import type { Rect } from './geometry';
-import { compositeOp, type DrawingDocument, type Layer, type LayerProps } from './layers';
+import { createSurface } from './canvas';
+import { drawLayers } from './renderer';
+import { compositeOp, type DrawingDocument, type Layer, type LayerGroup, type LayerProps } from './layers';
+
+/**
+ * Pixels transparents verrouillés : `after` garde la transparence de `before`.
+ * Les couleurs nouvelles restent là où il y avait déjà quelque chose ; ailleurs rien ne change
+ * (la gomme ne fait donc rien, comme dans les logiciels de dessin).
+ */
+export function keepAlpha(before: ImageData, after: ImageData): void {
+  const b = before.data;
+  const a = after.data;
+  for (let i = 0; i < a.length; i += 4) {
+    const alpha = b[i + 3];
+    if (alpha === 0) {
+      a[i] = a[i + 1] = a[i + 2] = a[i + 3] = 0;
+    } else if (a[i + 3] === 0) {
+      a[i] = b[i];
+      a[i + 1] = b[i + 1];
+      a[i + 2] = b[i + 2];
+      a[i + 3] = alpha;
+    } else {
+      a[i + 3] = alpha;
+    }
+  }
+}
+
+const PAINT_LABELS = new Set(['stroke', 'fill', 'shape', 'text', 'filter']);
 
 /** Modification de pixels d'un calque : on garde les pixels avant/après de la zone touchée. */
 export class PixelPatch implements Command {
@@ -13,6 +40,12 @@ export class PixelPatch implements Command {
     private readonly after: ImageData,
   ) {
     this.bytes = rect.w * rect.h * 8;
+    // Les outils de dessin passent tous par ici : on y applique le verrou de transparence
+    // (pas aux déplacements ni à « effacer le calque », qui doivent rester possibles)
+    if (layer.alphaLock && PAINT_LABELS.has(label)) {
+      keepAlpha(before, after);
+      layer.surface.ctx.putImageData(after, rect.x, rect.y);
+    }
   }
   undo(): void {
     this.layer.surface.ctx.putImageData(this.before, this.rect.x, this.rect.y);
@@ -79,6 +112,9 @@ export class MoveLayer implements Command {
   }
 }
 
+/** Interrupteurs : chaque changement reste une étape d'annulation à part. */
+const TOGGLES = new Set(['visible', 'locked', 'clip', 'alphaLock']);
+
 /** Changement de propriétés (opacité, visibilité…). Les changements rapprochés du même réglage sont fusionnés. */
 export class SetLayerProps implements Command {
   readonly label = 'layerProps';
@@ -98,7 +134,7 @@ export class SetLayerProps implements Command {
   merge(next: Command): boolean {
     if (!(next instanceof SetLayerProps) || next.layer !== this.layer) return false;
     const keys = (p: LayerProps) => Object.keys(p).sort().join();
-    if (keys(next.after) !== keys(this.after) || keys(this.after) === 'visible' || keys(this.after) === 'locked') {
+    if (keys(next.after) !== keys(this.after) || TOGGLES.has(keys(this.after))) {
       return false;
     }
     if (next.time - this.time > 1000) return false;
@@ -128,9 +164,23 @@ export class MergeDown implements Command {
     if (!this.before) {
       this.before = ctx.getImageData(0, 0, w, h);
       ctx.save();
-      ctx.globalAlpha = this.upper.opacity;
-      ctx.globalCompositeOperation = compositeOp(this.upper.blend);
-      ctx.drawImage(this.upper.surface.canvas, 0, 0);
+      if (this.upper.clip) {
+        // Calque écrêté : il ne déborde pas du calque du dessous
+        const tmp = createSurface(w, h);
+        tmp.ctx.drawImage(this.lower.surface.canvas, 0, 0);
+        tmp.ctx.globalAlpha = this.upper.opacity;
+        tmp.ctx.globalCompositeOperation = compositeOp(this.upper.blend);
+        tmp.ctx.drawImage(this.upper.surface.canvas, 0, 0);
+        tmp.ctx.globalAlpha = 1;
+        tmp.ctx.globalCompositeOperation = 'destination-in';
+        tmp.ctx.drawImage(this.lower.surface.canvas, 0, 0);
+        ctx.globalCompositeOperation = 'copy';
+        ctx.drawImage(tmp.canvas, 0, 0);
+      } else {
+        ctx.globalAlpha = this.upper.opacity;
+        ctx.globalCompositeOperation = compositeOp(this.upper.blend);
+        ctx.drawImage(this.upper.surface.canvas, 0, 0);
+      }
       ctx.restore();
       this.after = ctx.getImageData(0, 0, w, h);
     } else {
@@ -143,6 +193,30 @@ export class MergeDown implements Command {
     this.lower.surface.ctx.putImageData(this.before!, 0, 0);
     this.doc.insert(this.upper, this.index);
     this.doc.activeId = this.upper.id;
+  }
+}
+
+/** Aplatit l'image : un seul calque avec le rendu de tous les calques visibles (fond non compris). */
+export class FlattenImage implements Command {
+  readonly label = 'flatten';
+  readonly bytes: number;
+  private readonly before: Layer[];
+  private readonly beforeActive: number;
+  private readonly flat: Layer;
+  constructor(private readonly doc: DrawingDocument) {
+    this.before = [...doc.layers];
+    this.beforeActive = doc.activeId;
+    this.flat = doc.createLayer();
+    drawLayers(this.flat.surface.ctx, doc, 0, doc.layers.length);
+    this.bytes = doc.width * doc.height * 4 * (doc.layers.length + 1);
+  }
+  redo(): void {
+    this.doc.layers = [this.flat];
+    this.doc.activeId = this.flat.id;
+  }
+  undo(): void {
+    this.doc.layers = [...this.before];
+    this.doc.activeId = this.beforeActive;
   }
 }
 
@@ -160,5 +234,44 @@ export class CompoundCommand implements Command {
   }
   affected() {
     return this.parts.flatMap((c) => c.affected?.() ?? []);
+  }
+}
+
+/** État des groupes : les groupes et le groupe de chaque calque. */
+export interface GroupSnapshot {
+  groups: LayerGroup[];
+  members: [Layer, number | null][];
+}
+export function groupSnapshot(doc: DrawingDocument): GroupSnapshot {
+  return { groups: doc.groups.map((g) => ({ ...g })), members: doc.layers.map((l) => [l, l.group]) };
+}
+
+/** Changement des groupes de calques (créer, renommer, masquer, sortir un calque…), annulable d'un coup. */
+export class SetGroups implements Command {
+  readonly label = 'groups';
+  readonly bytes = 256;
+  private time = Date.now();
+  constructor(
+    private readonly doc: DrawingDocument,
+    private readonly before: GroupSnapshot,
+    private after: GroupSnapshot,
+    /** Réglage glissé (opacité) : les changements rapprochés sont fusionnés */
+    private readonly mergeKey: string | null = null,
+  ) {}
+  private apply(s: GroupSnapshot) {
+    this.doc.setGroups(s.groups.map((g) => ({ ...g })));
+    for (const [l, g] of s.members) l.group = g;
+  }
+  redo(): void {
+    this.apply(this.after);
+  }
+  undo(): void {
+    this.apply(this.before);
+  }
+  merge(next: Command): boolean {
+    if (!(next instanceof SetGroups) || !this.mergeKey || next.mergeKey !== this.mergeKey || next.time - this.time > 1000) return false;
+    this.after = next.after;
+    this.time = next.time;
+    return true;
   }
 }

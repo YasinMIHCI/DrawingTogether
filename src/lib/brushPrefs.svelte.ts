@@ -12,6 +12,8 @@ interface BrushPrefs {
   overrides: Record<string, Partial<BrushSettings>>;
   custom: Record<string, CustomBrush>;
   selected: { brush: string; eraser: string };
+  /** Derniers pinceaux choisis (palette circulaire) */
+  recent?: string[];
 }
 
 const KEY = 'dt.brushes';

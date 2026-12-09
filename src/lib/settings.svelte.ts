@@ -24,6 +24,14 @@ export interface Settings {
   avatarUrl: string | null;
   /** Personnage créé dans le créateur de Bouille (JSON), sinon null */
   bouille?: string | null;
+  /** Onglet du fil : tout le monde ou mes amis (le dernier choisi) */
+  feedTab: 'global' | 'friends';
+  /** Qui voit mes publications du fil (le dernier choix fait en publiant) */
+  audience: 'public' | 'friends';
+  /** Galerie sauvegardée dans le compte (social-9.sql) */
+  cloudGallery: boolean;
+  /** Notifications sur le téléphone même appli fermée (Web Push) */
+  push: boolean;
 }
 
 const KEY = 'dt.settings';
@@ -40,6 +48,10 @@ export const settings: Settings = $state(
     nickname: '',
     avatar: Math.floor(Math.random() * 12),
     avatarUrl: null,
+    feedTab: 'global',
+    audience: 'public',
+    cloudGallery: false,
+    push: false,
   }),
 );
 

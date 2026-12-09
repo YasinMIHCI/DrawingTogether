@@ -54,3 +54,25 @@ describe('ViewTransform', () => {
     expect(normalizeAngle(-Math.PI / 2)).toBeCloseTo(-Math.PI / 2);
   });
 });
+
+describe('flipped view', () => {
+  it('mirrors horizontally and round-trips points', () => {
+    const v = new ViewTransform();
+    v.zoom = 2;
+    v.rotation = 0.3;
+    v.x = 50;
+    v.flipAt({ x: 100, y: 80 });
+    expect(v.flipped).toBe(true);
+    const p = { x: 12, y: 34 };
+    const back = v.toDoc(v.toScreen(p));
+    expect(back.x).toBeCloseTo(12);
+    expect(back.y).toBeCloseTo(34);
+    // le point sous le centre du retournement ne bouge pas
+    const before = new ViewTransform();
+    Object.assign(before, { zoom: 2, rotation: 0.3, x: 50 });
+    const d = before.toDoc({ x: 100, y: 80 });
+    const s = v.toScreen(d);
+    expect(s.x).toBeCloseTo(100);
+    expect(s.y).toBeCloseTo(80);
+  });
+});

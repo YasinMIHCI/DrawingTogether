@@ -4,3 +4,10 @@
  */
 export const SUPABASE_URL = 'https://icgnhhhmdidjqtcdxefd.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_MHKYg6SxKeFrGKDy9tAiNg_tYGUa2OS';
+
+/**
+ * Web Push (notifications même appli fermée) : clé publique VAPID. Vide = option masquée.
+ * Elle se crée avec `npx web-push generate-vapid-keys` ; la clé privée va seulement dans les secrets
+ * de la fonction Supabase « push » (voir README), jamais ici.
+ */
+export const VAPID_PUBLIC_KEY: string = import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '';

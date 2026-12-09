@@ -1,7 +1,7 @@
 import { createSurface, type Surface } from '../canvas';
 import { clampRect, unionRect, type Rect } from '../geometry';
 import type { Layer } from '../layers';
-import { PixelPatch } from '../commands';
+import { keepAlpha, PixelPatch } from '../commands';
 import { inDisk, rng } from '../random';
 import { StrokeSampler, type Dab, type InputPoint } from './sampler';
 import type { BrushSettings } from './settings';
@@ -47,6 +47,8 @@ export class StrokeRenderer {
   private smallTmp = new TempSurface();
   private clipTmp = new TempSurface();
   private selection: HTMLCanvasElement | null = null;
+  /** Symétrie : chaque tampon est aussi dessiné en miroir (axe vertical `x`, horizontal `y`, au centre de la toile). */
+  symmetry = { x: false, y: false };
 
   constructor(private readonly width: number, private readonly height: number) {}
 
@@ -107,7 +109,10 @@ export class StrokeRenderer {
     const r = this.pending;
     if (!r || !this.layer || !this.s) return null;
     this.pending = null;
-    if (this.direct) return r;
+    if (this.direct) {
+      this.lockAlpha(r);
+      return r;
+    }
     const ctx = this.layer.surface.ctx;
     ctx.save();
     ctx.clearRect(r.x, r.y, r.w, r.h);
@@ -138,7 +143,17 @@ export class StrokeRenderer {
     ctx.drawImage(src, sx, sy, r.w, r.h, r.x, r.y, r.w, r.h);
     ctx.restore();
     if (this.selection) clipToSelection(ctx, this.snapshot.canvas, this.selection, r, this.clipTmp.get(r.w, r.h));
+    this.lockAlpha(r);
     return r;
+  }
+
+  /** Pixels transparents verrouillés : aperçu exact pendant le trait (la commande finale l'applique aussi). */
+  private lockAlpha(r: Rect): void {
+    if (!this.layer?.alphaLock) return;
+    const ctx = this.layer.surface.ctx;
+    const after = ctx.getImageData(r.x, r.y, r.w, r.h);
+    keepAlpha(this.snapshot.ctx.getImageData(r.x, r.y, r.w, r.h), after);
+    ctx.putImageData(after, r.x, r.y);
   }
 
   /** Termine le trait et renvoie la commande d'annulation (null si rien n'a été dessiné). */
@@ -238,8 +253,25 @@ export class StrokeRenderer {
       const x = d.x + m.ox * d.size;
       const y = d.y + m.oy * d.size;
       ctx.globalAlpha = Math.min(1, d.alpha * m.alpha * Math.min(1, raw));
-      drawTip(ctx, getTip(s.tip, s.hardness, size, color, m.variant), x, y, size, m.angle, s.roundness);
+      const tip = getTip(s.tip, s.hardness, size, color, m.variant);
+      drawTip(ctx, tip, x, y, size, m.angle, s.roundness);
       this.touch(x, y, size);
+      // Copies en miroir (une réflexion inverse l'angle de la pointe ; deux réflexions le gardent)
+      const { x: sx, y: sy } = this.symmetry;
+      const mx = this.width - x;
+      const my = this.height - y;
+      if (sx) {
+        drawTip(ctx, tip, mx, y, size, -m.angle, s.roundness);
+        this.touch(mx, y, size);
+      }
+      if (sy) {
+        drawTip(ctx, tip, x, my, size, -m.angle, s.roundness);
+        this.touch(x, my, size);
+      }
+      if (sx && sy) {
+        drawTip(ctx, tip, mx, my, size, m.angle, s.roundness);
+        this.touch(mx, my, size);
+      }
     }
     ctx.globalAlpha = 1;
   }

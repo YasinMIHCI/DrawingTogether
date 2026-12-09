@@ -13,6 +13,8 @@ export class ViewTransform {
   rotation = 0;
   x = 0;
   y = 0;
+  /** Vue retournée horizontalement (miroir) : le dessin n'est pas modifié, seulement l'affichage. */
+  flipped = false;
 
   clone(): ViewTransform {
     return Object.assign(new ViewTransform(), this);
@@ -22,7 +24,8 @@ export class ViewTransform {
   matrix(): [number, number, number, number, number, number] {
     const cos = Math.cos(this.rotation) * this.zoom;
     const sin = Math.sin(this.rotation) * this.zoom;
-    return [cos, sin, -sin, cos, this.x, this.y];
+    const s = this.flipped ? -1 : 1;
+    return [cos * s, sin * s, -sin, cos, this.x, this.y];
   }
 
   toScreen(p: Point): Point {
@@ -35,7 +38,8 @@ export class ViewTransform {
     const dy = p.y - this.y;
     const cos = Math.cos(this.rotation);
     const sin = Math.sin(this.rotation);
-    return { x: (cos * dx + sin * dy) / this.zoom, y: (-sin * dx + cos * dy) / this.zoom };
+    const x = (cos * dx + sin * dy) / this.zoom;
+    return { x: this.flipped ? -x : x, y: (-sin * dx + cos * dy) / this.zoom };
   }
 
   /** Ajuste la translation pour que le point `doc` du document soit sous le point `screen`. */
@@ -70,6 +74,13 @@ export class ViewTransform {
 
   rotateAt(delta: number, screen: Point): void {
     this.setRotationAt(this.rotation + delta, screen);
+  }
+
+  /** Retourne la vue horizontalement autour du point `screen` (qui reste à sa place). */
+  flipAt(screen: Point): void {
+    const doc = this.toDoc(screen);
+    this.flipped = !this.flipped;
+    this.anchor(doc, screen);
   }
 
   /** Centre le document dans la vue, sans rotation, avec une marge. */

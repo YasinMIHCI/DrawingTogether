@@ -2,8 +2,14 @@
 const CACHE = 'drawingtogether-__VERSION__';
 const ASSETS = __ASSETS__;
 
+// Nouvelle version : elle attend que la personne touche « Recharger » (bandeau dans le site) au lieu de
+// remplacer l'ancienne en plein dessin. La toute première installation, elle, s'active tout de suite.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'dt-skip-waiting') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -11,6 +17,29 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k.startsWith('drawingtogether-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
+  );
+});
+
+// Web Push (supabase/functions/push) : notification même quand le site est fermé.
+// Si un onglet du site est au premier plan, il affiche déjà la nouveauté : on ne double pas.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      if (list.some((c) => c.visibilityState === 'visible' && c.focused)) return;
+      return self.registration.showNotification(data.title || 'DrawingTogether', {
+        body: data.body || '',
+        icon: 'icons/icon-192.png',
+        badge: 'icons/icon-192.png',
+        tag: data.tag || undefined,
+        data: { hash: data.hash || '#/notifications' },
+      });
+    }),
   );
 });
 
