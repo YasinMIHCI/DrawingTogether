@@ -72,6 +72,8 @@ export const EYE_STYLES: EyeStyle[] = [
 ];
 
 export const EYE_COUNT = EYE_STYLES.length;
+/** Le style a-t-il une couleur (iris ou ovale) ? Les yeux fermés n'en ont pas. */
+export const eyeUsesColor = (s: number) => !!EYE_STYLES[s] && (!!EYE_STYLES[s].white || !!EYE_STYLES[s].bean);
 
 function hex(c: string): [number, number, number] {
   const n = parseInt(c.slice(1), 16);

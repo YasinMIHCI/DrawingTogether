@@ -1,5 +1,5 @@
 import { hair2d } from './hair2d';
-import { eyeSvg } from './eyes';
+import { eyeSvg, eyeUsesColor } from './eyes';
 import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
 /**
@@ -8,6 +8,20 @@ import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafeP
  */
 
 export type View = 'bust' | 'full' | 'head';
+
+/** Parties dont le modèle 0 veut dire « aucun » */
+const NONE_AT_0 = new Set<Category>(['beard', 'must', 'glasses', 'mark']);
+/** La partie est-elle dessinée ? Sinon ses réglages n'ont pas d'effet (l'éditeur les cache). */
+export function partShown(c: Category, s: number): boolean {
+  return s >= 0 && !(NONE_AT_0.has(c) && s === 0);
+}
+/** Le modèle choisi utilise-t-il la couleur de la partie ? Bouches sans lèvres, yeux fermés : non. */
+export function usesColor(c: Category, s: number): boolean {
+  if (!partShown(c, s)) return false;
+  if (c === 'mouth') return s === 8 || s === 11;
+  if (c === 'eyes') return eyeUsesColor(s);
+  return true;
+}
 
 export interface RenderOptions {
   view?: View;
@@ -133,6 +147,8 @@ function nose(s: number, skin: string): string {
     case 6: return `<circle cx="0" cy="0" r="6" fill="${shade(skin, -0.12)}"/><circle cx="-2" cy="-2" r="1.6" fill="#fff" fill-opacity=".6"/>`;
     case 7: return ln('M0 -10L0 3L-5 3', 2.6);
     case 8: return ln('M-3 1Q0 3 3 1', 2);
+    // Retroussé : bout relevé, narine visible
+    case 9: return ln('M-2 -9Q1 -2 5.5 -0.5Q4.5 3.5 -0.5 2.5') + `<ellipse cx="2" cy="0.6" rx="1.4" ry="1" fill="${c}"/>`;
     default: return '';
   }
 }
@@ -317,7 +333,7 @@ function glasses(s: number, color: string, dx: number, edge: number): string {
     const W = dx + 16;
     const d = `M${-W} -10Q0 -15 ${W} -10Q${W + 3} 0 ${W - 1} 10Q${dx} 15 7 9Q0 5 -7 9Q${-dx} 15 ${-W + 1} 10Q${-W - 3} 0 ${-W} -10Z`;
     return `<path d="M${-edge} -3H${edge}" ${st(5)}/>` +
-      `<path d="${d}" fill="${tint}" fill-opacity="${alpha}" ${st(g.sw)}/>` +
+      `<path d="${d}" fill="${tint}" fill-opacity="${alpha}"/><path d="${d}" ${st(g.sw)}/>` +
       `<path d="M${-W + 6} -6Q${-dx} -10 ${-dx + 8} -9" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-opacity=".7"/>`;
   }
   const one = `<path d="${g.lens}" fill="${tint}" fill-opacity="${alpha}"/>` + glint(g.w) +
@@ -331,24 +347,33 @@ function glasses(s: number, color: string, dx: number, edge: number): string {
 
 // ---------- Marques du visage ----------
 
-function mark(p: Part, skin: string, eyeY: number, dx: number): string {
+/**
+ * Marque du visage. Réglages : `y` hauteur ; `x` position (grain de beauté seul) ou écart (marques des deux côtés).
+ * `eyeY`, `dx` : centre et écart des yeux ; `eo`, `ex` : bas de l'œil et son bord extérieur (suivent la taille des yeux).
+ */
+function mark(p: Part, skin: string, eyeY: number, dx: number, eo = 14, ex = 9): string {
   const c = shade(skin, -0.32);
-  const x = p.x * 3;
-  const y = p.y * 3;
+  // Pas d'un cran : assez pour bouger la marque, sans la faire sortir du visage aux extrêmes
+  const single = p.s === 1 || p.s === 6;
+  const x = p.x * (single ? 1.5 : 1.4);
+  const y = p.y * (single ? 1.5 : 2);
+  // Marques des deux côtés : côté gauche à −1, côté droit à +1, écartées de `x`
+  const both = (f: (side: 1 | -1, cx: number) => string, cx: number) => f(-1, 100 - cx - x) + f(1, 100 + cx + x);
   switch (p.s) {
     case 1: return `<circle cx="${124 + x}" cy="${150 + y}" r="2.2" fill="#4a3228"/>`;
     case 2: {
       let dots = '';
-      for (const [px, py] of [[-6, 0], [0, 3], [6, -1], [-3, 6], [4, 7]]) {
-        dots += `<circle cx="${100 - 30 + px}" cy="${132 + py}" r="1.1"/><circle cx="${100 + 30 - px}" cy="${132 + py}" r="1.1"/>`;
-      }
+      for (const [px, py] of [[-6, 0], [0, 3], [6, -1], [-3, 6], [4, 7]]) dots += both((side, cx) => `<circle cx="${cx - side * px}" cy="${132 + y + py}" r="1.1"/>`, 30);
       return `<g fill="${c}" fill-opacity=".8">${dots}</g>`;
     }
-    case 3: return `<g fill="#ff7b8a" fill-opacity=".38"><ellipse cx="${100 - 34}" cy="134" rx="10" ry="5.5"/><ellipse cx="${100 + 34}" cy="134" rx="10" ry="5.5"/></g>`;
-    case 4: return `<path d="M${100 - 22} 132Q${100 - 30} 146 ${100 - 26} 158M${100 + 22} 132Q${100 + 30} 146 ${100 + 26} 158" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>`;
-    case 5: return `<path d="M${100 - dx - 7} ${eyeY + 13}Q${100 - dx} ${eyeY + 17} ${100 - dx + 7} ${eyeY + 13}M${100 + dx - 7} ${eyeY + 13}Q${100 + dx} ${eyeY + 17} ${100 + dx + 7} ${eyeY + 13}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>`;
-    case 6: return `<circle cx="${100 + dx + 9 + x}" cy="${eyeY + 13 + y}" r="1.6" fill="#4a3228"/>`;
-    case 7: return `<path d="M${100 - 40} 124l-6 -3M${100 - 40} 128l-7 0M${100 + 40} 124l6 -3M${100 + 40} 128l7 0" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>`;
+    case 3: return `<g fill="#ff7b8a" fill-opacity=".38">${both((_, cx) => `<ellipse cx="${cx}" cy="${134 + y}" rx="10" ry="5.5"/>`, 34)}</g>`;
+    case 4: return `<path d="${both((side, cx) => `M${cx} ${132 + y}Q${cx + side * 8} ${146 + y} ${cx + side * 4} ${158 + y}`, 22)}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>`;
+    case 5: {
+      const yy = eyeY + eo + y;
+      return `<path d="${both((_, cx) => `M${cx - 7} ${yy}Q${cx} ${yy + 4} ${cx + 7} ${yy}`, dx)}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>`;
+    }
+    case 6: return `<circle cx="${100 + dx + ex + x}" cy="${eyeY + eo + y}" r="1.6" fill="#4a3228"/>`;
+    case 7: return `<path d="${both((side, cx) => `M${cx} ${124 + y}l${side * 6} -3M${cx} ${128 + y}l${side * 7} 0`, 40)}" stroke="${c}" stroke-width="1.6" stroke-linecap="round"/>`;
     default: return '';
   }
 }
@@ -479,7 +504,9 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   if (show('mark') && only !== 'face') {
     // Marques : dessinées dans le repère 2D, ramenées dans celui de la texture 3D
     const [fx, fy] = L?.frame ?? [1, 1];
-    const m = mark(b.mark, skin, 100 + (eyeY - 100) / fy, eyeDx / fx);
+    // Bas de l'œil (demi-hauteur du blanc), à la taille où l'œil est dessiné : cernes et grain près de l'œil juste dessous
+    const er = 10.5 * (L?.eyeK ?? 1.25) * k(b.eyes.z);
+    const m = mark(b.mark, skin, 100 + (eyeY - 100) / fy, eyeDx / fx, (er + 1) / fy, (er * 0.7) / fx);
     feats.push(L?.frame ? `<g transform="translate(100 100) scale(${fx} ${fy}) translate(-100 -100)">${m}</g>` : m);
   }
   if (show('beard') && only !== 'face' && hairParts) feats.push(beard(b.beard.s, b.beard.k ?? hairC, b.face.s, face.d, mouthY, id));
