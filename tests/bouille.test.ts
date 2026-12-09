@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { COUNT, defaultBouille, parseBouille, randomBouille, stringifyBouille } from '../src/bouille/model';
 import { EXPRESSIONS, renderBouille } from '../src/bouille/render';
 import { isSafePaint, presenceBouille } from '../src/bouille/model';
+import { EYE_COUNT } from '../src/bouille/eyes';
+import { HAIR2D_COUNT } from '../src/bouille/hair2d';
+import { faceLayout } from '../src/bouille/v2';
+import B3 from '../src/bouille/bouille3.json';
+import { existsSync, statSync } from 'node:fs';
 
 describe('Bouille', () => {
   it('relit une Bouille enregistrée à l’identique', () => {
@@ -45,5 +50,49 @@ describe('Bouille', () => {
     const shared = JSON.parse(presenceBouille(stringifyBouille(heavy))!);
     expect(shared.paintBody).toBeUndefined();
     expect(shared.paint).toBe(b.paint);
+  });
+
+  it('reprend les Bouilles d’avant les planches 3D (v1) avec les modèles les plus proches', () => {
+    const old = parseBouille({ eyes: { s: 15 }, glasses: { s: 8 }, beard: { s: 6 }, must: { s: 6 }, hair: { s: 23 } })!;
+    expect(old.v).toBe(2);
+    expect([old.eyes.s, old.glasses.s, old.beard.s, old.must.s, old.hair.s]).toEqual([9, 4, 8, 2, 23]);
+    // Déjà en v2 : rien ne change (hors bornes : ramené au dernier modèle)
+    const now = parseBouille({ v: 2, eyes: { s: 15 }, glasses: { s: 8 } })!;
+    expect([now.eyes.s, now.glasses.s]).toEqual([COUNT.eyes - 1, 8]);
+    expect(JSON.parse(stringifyBouille(now)).v).toBe(2);
+  });
+
+  it('a un dessin 2D et une pièce 3D pour chaque modèle', () => {
+    expect(EYE_COUNT).toBe(COUNT.eyes);
+    expect(HAIR2D_COUNT).toBe(COUNT.hair);
+    expect(B3.heads.shapes.length).toBe(COUNT.face);
+    const keys = (o: object) => Object.keys(o).map(Number).sort((a, b) => a - b);
+    const upTo = (n: number) => Array.from({ length: n - 1 }, (_, i) => i + 1);
+    expect(keys(B3.hair)).toEqual(upTo(COUNT.hair));
+    expect(keys(B3.glasses)).toEqual(upTo(COUNT.glasses));
+    expect(keys(B3.beards.beard)).toEqual(upTo(COUNT.beard));
+    expect(keys(B3.beards.must)).toEqual(upTo(COUNT.must));
+    const dir = 'public/models/bouille3/';
+    const has = (f: string) => existsSync(dir + f);
+    for (let k = 0; k < COUNT.face; k++) expect(statSync(`${dir}tete_${k}.bin`).size).toBe(B3.heads.NT * B3.heads.NP * 2);
+    expect(has('tete_moy.bin') && has('oreilles.glb')).toBe(true);
+    for (const [n, h] of Object.entries(B3.hair)) expect(has(`hair_${n}.glb`)).toBe(h.geo);
+    for (const n of keys(B3.glasses)) expect(has(`glasses_${n}.glb`)).toBe(true);
+    for (const [n, x] of Object.entries(B3.beards.beard)) expect(has(x.paint ? `stubble_${n}.png` : `beard_${n}.glb`)).toBe(true);
+    for (const n of keys(B3.beards.must)) expect(has(`must_${n}.glb`)).toBe(true);
+  });
+
+  it('place les traits du visage 3D sur chaque forme de tête', () => {
+    for (let k = 0; k < COUNT.face; k++) {
+      const L = faceLayout(k);
+      for (const v of Object.values(L)) if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);
+      // Les yeux sont de part et d'autre du nez, sous les sourcils, au-dessus de la bouche
+      expect(L.eyeDx).toBeGreaterThan(20);
+      expect(L.browY).toBeLessThan(L.eyeY);
+      expect(L.mouthY).toBeGreaterThan(L.eyeY);
+      const b = { ...defaultBouille(), face: { ...defaultBouille().face, s: k }, mark: { ...defaultBouille().mark, s: 5 } };
+      const svg = renderBouille(b, { featuresOnly: true, noPaint: true, layout: L });
+      expect(svg).not.toMatch(/NaN|undefined/);
+    }
   });
 });

@@ -8,6 +8,9 @@ import META from './body-meta.json';
 import type { Pose } from './poses';
 import { BouilleV2, V2_BOTTOM } from './v2';
 
+/** Pièces du corps du personnage v2 (peintes avec les feuilles du corps) */
+const BODY_PARTS = new Set(['torso', 'arm_L', 'arm_R', 'leg_L', 'leg_R']);
+
 /**
  * Bouille en 3D (three.js). Tête et cheveux sont calculés ici (leur forme suit le dessin 2D) ;
  * le corps, d'une seule pièce, vient de Blender (public/models/bouille-body.glb, formes Grandeur / Carrure).
@@ -532,7 +535,7 @@ export class Bouille3D {
     const v2 = this.v2On;
     const topY = v2 ? Math.max(this.v2.top, this.v2.flatTop) + 0.06 : this.topY;
     const top = headOnly ? Math.min(topY, v2 ? 2.2 : 1.6) : topY;
-    const bottom = v2 ? (full ? V2_BOTTOM - 0.05 : headOnly ? -1.12 : -1.95) : full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
+    const bottom = v2 ? (full ? V2_BOTTOM - 0.05 : headOnly ? this.v2.chin - 0.1 : -1.95) : full ? this.bottom - 0.05 : headOnly ? -1.45 : -2.1;
     const h = top - bottom;
     const mid = (top + bottom) / 2;
     const fov = (this.camera.fov * Math.PI) / 180;
@@ -626,7 +629,7 @@ export class Bouille3D {
   async set(b: BouilleData, opt: Options3D, keepSheets = false): Promise<void> {
     const seq = ++this.seq;
     this.view = opt.view;
-    const [img, body] = await Promise.all([this.features(b, opt.expr), loadBody(), keepSheets ? null : this.sheets.load(b), this.v2.ready.then(() => this.v2.setHair(b.hair.s))]);
+    const [img, body] = await Promise.all([this.features(b, opt.expr), loadBody(), keepSheets ? null : this.sheets.load(b), this.v2.set(b, opt.expr)]);
     if (seq !== this.seq) return;
     this.bouille = b;
     this.featuresImg = img;
@@ -682,7 +685,6 @@ export class Bouille3D {
       m.position.y = this.body.position.y + 0.25 - (hgt * sy) / 2;
     }
     this.composite();
-    this.v2.set(b, opt.expr);
     this.frameCamera();
   }
 
@@ -704,7 +706,8 @@ export class Bouille3D {
       const s = PAINT_SHEETS[sheet];
       return { sheet, x: ((xs - PAINT_BOX.x) / PAINT_BOX.s) * s.w, y: ((ys - PAINT_BOX.y) / PAINT_BOX.s) * s.h };
     }
-    if (name.startsWith('hair_')) return null;
+    // Cheveux, barbe, moustache, lunettes : on ne les peint pas
+    if (!BODY_PARTS.has(name)) return null;
     const back = (h.face?.normal.z ?? 1) < 0;
     const sheet: PaintSheet = back ? 'back' : 'body';
     const ox = p.x * 1.244;
