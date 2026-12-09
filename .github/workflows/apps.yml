@@ -84,7 +84,13 @@ jobs:
           fi
           FILES="DrawingTogether.apk"
           [ -f DrawingTogether.aab ] && FILES="$FILES DrawingTogether.aab"
-          gh release create "app-v${APP_VERSION_NAME}" $FILES --title "Appli Android ${APP_VERSION_NAME}" --notes "$NOTE" --latest --target "$GITHUB_SHA"
+          # Relance (par ex. après l'ajout de la clé de signature) : on remplace les fichiers de la même version
+          if gh release view "app-v${APP_VERSION_NAME}" >/dev/null 2>&1; then
+            gh release upload "app-v${APP_VERSION_NAME}" $FILES --clobber
+            gh release edit "app-v${APP_VERSION_NAME}" --notes "$NOTE" --latest
+          else
+            gh release create "app-v${APP_VERSION_NAME}" $FILES --title "Appli Android ${APP_VERSION_NAME}" --notes "$NOTE" --latest --target "$GITHUB_SHA"
+          fi
 
   ios:
     runs-on: macos-15

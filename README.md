@@ -131,3 +131,5 @@ base64 -w0 drawingtogether.jks
 Puis, dans **Settings → Secrets and variables → Actions** du dépôt, créer : `ANDROID_KEYSTORE_BASE64` (le texte
 affiché par `base64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`drawingtogether`) et `ANDROID_KEY_PASSWORD`.
 Garder `drawingtogether.jks` et ses mots de passe en lieu sûr (hors du dépôt) : sans eux, impossible de publier une mise à jour.
+Le passage de la clé de test à la vôtre change la signature : désinstaller une dernière fois l'ancienne version, ensuite
+les mises à jour s'installent par-dessus (dessins et Bouille gardés sur le téléphone).
