@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/t.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
+  import { modal } from '../../lib/modal';
 
   const MAX_SIDE = 8192;
   const MAX_PIXELS = 4096 * 4096;
@@ -23,7 +24,7 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && oncancel()}>
-  <div class="dialog" role="dialog" aria-label={t('newdoc.title')}>
+  <div class="dialog" role="dialog" aria-label={t('newdoc.title')} use:modal={oncancel}>
     <h2>{t('newdoc.title')}</h2>
     <div class="presets">
       {#each presets as p (p.id)}

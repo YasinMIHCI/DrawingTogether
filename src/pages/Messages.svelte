@@ -21,6 +21,7 @@
   import { EMOJIS, bouilleInHash, getDraft, linkify, setDraft } from '../social/chat';
   import { relativeTime } from '../lib/time';
   import { screen } from '../lib/screen.svelte';
+  import { modal } from '../lib/modal';
 
   let convs = $state<ConversationSummary[]>([]);
   let error = $state<string | null>(null);
@@ -447,9 +448,9 @@
     {#if error}<p class="error">{error}</p>{/if}
     <div class="layout">
       <aside class="card list">
-        <h1 class="band small">{t('msg.title')}
+        <div class="band small"><h1>{t('msg.title')}</h1>
           <button class="newgroup" onclick={() => startPicking('new')}>＋ {t('msg.newChat')}</button>
-        </h1>
+        </div>
         {#if !convs.length}<p class="muted">{t('msg.empty')}</p>{/if}
         <ul class="people">
           {#each convs as c (c.id)}
@@ -594,7 +595,7 @@
 
 {#if picking}
   <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (picking = null)}>
-    <div class="dialog soc" role="dialog" aria-label={picking === 'new' ? t('msg.newChat') : t('msg.addMembers')}>
+    <div class="dialog soc" role="dialog" aria-label={picking === 'new' ? t('msg.newChat') : t('msg.addMembers')} use:modal={() => (picking = null)}>
       <h2>{picking === 'new' ? t('msg.newChat') : t('msg.addMembers')}</h2>
       <p class="muted">{picking === 'new' ? t('msg.newChatHint') : t('msg.chooseFriends')}</p>
       {#if picking === 'new' && picked.length > 1}<input type="text" bind:value={groupName} maxlength="60" placeholder={t('msg.groupName')} aria-label={t('msg.groupName')} />{/if}
@@ -614,8 +615,8 @@
 
 {#if menu}
   {@const m = menu}
-  <div class="backdrop sheet" role="presentation" onclick={(e) => e.target === e.currentTarget && (menu = null)} onkeydown={(e) => e.key === 'Escape' && (menu = null)}>
-    <div class="dialog soc actions" role="dialog" aria-modal="true" aria-label={t('msg.actions')}>
+  <div class="backdrop sheet" role="presentation" onclick={(e) => e.target === e.currentTarget && (menu = null)}>
+    <div class="dialog soc actions" role="dialog" aria-label={t('msg.actions')} use:modal={() => (menu = null)}>
       <div class="pick" role="group" aria-label={t('msg.react')}>
         {#each REACTIONS as e (e)}
           {@const on = (reactions[m.id] ?? []).some((r) => r.user_id === auth.userId && r.emoji === e)}
@@ -632,8 +633,8 @@
 
 {#if viewer}
   {@const url = viewer}
-  <div class="backdrop viewer" role="presentation" onclick={(e) => e.target === e.currentTarget && (viewer = null)} onkeydown={(e) => e.key === 'Escape' && (viewer = null)}>
-    <div class="vbox" role="dialog" aria-modal="true" aria-label={t('msg.photo')}>
+  <div class="backdrop viewer" role="presentation" onclick={(e) => e.target === e.currentTarget && (viewer = null)}>
+    <div class="vbox" role="dialog" aria-label={t('msg.photo')} use:modal={() => (viewer = null)}>
       <img src={url} alt={t('msg.photo')} />
       <div class="soc tools">
         <button class="btn" onclick={() => savePhoto(url)}>⬇ {t('msg.savePhoto')}</button>

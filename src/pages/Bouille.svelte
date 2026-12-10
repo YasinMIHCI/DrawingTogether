@@ -22,6 +22,7 @@
   import { EXPRESSIONS, type Expression } from '../bouille/render';
   import { bouilleFromParam, bouilleLink } from '../social/chat';
   import { canShare, native, shareLink } from '../lib/platform';
+  import { modal } from '../lib/modal';
 
   /** Créateur de Bouille : aperçu à gauche, parties et réglages à droite. */
   const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'body'];
@@ -430,7 +431,7 @@
         {/if}
         <!-- Réglages sans effet sur le modèle choisi (partie absente, bouche sans lèvres, yeux fermés) : cachés -->
         {#if COLORS[cat] && usesColor(cat, partOf(cat).s)}
-          <h3>{cat === 'face' ? t('bou.skin') : t('bou.color')}</h3>
+          <h2 class="sub">{cat === 'face' ? t('bou.skin') : t('bou.color')}</h2>
           <div class="swatches">
             {#each COLORS[cat]! as col, i (col)}
               <button class="sw" class:on={!partOf(cat).k && partOf(cat).c === i} style:--c={col} aria-label="{t('bou.color')} {i + 1}" aria-pressed={!partOf(cat).k && partOf(cat).c === i}
@@ -439,7 +440,7 @@
             {@render picker(partOf(cat).k, colorOf(partOf(cat), COLORS[cat]!), (v) => (partOf(cat).k = v))}
           </div>
         {:else if (cat === 'beard' || cat === 'must') && partShown(cat, partOf(cat).s)}
-          <h3>{t('bou.color')}</h3>
+          <h2 class="sub">{t('bou.color')}</h2>
           <div class="swatches">
             <button class="sw" class:on={!partOf(cat).k} style:--c={colorOf(b.hair, HAIR)} aria-label={t('bou.hairColor')} aria-pressed={!partOf(cat).k}
               onclick={() => edit(() => delete partOf(cat).k)}></button>
@@ -457,14 +458,14 @@
           </div>
         {/each}
       {:else}
-        <h3>{t('bou.shirt')}</h3>
+        <h2 class="sub">{t('bou.shirt')}</h2>
         <div class="swatches">
           {#each CLOTH as col, i (col)}
             <button class="sw" class:on={!b.body.ck && b.body.c === i} style:--c={col} aria-label="{t('bou.shirt')} {i + 1}" aria-pressed={!b.body.ck && b.body.c === i} onclick={() => edit(() => { b.body.c = i; delete b.body.ck; })}></button>
           {/each}
           {@render picker(b.body.ck, shirtOf(b), (v) => (b.body.ck = v))}
         </div>
-        <h3>{t('bou.pants')}</h3>
+        <h2 class="sub">{t('bou.pants')}</h2>
         <div class="swatches">
           {#each PANTS as col, i (col)}
             <button class="sw" class:on={!b.body.pk && b.body.p === i} style:--c={col} aria-label="{t('bou.pants')} {i + 1}" aria-pressed={!b.body.pk && b.body.p === i} onclick={() => edit(() => { b.body.p = i; delete b.body.pk; })}></button>
@@ -601,7 +602,8 @@
   .opt.on { background: var(--orange); box-shadow: 0 4px 0 #c96d0e; }
   .opt.on :global(svg) { background: #fff; border-radius: 12px; }
   .none { font-weight: 800; color: #9a8a6a; }
-  h3 { margin: 6px 0 0; font-size: 0.95rem; }
+  /* Sous-titres du panneau : h2 (la page n'a qu'un h1, masqué) */
+  .sub { margin: 6px 0 0; font-size: 0.95rem; }
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
   .sw.custom { position: relative; overflow: hidden; background: var(--c); }
   .sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
@@ -642,7 +644,7 @@
 
 {#if choosing}
   <div class="chooser-bg" role="presentation" onclick={(e) => e.target === e.currentTarget && (choosing = false)}>
-    <div class="chooser" role="dialog" aria-label={t('paint.title')}>
+    <div class="chooser" role="dialog" aria-label={t('paint.title')} use:modal={() => (choosing = false)}>
       <h2>🖌 {t('bou.cat.paint')}</h2>
       <p class="note">{t('paint.choose')}</p>
       {#each SHEETS as k (k)}

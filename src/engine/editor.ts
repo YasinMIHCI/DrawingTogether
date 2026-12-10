@@ -379,8 +379,22 @@ export class Editor {
     });
   }
 
+  /**
+   * Bords de la vue recouverts par l'interface (px CSS) : barres flottantes du téléphone.
+   * « Ajuster » centre alors la toile dans la partie vraiment visible.
+   */
+  fitInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
   fit(): void {
-    this.view.fit(this.doc.width, this.doc.height, this.viewW, this.viewH);
+    const { top, right, bottom, left } = this.fitInsets;
+    const w = this.viewW - left - right;
+    const h = this.viewH - top - bottom;
+    // Zone libre trop petite (clavier ouvert, très petit écran) : on ajuste sur toute la vue
+    if (w < 120 || h < 120) this.view.fit(this.doc.width, this.doc.height, this.viewW, this.viewH);
+    else {
+      this.view.fit(this.doc.width, this.doc.height, w, h);
+      this.view.panBy(left, top);
+    }
     this.changed();
   }
 

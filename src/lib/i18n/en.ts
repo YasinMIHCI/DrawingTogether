@@ -436,7 +436,6 @@ export const en: Dict = {
   'shared.qr': "QR code",
   'shared.inviteText': "Come and draw with me!",
   'shared.players': "Players",
-  'shared.empty': "Empty",
   'shared.you': "you",
   'shared.host': "Host",
   'shared.kick': "Kick",
@@ -1126,4 +1125,10 @@ export const en: Dict = {
   'radial.swap': "Swap with colour 2",
   'radial.help': "Right-click the canvas: quick palette (recent colours and brushes)",
   'help.groups': "“Group with the layer below” puts layers in a folder: fold it, hide it and set its opacity in one go.",
+  'load.failed': "This page couldn't load: the connection dropped, or a new version of the site was just published.",
+  'load.retry': "Reload",
+  'common.loading': "Loading…",
+  'acc.showPassword': "Show password",
+  'shared.freeSlot': "1 free spot",
+  'shared.freeSlots': "{n} free spots",
 };

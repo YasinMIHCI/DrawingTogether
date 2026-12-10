@@ -24,10 +24,14 @@
   async function load() {
     profile = await profileByUsername(router.param).catch(() => null);
     if (!profile) return;
-    relation = profile.id === auth.userId ? 'self' : relationTo(await friendState(), profile.id);
-    stats = await profileStats(profile.id);
+    try {
+      relation = profile.id === auth.userId ? 'self' : relationTo(await friendState(), profile.id);
+      stats = await profileStats(profile.id);
+    } catch {
+      /* compteurs indisponibles : le profil reste affiché */
+    }
     posts = likes = null;
-    await showTab(tab);
+    await showTab(tab).catch(() => {});
   }
   async function showTab(which: 'posts' | 'likes') {
     tab = which;
@@ -46,8 +50,9 @@
 </script>
 
 <main class="soc">
-  <RequireAccount>
-    {#if profile === null}<p class="muted">{t('prof.notFound')}</p>
+  <RequireAccount topic="friends" heading={`@${router.param}`}>
+    {#if profile === undefined}<p class="muted" role="status">{t('common.loading')}</p>
+    {:else if profile === null}<p class="muted">{t('prof.notFound')}</p>
     {:else if profile}
       <section class="head panel">
         <div class="top">

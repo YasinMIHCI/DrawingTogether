@@ -434,7 +434,6 @@ export const fr = {
   'shared.qr': "QR code",
   'shared.inviteText': "Viens dessiner avec moi !",
   'shared.players': "Joueurs",
-  'shared.empty': "Vide",
   'shared.you': "toi",
   'shared.host': "Hôte",
   'shared.kick': "Exclure",
@@ -1124,4 +1123,10 @@ export const fr = {
   'radial.swap': "Échanger avec la couleur 2",
   'radial.help': "Clic droit sur la toile : palette rapide (couleurs et pinceaux récents)",
   'help.groups': "« Grouper avec le calque du dessous » range des calques dans un dossier : on peut le replier, le masquer et régler son opacité d'un coup.",
+  'load.failed': "Cette page n'a pas pu se charger : connexion coupée, ou une nouvelle version du site vient d'être publiée.",
+  'load.retry': "Recharger",
+  'common.loading': "Chargement…",
+  'acc.showPassword': "Afficher le mot de passe",
+  'shared.freeSlot': "1 place libre",
+  'shared.freeSlots': "{n} places libres",
 } as const;

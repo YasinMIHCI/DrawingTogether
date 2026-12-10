@@ -146,6 +146,8 @@ button, input, select { font: inherit; color: inherit; }
     linear-gradient(90deg, var(--blue-deep), var(--blue));
 }
 .band small { font-size: 0.8rem; font-weight: 600; opacity: 0.9; }
+/* Bandeau avec des boutons : le titre est un h1 à l'intérieur (les boutons ne font pas partie du titre) */
+.band > h1 { margin: 0; font: inherit; }
 /* Carte blanche très arrondie */
 .panel { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); }
 /* Avatar en carré arrondi, façon cadre photo */

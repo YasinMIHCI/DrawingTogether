@@ -114,8 +114,9 @@
   }
   .krita > :global(:not(.view)) { pointer-events: auto; }
   .krita.hidden { grid-template-columns: 0 1fr 0; }
-  .menu { grid-area: menu; display: flex; align-items: center; background: var(--d-panel-2); border-bottom: 1px solid var(--d-line); }
-  .menu > :global(.menubar) { flex: 1; min-width: 0; border-bottom: 0; }
+  /* Fenêtre étroite : les boutons de l'atelier passent à la ligne au lieu de recouvrir les menus */
+  .menu { grid-area: menu; display: flex; flex-wrap: wrap; align-items: center; background: var(--d-panel-2); border-bottom: 1px solid var(--d-line); }
+  .menu > :global(.menubar) { flex: 1 0 auto; border-bottom: 0; }
   .home { margin-left: 4px; border-right: 1px solid var(--d-line); border-radius: 5px 0 0 5px; }
   .options { grid-area: options; }
   .tools { grid-area: tools; display: flex; min-height: 0; }

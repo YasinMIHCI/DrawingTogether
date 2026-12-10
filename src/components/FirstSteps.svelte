@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
+  import { onboarding } from '../lib/onboarding.svelte';
 
   /**
    * Premiers pas : 3 petites bulles (dessiner, publier, ajouter des amis) posées sur les liens du menu,
@@ -22,11 +23,12 @@
     } catch {
       return;
     }
+    onboarding.firstSteps = true;
     // Laisse la page s'afficher avant la première bulle
     const timer = setTimeout(() => go(0), 700);
     const onResize = () => place();
     addEventListener('resize', onResize);
-    return () => (clearTimeout(timer), removeEventListener('resize', onResize));
+    return () => (clearTimeout(timer), removeEventListener('resize', onResize), (onboarding.firstSteps = false));
   });
 
   function target(tip: string): HTMLElement | null {
@@ -53,6 +55,7 @@
   }
   function done() {
     step = -1;
+    onboarding.firstSteps = false;
     try {
       localStorage.setItem(SEEN, '1');
     } catch {
@@ -97,7 +100,7 @@
   .dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.35; }
   .dots i.on { opacity: 1; }
   button { font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
-  .skip { background: none; color: inherit; opacity: 0.85; }
+  .skip { background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
   .next { background: #fff; color: var(--accent-text, #1f5f33); }
   @keyframes pop { from { opacity: 0; scale: 0.9; } }
   @media (prefers-reduced-motion: reduce) { .tip { animation: none; } }

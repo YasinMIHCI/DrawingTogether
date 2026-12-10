@@ -119,7 +119,7 @@
           {/if}
           <span class="muted small">{d.width} × {d.height} · {t('gallery.edited', { date: date(d.updatedAt) })}</span>
           <div class="main-acts">
-            <a class="mini open" href="{href('draw')}/{d.id}">✏️ {t('gallery.continue')}</a>
+            <a class="mini open" href="{href('draw')}/{d.id}"><span aria-hidden="true">✏️</span>{t('gallery.continue')}</a>
             <button class="mini pub" onclick={() => publish(d.id)}>{t('gallery.share')}</button>
           </div>
           <div class="row">
@@ -157,7 +157,7 @@
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .btn { font: inherit; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; cursor: pointer; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
-  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 14px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; display: grid; gap: 6px; box-shadow: var(--shadow); }
   .thumb { display: grid; place-items: center; aspect-ratio: 4 / 3; background: repeating-conic-gradient(#e7e2d8 0% 25%, #f6f2ea 0% 50%) 0 0 / 16px 16px; border-radius: 10px; overflow: hidden; }
   .thumb img { max-width: 100%; max-height: 100%; display: block; }
@@ -165,7 +165,7 @@
   input { font: inherit; color: var(--ink); padding: 6px 8px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface-2); width: 100%; }
   .row { display: flex; flex-wrap: wrap; gap: 4px; }
   .main-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .main-acts .mini { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; font-size: 0.9rem; font-weight: 700; text-decoration: none; }
+  .main-acts .mini { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; font-size: 0.9rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
   .mini.pub { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .mini { font: inherit; font-size: 0.8rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; }
   .toast { position: fixed; bottom: calc(20px + var(--tab-h)); left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); }

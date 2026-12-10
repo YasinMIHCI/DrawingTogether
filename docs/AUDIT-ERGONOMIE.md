@@ -1,19 +1,71 @@
 # Audit d'ergonomie — DrawingTogether
 
+## Audit n° 2 — 10 décembre 2026
+
+Refait après les ajouts de décembre (messagerie complète, glisser entre onglets, Bouilles 3D, Web Push…).
+
+**Méthode.** Les 18 écrans parcourus automatiquement sur téléphone (iPhone 13, 390 px), tablette (820 px) et ordinateur
+(1280 px) : erreurs console, débordements horizontaux, contrôle axe-core (WCAG 2.1 A/AA + bonnes pratiques). Puis de
+vrais parcours au doigt, à la souris et au clavier : dessiner, annuler, ouvrir chaque panneau, retrouver le dessin dans la
+galerie ; créer une toile partagée sur ordinateur et la rejoindre depuis un téléphone (le trait de l'invité arrive bien
+chez l'hôte) ; créer une partie ; remplir l'inscription ; menus, raccourcis et fenêtres de l'atelier à 1024, 1280 et
+1440 px, styles « Complète » et « Simple ». Les écrans réservés aux comptes (fil, messages, amis, profil…) ont été relus
+dans le code : aucun compte de test n'a été créé dans la base Supabase de production.
+
+**Résultat après corrections** : 0 erreur axe, 0 débordement, 0 erreur ni avertissement console sur les 54 combinaisons
+écran × appareil ; `svelte-check` sans avertissement ; 106 tests (dont 2 nouveaux sur le cadrage de la toile).
+
+### Corrigé
+
+| Prio | Problème constaté | Correction |
+|---|---|---|
+| **P1** | **Toile cachée sous les outils sur téléphone et tablette.** La toile était ajustée à tout l'écran : le haut passait sous la barre (Retour, Annuler, Publier) et environ un tiers du bas sous les curseurs et la barre d'outils. Il fallait déplacer la toile pour voir le bas de son dessin (même chose dans la toile partagée). | L'éditeur connaît la zone recouverte (`Editor.fitInsets`), mesurée par l'interface mobile ; la toile s'affiche entière entre les barres, à l'ouverture comme avec « Ajuster » (`src/engine/editor.ts`, `src/ui/mobile/MobileUI.svelte`, test `tests/fitInsets.test.ts`). |
+| **P1** | **Lobby : « Lancer la partie » / « Ouvrir la toile » à trois écrans de défilement** sur téléphone, après 7 cases « Vide », la liste des modes (qui défilait elle-même dans la page) et les réglages de l'hôte. | Barre d'actions collée en bas de l'écran (Quitter · Lancer), places libres regroupées en une case « 7 places libres », liste des modes sans défilement imbriqué sur téléphone (`src/ui/room/RoomLobby.svelte`, `src/ui/games/ModePicker.svelte`). |
+| **P1** | **Page blanche si une page ne se charge pas** (connexion coupée, ou ancien onglet ouvert pendant qu'une nouvelle version du site est publiée : ses fichiers n'existent plus). | Message « Cette page n'a pas pu se charger… » avec un bouton Recharger (`src/App.svelte`). |
+| **P2** | **Échap ne fermait aucune fenêtre** (raccourcis clavier, nouveau dessin, publier, taille de la toile, texte, avatar, messagerie…) ; le focus clavier n'entrait pas dans la fenêtre et Tab partait derrière. | Action commune `use:modal` : focus dans la fenêtre, Tab qui y reste, Échap qui ferme sans déclencher les raccourcis de l'atelier, focus rendu au bouton d'origine (`src/lib/modal.ts`, appliquée aux 16 fenêtres). Échap referme aussi les panneaux de l'atelier mobile (tablette avec clavier). |
+| **P2** | **Atelier à 1024 px : menus chevauchés** par les boutons d'atelier (« Filtres », « Affichage », « Aide » passaient sous les icônes) ; **barre d'options coupée** à droite jusqu'à 1314 px, sans indice qu'elle défile (le bouton de symétrie Haut-bas était invisible à 1280 px). | Sous 1200 px, « Télécharger » et « Mes dessins » en icônes (nom en info-bulle), menus resserrés, la rangée passe à la ligne au lieu de se chevaucher ; la barre d'options passe à la ligne au lieu de cacher des réglages (`AppActions`, `MenuBar`, `KritaUI`, `ToolOptionsBar`). |
+| **P2** | **Inscription sur téléphone : l'erreur apparaissait en haut de la page**, hors de vue sous le long formulaire (« Les deux mots de passe sont différents »), et rien ne permettait de vérifier ce qu'on tape alors qu'il n'y a pas d'e-mail de secours. | Message juste au-dessus du bouton (et ramené dans la vue) ; case « Afficher le mot de passe » ; pas de majuscule ni de correction automatique dans les mots de passe (`src/pages/Account.svelte`). |
+| **P2** | **Deux aides de première visite en même temps** sur l'accueil (bulles « Premiers pas » et astuce « Touche une Bouille ») qui se recouvraient sur téléphone. | L'astuce de la place attend la fin des bulles (`src/lib/onboarding.svelte.ts`). |
+| **P2** | **Sélecteur 2D / 3D sur le nom de la tuile « Mes dessins »** (téléphone). | Placé en haut à gauche de la place, hors des tuiles (`src/ui/home/Plaza.svelte`). |
+| **P2** | **Publication supprimée depuis sa page : `history.back()`** pouvait faire sortir du site quand on y était arrivé par une notification. | Retour au fil (`src/pages/Post.svelte`). |
+| **P3** | Profil, publication et salon : **page vide pendant le chargement** ; un compteur indisponible bloquait l'affichage du profil. | « Chargement… », profil affiché même sans compteurs. |
+| **P3** | Sans compte : profil, publication et salon **sans titre de page** (h1) ; onglets « Tous / ★ Favoris » affichés pour rien. | Titre et texte d'accueil adaptés (`RequireAccount heading/topic`) ; onglets cachés sans compte. |
+| **P3** | **Boutons dans le titre `h1`** (Salons : « Salons Tous ★ Favoris » ; Messages ; Notifications) : les lecteurs d'écran lisaient les boutons comme titre. | Bandeau `div.band` avec le `h1` dedans (`src/app.css`). |
+| **P3** | Toile partagée : « Sauvegarde supprimée » affiché en **rouge comme une erreur** ; une image illisible à l'import échouait sans rien dire. | Message d'information vert ; « Impossible de lire cette image ». |
+| **P3** | Galerie (ordinateur) : « ✏️ Continuer » coupé sur deux lignes. | Bouton sur une ligne, cartes un peu plus larges. |
+| **P3** | Contraste insuffisant de « Passer » dans les bulles (blanc à 85 %) ; sous-titres de l'éditeur de Bouille en `h3` sans `h2` ; titre d'onglet absent sur « Tester mon stylet » ; avertissement Svelte `assignment_value_stale` à chaque page (`src/lib/screen.svelte.ts`) ; « Tout effacer » des notifications sans gestion d'erreur. | Corrigés. |
+
+### Reste à faire (non corrigé dans ce lot)
+
+- **Fenêtres du navigateur** (`confirm`, `alert`, `prompt`) pour une quinzaine d'actions : supprimer un dessin, exclure
+  un joueur, publier sans compte, renommer une palette… Elles ont l'air étrangères au site et sont austères dans
+  l'appli Android/iOS. À remplacer par une petite fenêtre maison (le `use:modal` est prêt).
+- **Toile partagée sur téléphone** : la pastille de la salle (code, joueurs, discussion) recouvre encore ~50 px du haut de
+  la toile à l'ouverture.
+- **« Retour » de l'atelier** mène toujours à l'accueil, même quand on a ouvert le dessin depuis la galerie.
+- **Galerie sur téléphone** : un dessin par ligne, grandes vignettes ; deux colonnes montreraient plus de dessins.
+- **Fenêtre flottante d'un filtre** (ordinateur) : Échap ne l'annule pas.
+- **Écrans connectés** (fil, messages, amis, profil, salons) : à repasser en vrai avec deux comptes de test sur une base
+  Supabase de test, pas celle de production.
+
+---
+
+## Audit n° 1 — 1er décembre 2026
+
 Décembre 2026. Parcours de tous les écrans sur téléphone (iPhone 13, 390 px) et sur ordinateur (1280 px), sans compte
 puis avec le code ; contrôle automatique d'accessibilité (axe-core, WCAG 2 A/AA). Les écrans réservés aux comptes
 (fil, amis, messages…) n'ont été vus que dans leur état « non connecté ».
 
 Priorités : **P1** gêne réelle ou bloquante · **P2** friction fréquente · **P3** finition.
 
-## Déjà corrigé dans ce lot
+### Déjà corrigé dans ce lot
 
 | Problème | Correction |
 |---|---|
 | **Accueil sur téléphone dézoomé** : la carte « invité » sous la place (6 avatars en grille) imposait ~500 px de large, toute la page débordait à droite sur un écran de 390 px. | Grille d'avatars qui rétrécit, colonne principale bornée (`src/components/ProfileCard.svelte`, `src/pages/Home.svelte`). |
 | **Les Bouilles cachaient les tuiles** : depuis qu'on peut toucher une Bouille, une Bouille passant devant « Fil » ou « Ma Bouille » volait le tap. | Les tuiles passent toujours devant les Bouilles (`src/ui/home/Plaza.svelte`). |
 
-## P1 — à traiter en premier
+### P1 — à traiter en premier
 
 > **Appliqué (décembre 2026)** : les 5 points ci-dessous sont corrigés.
 > 1. Téléphone : barre d'onglets en bas (Accueil, Fil, Messages, Moi, Plus) et panneau « Plus » pour le reste ; plus de
@@ -46,7 +98,7 @@ Priorités : **P1** gêne réelle ou bloquante · **P2** friction fréquente · 
    une action positive, sans dire ce qui arrive aux changements (une confirmation n'apparaît qu'au clic). → Un seul
    bouton principal « Enregistrer » ; la sortie sans enregistrer en lien discret « Annuler » (ou une croix).
 
-## P2 — frictions fréquentes
+### P2 — frictions fréquentes
 
 > **Appliqué (décembre 2026)** :
 > 6. Astuce à la première visite de la place (toucher, puis rester appuyé), rangée avec « Compris » ou au premier appui long.
@@ -74,7 +126,7 @@ Priorités : **P1** gêne réelle ou bloquante · **P2** friction fréquente · 
 12. **Outils de dessin sur téléphone uniquement en icônes** (pinceau, gomme, seau, calques) sans libellé ni info-bulle
     au premier lancement. → Libellé sous l'outil actif, ou appui long = nom de l'outil.
 
-## P3 — accessibilité et finitions (axe-core)
+### P3 — accessibilité et finitions (axe-core)
 
 > **Appliqué (décembre 2026)** : axe ne signale plus rien sur aucune page (téléphone et ordinateur).
 > 13. Éditeur de Bouille : groupe de boutons « pressés » au lieu d'un faux `tablist`, vue 3D avec texte alternatif,
@@ -95,7 +147,7 @@ Priorités : **P1** gêne réelle ou bloquante · **P2** friction fréquente · 
     (liste « Sur la place maintenant ») ou joignables depuis la page Amis.
 17. Cibles tactiles : rien sous 24 px hors cases radio natives ; l'ensemble est correct.
 
-## Ce qui marche bien
+### Ce qui marche bien
 
 - Identité visuelle forte et cohérente (bandeaux verts, tuiles en verre, Bouilles 3D partout).
 - Les textes de compte rassurent (« Le compte est facultatif »), les choix de langue/thème/animations réduites sont
@@ -103,7 +155,7 @@ Priorités : **P1** gêne réelle ou bloquante · **P2** friction fréquente · 
 - Galerie : état vide accueillant avec un appel à l'action unique.
 - Contrastes des textes revus (couleurs `--*-text` ≥ 4,5:1) ; aucune erreur axe sur la plupart des pages.
 
-## Ordre conseillé
+### Ordre conseillé
 
 1. Navigation téléphone (1, 9) — c'est elle qui change le plus la sensation de l'app.
 2. Parcours « rejoindre avec un code » (4, 3, 15) — le chemin le plus court vers le dessin à plusieurs.

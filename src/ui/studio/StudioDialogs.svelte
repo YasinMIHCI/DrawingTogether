@@ -3,6 +3,7 @@
   import { t } from '../../lib/i18n/t.svelte';
   import type { FileActions } from '../common/types';
   import { studio } from './studio.svelte';
+  import { modal } from '../../lib/modal';
 
   /** Fenêtres des options « atelier » (communes aux trois interfaces). */
   let { editor, files }: { editor: Editor; files: FileActions } = $props();
@@ -117,7 +118,7 @@
 {#if studio.dialog}
   <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && !exporting && close()}>
     {#if studio.dialog === 'canvasSize'}
-      <div class="dialog" role="dialog" aria-label={t('cs.title')}>
+      <div class="dialog" role="dialog" use:modal={() => !exporting && close()} aria-label={t('cs.title')}>
         <h2>{t('cs.title')}</h2>
         <p class="note">{t('cs.current', { w: String(editor.doc.width), h: String(editor.doc.height) })}</p>
         <div class="size">
@@ -144,7 +145,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'imageSize'}
-      <div class="dialog" role="dialog" aria-label={t('is.title')}>
+      <div class="dialog" role="dialog" use:modal={() => !exporting && close()} aria-label={t('is.title')}>
         <h2>{t('is.title')}</h2>
         <p class="note">{t('is.text')}</p>
         <div class="presets">
@@ -164,7 +165,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'selectModify'}
-      <div class="dialog" role="dialog" aria-label={t('sm.title')}>
+      <div class="dialog" role="dialog" use:modal={() => !exporting && close()} aria-label={t('sm.title')}>
         <h2>{t('sm.title')}</h2>
         <label class="range">
           <span>{t('sm.amount')} <b>{growPx} px</b></span>
@@ -177,7 +178,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'grid'}
-      <div class="dialog" role="dialog" aria-label={t('grid.title')}>
+      <div class="dialog" role="dialog" use:modal={() => !exporting && close()} aria-label={t('grid.title')}>
         <h2>{t('grid.title')}</h2>
         <label class="check"><input type="checkbox" checked={grid.on} onchange={(e) => editor.configure('grid', { on: e.currentTarget.checked })} /> {t('grid.toggle')}</label>
         <label class="range">
@@ -188,7 +189,7 @@
         <div class="actions"><button class="primary" onclick={close}>{t('m.close')}</button></div>
       </div>
     {:else if studio.dialog === 'border'}
-      <div class="dialog" role="dialog" aria-label={t('border.title')}>
+      <div class="dialog" role="dialog" use:modal={() => !exporting && close()} aria-label={t('border.title')}>
         <h2>{t('border.title')}</h2>
         <p class="note">{t('border.text')}</p>
         <label class="range">
@@ -203,7 +204,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'timelapse'}
-      <div class="dialog" role="dialog" aria-label={t('tl.title')}>
+      <div class="dialog" role="dialog" use:modal={() => !exporting && close()} aria-label={t('tl.title')}>
         <h2>{t('tl.title')}</h2>
         <p class="note">{t('tl.text')}</p>
         {#if !files.timelapse}
@@ -218,7 +219,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'help'}
-      <div class="dialog" role="dialog" aria-label={t('help.title')}>
+      <div class="dialog" role="dialog" use:modal={() => !exporting && close()} aria-label={t('help.title')}>
         <h2>{t('help.title')}</h2>
         <dl>
           <dt>{t('m.gestures')}</dt><dd>{t('m.gesturesText')}</dd>

@@ -24,7 +24,7 @@
   const filter = () => (isChallenge && week ? { challenge: week } : {});
 
   async function load() {
-    const list = await listCommunities();
+    const list = await listCommunities().catch(() => null);
     c = list?.find((x) => x.id === router.param) ?? null;
     if (!c) return;
     let l: Post[];
@@ -58,8 +58,9 @@
 </script>
 
 <main class="soc">
-  <RequireAccount>
-    {#if c === null}<p class="muted">{t('com.notFound')}</p>
+  <RequireAccount topic="communities" heading={t('nav.communities')}>
+    {#if c === undefined}<p class="muted" role="status">{t('common.loading')}</p>
+    {:else if c === null}<p class="muted">{t('com.notFound')}</p>
     {:else if c}
       <header class="head panel">
         <CommunityIcon icon={c.icon} color={c.color} size={80} />

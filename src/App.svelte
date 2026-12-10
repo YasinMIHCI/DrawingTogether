@@ -68,6 +68,7 @@
     draw: 'home.draw.title', shared: 'home.shared.title', games: 'home.games.title', gallery: 'home.gallery.title', settings: 'nav.settings',
     account: 'nav.account', friends: 'nav.friends', messages: 'nav.messages', feed: 'nav.feed', post: 'nav.feed', bouille: 'bou.title',
     notifications: 'nav.notifications', communities: 'nav.communities', c: 'nav.communities', moderation: 'nav.moderation',
+    'pen-test': 'pen.title',
   };
   $effect(() => {
     const key = TITLES[router.route];
@@ -91,6 +92,12 @@
     {#if loader}
       {#await loader then mod}
         <mod.default />
+      {:catch}
+        <!-- Hors ligne, ou fichiers remplacés par une nouvelle version du site : plutôt qu'une page blanche -->
+        <div class="load-failed" role="alert">
+          <p>{t('load.failed')}</p>
+          <button type="button" onclick={() => location.reload()}>{t('load.retry')}</button>
+        </div>
       {/await}
     {:else}
       <Home />
@@ -102,5 +109,8 @@
 
 <style>
   .page { display: block; }
+  .load-failed { max-width: 420px; margin: 40px auto; padding: 20px; display: grid; gap: 12px; justify-items: center; text-align: center; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+  .load-failed p { margin: 0; }
+  .load-failed button { font: inherit; font-weight: 700; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
   .page.chrome { margin-left: var(--side-w); min-height: 100dvh; padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: var(--tab-h); }
 </style>

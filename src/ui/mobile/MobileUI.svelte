@@ -24,11 +24,34 @@
 
   // L'éditeur n'est pas réactif : on relit son état à chaque notification.
   let tick = $state(0);
+  let topEl = $state<HTMLElement>();
+  let dockEl = $state<HTMLElement>();
   onMount(() => {
     editor.setBrush(brushSettings(brushPrefs.selected.brush), 'brush');
     editor.setBrush(brushSettings(brushPrefs.selected.eraser), 'eraser');
-    return editor.subscribe(() => tick++);
+    const off = editor.subscribe(() => tick++);
+    // La toile s'affiche entière entre la barre du haut et les outils du bas (pas dessous)
+    const ro = new ResizeObserver(() => measure());
+    if (topEl) ro.observe(topEl);
+    if (dockEl) ro.observe(dockEl);
+    const first = requestAnimationFrame(() => {
+      measure();
+      editor.fit();
+    });
+    return () => (off(), ro.disconnect(), cancelAnimationFrame(first));
   });
+  /** Bords recouverts par les barres flottantes (mesurés quand aucun panneau n'est ouvert). */
+  function measure() {
+    if (!topEl || !dockEl || shownPanel) return;
+    const root = topEl.parentElement?.getBoundingClientRect();
+    if (!root?.height) return;
+    editor.fitInsets = {
+      top: Math.max(0, topEl.getBoundingClientRect().bottom - root.top),
+      bottom: Math.max(0, root.bottom - dockEl.getBoundingClientRect().top),
+      left: 0,
+      right: 0,
+    };
+  }
 
   type Panel = 'tools' | 'brushes' | 'color' | 'layerMenu' | 'menu' | 'file' | 'filter' | 'effect';
   let panel = $state<Panel | null>(null);
@@ -107,10 +130,21 @@
   // Le panneau des filtres reste ouvert tant qu'un filtre est en cours
   const shownPanel = $derived<Panel | 'text' | null>(s.textRequest ? 'text' : s.filtering && panel !== 'effect' ? 'filter' : panel);
   const modal = $derived(shownPanel !== null && shownPanel !== 'filter' && shownPanel !== 'effect' && shownPanel !== 'text');
+
+  // Clavier (tablette avec clavier, ordinateur tactile) : Échap referme le panneau ouvert
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (panel && modal) panel = null;
+    else if (layersOpen) layersOpen = false;
+    else return;
+    e.preventDefault();
+  }
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <div class="m root" class:tablet class:layers-open={layersOpen}>
-  <div class="top">
+  <div class="top" bind:this={topEl}>
     <a class="m-icon-btn back" href={href('home')} aria-label={t('m.home')} title={t('m.home')}><Icon name="back" size={30} /></a>
     <div class="right">
       <div class="pill">
@@ -138,7 +172,7 @@
     <button class="backdrop" aria-label={t('m.close')} onclick={() => (panel = null)}></button>
   {/if}
 
-  <div class="dock">
+  <div class="dock" bind:this={dockEl}>
     {#if !shownPanel}
       <div class="strip-wrap"><OptionStrip {editor} {tick} /></div>
     {/if}

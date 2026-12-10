@@ -21,12 +21,15 @@
 
 <div class="withside">
 <main class="soc wide">
-  <h1 class="band">{t('com.title')}
-    <span class="seg" role="tablist">
-      <button role="tab" aria-selected={tab === 'all'} onclick={() => (tab = 'all')}>{t('com.all')}</button>
-      <button role="tab" aria-selected={tab === 'favorites'} onclick={() => (tab = 'favorites')}>★ {t('com.favorites')}</button>
-    </span>
-  </h1>
+  <div class="band"><h1>{t('com.title')}</h1>
+    <!-- Favoris : seulement avec un compte -->
+    {#if auth.userId}
+      <span class="seg" role="tablist">
+        <button role="tab" aria-selected={tab === 'all'} onclick={() => (tab = 'all')}>{t('com.all')}</button>
+        <button role="tab" aria-selected={tab === 'favorites'} onclick={() => (tab = 'favorites')}>★ {t('com.favorites')}</button>
+      </span>
+    {/if}
+  </div>
   <RequireAccount topic="communities">
     {#if list === null}<p class="error">{t('com.setup')}</p>{/if}
     {#if list && tab === 'all'}

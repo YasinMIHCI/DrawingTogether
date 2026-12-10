@@ -51,9 +51,9 @@
 
 <div class="withside">
 <main class="soc">
-  <h1 class="band">{t('notif.title')}
-    {#if list?.length}<button class="clear" onclick={async () => { await clearNotifications(); list = []; }}>{t('notif.clear')}</button>{/if}
-  </h1>
+  <div class="band"><h1>{t('notif.title')}</h1>
+    {#if list?.length}<button class="clear" onclick={() => clearNotifications().then(() => (list = [])).catch(() => (error = t('acc.err.network')))}>{t('notif.clear')}</button>{/if}
+  </div>
   <RequireAccount topic="notifications">
     {#if error}<p class="error">{error}</p>{/if}
     {#if list && !list.length}<EmptyState text={t('notif.empty')} expr="happy" seed={3} />{/if}

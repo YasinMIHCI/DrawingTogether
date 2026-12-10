@@ -5,6 +5,7 @@
   import type { Key } from '../../lib/i18n/i18n.svelte';
   import { formatKeys, type Command } from './commands';
   import DSlider from './DSlider.svelte';
+  import { modal } from '../../lib/modal';
 
   /** Fenêtres de l'interface bureau : filtre en cours, saisie de texte, aide des raccourcis. */
   let { editor, tick, commands, shortcuts = $bindable(false) }: {
@@ -36,7 +37,8 @@
 
 {#if textAt}
   <div class="d-backdrop">
-    <form class="d-dialog" onsubmit={(e) => { e.preventDefault(); editor.commitText(text); text = ''; }}>
+    <div class="d-dialog" role="dialog" aria-label={t('tools.text')} use:modal={() => editor.cancelText()}>
+    <form class="contents" onsubmit={(e) => { e.preventDefault(); editor.commitText(text); text = ''; }}>
       <header>{t('tools.text')}</header>
       <div class="body">
         <!-- svelte-ignore a11y_autofocus -->
@@ -48,12 +50,13 @@
         <button type="submit" class="d-tbtn primary">{t('text.ok')}</button>
       </footer>
     </form>
+    </div>
   </div>
 {/if}
 
 {#if shortcuts}
   <div class="d-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (shortcuts = false)}>
-    <div class="d-dialog" role="dialog" aria-label={t('cmd.shortcuts')}>
+    <div class="d-dialog" role="dialog" aria-label={t('cmd.shortcuts')} use:modal={() => (shortcuts = false)}>
       <header>{t('cmd.shortcuts')}</header>
       <div class="body">
         <dl class="keys">
@@ -72,6 +75,7 @@
   .floating { position: fixed; right: 330px; top: 80px; z-index: 35; min-width: 300px; }
   .d-dialog { min-width: 420px; }
   textarea { width: 100%; padding: 6px; resize: vertical; }
+  .contents { display: contents; }
   .keys { display: grid; grid-template-columns: 1fr auto; margin: 0; }
   .keys dt, .keys dd { margin: 0; padding: 3px 6px; border-bottom: 1px solid var(--d-line); }
   .keys dd { text-align: right; color: var(--d-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -16,6 +16,7 @@
   import { Editor } from '../../engine/editor';
   import { t } from '../../lib/i18n/t.svelte';
   import SimpleEditor from '../games/SimpleEditor.svelte';
+  import { modal } from '../../lib/modal';
 
   /**
    * Publier : texte, petit dessin fait sur place, ou dessin de la galerie ; pour tout le monde (fil « Global ») ou
@@ -239,7 +240,7 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog soc" role="dialog" aria-label={reply ? t('feed.reply.title') : t('feed.publish')}>
+  <div class="dialog soc" role="dialog" aria-label={reply ? t('feed.reply.title') : t('feed.publish')} use:modal={close}>
     <h2 class="band">{reply ? t('feed.reply.title') : t('feed.publish')}</h2>
     {#if reply}<p class="replying">↪ {t('feed.reply.to', { name: reply.owner?.username ?? '?' })}</p>{/if}
     {#if restored}

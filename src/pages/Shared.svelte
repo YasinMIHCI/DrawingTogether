@@ -39,6 +39,7 @@
   let recent = $state<RecentRoom[]>(recentRooms());
   let saveText = $state('');
   let error = $state<string | null>(null);
+  let info = $state<string | null>(null);
   let code = $state(normalizeCode(router.param));
   let joinPassword = $state('');
   let needPassword = $state(false);
@@ -104,6 +105,7 @@
     recent = recentRooms();
     saveRoomSession(null);
     view = 'home';
+    info = null;
     history.replaceState(null, '', '#/shared');
   }
 
@@ -206,8 +208,12 @@
     async importImage() {
       const f = await pickFile('image/*');
       if (f && editor) {
-        const bmp = await createImageBitmap(f);
-        editor.importImage(bmp, bmp.width, bmp.height);
+        try {
+          const bmp = await createImageBitmap(f);
+          editor.importImage(bmp, bmp.width, bmp.height);
+        } catch {
+          alert(t('file.importError'));
+        }
       }
     },
     async exportImage(type) {
@@ -239,7 +245,7 @@
     if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
     const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
     e.preventDefault();
-    if (file) createImageBitmap(file).then((b) => editor?.importImage(b, b.width, b.height));
+    if (file) createImageBitmap(file).then((b) => editor?.importImage(b, b.width, b.height)).catch(() => alert(t('file.importError')));
     else editor.paste();
   }
 
@@ -275,12 +281,13 @@
 
   {#if !network.online}<p class="error" role="status">{t('offline.notice')}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if info}<p class="info" role="status">{info}</p>{/if}
 
   {#if view === 'busy'}
     <p class="busy" role="status">{t('shared.connecting')}</p>
   {:else if view === 'lobby' && room}
     <RoomLobby {room} session={session ?? undefined} onleave={exit} onopen={() => (view = 'canvas')}
-      ondeletesave={() => supabaseCanvasStore.remove(room!.code).then(() => (error = t('room.deleted'))).catch(() => {})} />
+      ondeletesave={() => supabaseCanvasStore.remove(room!.code).then(() => ((error = null), (info = t('room.deleted')))).catch(() => (error = t('acc.err.network')))} />
   {:else}
     <p class="intro">{t('shared.intro')}</p>
     <IdentityRow invalid={nickMissing && !hasNickname} />
@@ -343,6 +350,7 @@
   h1 { margin: 0; }
   .intro { margin: 0; color: var(--ink-soft); }
   .error { margin: 0; padding: 10px 14px; border-radius: 12px; background: #ffe1dc; color: #8a1f0e; }
+  .info { margin: 0; padding: 10px 14px; border-radius: 12px; background: #dff5ef; color: #0f5b4f; }
   .busy { padding: 40px 0; text-align: center; font-size: 1.1rem; color: var(--ink-soft); }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
   @media (max-width: 700px) { .cols { grid-template-columns: minmax(0, 1fr); } }

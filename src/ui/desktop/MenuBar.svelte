@@ -63,6 +63,7 @@
   .menubar { display: flex; align-items: center; height: 28px; padding: 0 4px; background: var(--d-panel-2); border-bottom: 1px solid var(--d-line); }
   .slot { position: relative; }
   .top { padding: 0 10px; height: 24px; border-radius: 4px; }
+  @media (max-width: 1200px) { .top { padding: 0 6px; } }
   .top:hover, .top.open { background: var(--d-hover); }
   .d-popover { top: 26px; left: 0; min-width: 260px; }
 </style>

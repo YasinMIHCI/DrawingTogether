@@ -137,7 +137,8 @@
 </div>
 
 <style>
-  .bar { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 3px 10px; background: var(--d-panel); border-bottom: 1px solid var(--d-line); overflow-x: auto; white-space: nowrap; }
+  /* Pas de défilement caché : sur une fenêtre étroite, les réglages passent à la ligne */
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; padding: 3px 10px; background: var(--d-panel); border-bottom: 1px solid var(--d-line); white-space: nowrap; }
   .bar:empty { display: none; }
   .name { font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
   .chk, .row { display: inline-flex; align-items: center; gap: 6px; }

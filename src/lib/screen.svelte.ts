@@ -4,7 +4,9 @@ import { settings } from './settings.svelte';
 /** Infos écran réactives (mises à jour au redimensionnement / rotation). */
 export const screen = $state({ info: currentScreen() });
 
-const update = () => (screen.info = currentScreen());
+const update = () => {
+  screen.info = currentScreen();
+};
 window.addEventListener('resize', update);
 window.addEventListener('load', update);
 window.visualViewport?.addEventListener('resize', update);

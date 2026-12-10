@@ -13,6 +13,7 @@
   import { href, type Route } from '../../lib/router.svelte';
   import { t } from '../../lib/i18n/t.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
+  import { onboarding } from '../../lib/onboarding.svelte';
 
   /** Accueil « place publique » : grandes tuiles des modes, Bouilles qui se baladent, bulles des amis. */
   type Tile = { route: Route | 'bouille'; label: Key; icon: string; c1: string; c2: string };
@@ -332,7 +333,7 @@
       </ul>
     </nav>
   {/if}
-  {#if hint && !peek && !reducedMotion()}
+  {#if hint && !peek && !reducedMotion() && !onboarding.firstSteps}
     <div class="hint" role="note">
       <span class="hand" aria-hidden="true">👆</span>
       <span>{hintStep === 1 ? t('plaza.hint.tap') : t('plaza.hint.hold')}</span>
@@ -443,6 +444,9 @@
   :global(:root[data-theme='dark']) .floor { filter: invert(1); }
   @media (max-width: 600px) {
     .plaza { border-radius: 18px; }
+    /* Au milieu à droite, le sélecteur recouvrait le nom de la tuile « Mes dessins » : en haut à gauche, hors des tuiles */
+    .dim { top: 8px; left: 8px; right: auto; transform: none; }
+    .dim button { min-width: 40px; min-height: 36px; }
     .walker { width: 70px; height: 92px; }
   }
 </style>

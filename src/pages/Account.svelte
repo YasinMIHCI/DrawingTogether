@@ -21,6 +21,11 @@
   let error = $state<string | null>(null);
   let info = $state<string | null>(null);
   let busy = $state(false);
+  let showPw = $state(false);
+  /** Message qui vient d'apparaître : on le fait défiler dans la vue (sur téléphone, le haut de page est loin) */
+  function reveal(node: HTMLElement) {
+    node.scrollIntoView({ block: 'nearest' });
+  }
   // Mot de passe oublié
   let forgotQuestion = $state<string | null>(null);
   // Profil
@@ -93,8 +98,11 @@
 
 <main>
   <h1 class="band">{t('acc.title')}</h1>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if info}<p class="info" role="status">{info}</p>{/if}
+  {#snippet messages()}
+    {#if error}<p class="error" role="alert" use:reveal>{error}</p>{/if}
+    {#if info}<p class="info" role="status" use:reveal>{info}</p>{/if}
+  {/snippet}
+  {#if auth.profile}{@render messages()}{/if}
 
   {#if !auth.ready}
     <p class="muted">…</p>
@@ -115,11 +123,14 @@
           <label class="field"><span>{t('acc.answer')}</span><input type="text" bind:value={answer} autocomplete="off" required /></label>
         {/if}
         <label class="field"><span>{tab === 'forgot' ? t('acc.newPassword') : t('acc.password')}</span>
-          <input type="password" bind:value={password} autocomplete={tab === 'signin' ? 'current-password' : 'new-password'} required minlength={tab === 'signin' ? 1 : MIN_PASSWORD} />
+          <input type={showPw ? 'text' : 'password'} bind:value={password} autocomplete={tab === 'signin' ? 'current-password' : 'new-password'} required minlength={tab === 'signin' ? 1 : MIN_PASSWORD} autocapitalize="none" spellcheck="false" />
           {#if tab !== 'signin'}<small>{t('acc.passwordHint')}</small>{/if}</label>
       {/if}
+      {#if tab !== 'forgot' || forgotQuestion}
+        <label class="show"><input type="checkbox" bind:checked={showPw} /> {t('acc.showPassword')}</label>
+      {/if}
       {#if tab === 'signup'}
-        <label class="field"><span>{t('acc.password2')}</span><input type="password" bind:value={password2} autocomplete="new-password" required /></label>
+        <label class="field"><span>{t('acc.password2')}</span><input type={showPw ? 'text' : 'password'} bind:value={password2} autocomplete="new-password" required autocapitalize="none" spellcheck="false" /></label>
         <fieldset>
           <legend>{t('acc.question')}</legend>
           <small>{t('acc.questionHint')}</small>
@@ -131,6 +142,7 @@
           <label class="field"><span>{t('acc.answer')}</span><input type="text" bind:value={answer} autocomplete="off" required /><small>{t('acc.answerHint')}</small></label>
         </fieldset>
       {/if}
+      {@render messages()}
       <button class="btn primary" disabled={busy}>
         {tab === 'signin' ? t('acc.signin') : tab === 'signup' ? t('acc.signup') : forgotQuestion ? t('acc.reset') : t('acc.next')}
       </button>
@@ -192,6 +204,8 @@
   input, select, textarea { font: inherit; color: var(--ink); padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
   fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
   .q { margin: 0; }
+  .show { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--ink-soft); }
+  .show input { width: 18px; height: 18px; padding: 0; }
   .btn { font: inherit; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
   a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }

@@ -67,6 +67,8 @@
   .tabs button { font: inherit; font-weight: 700; padding: 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface-2); color: var(--ink-soft); cursor: pointer; }
   .tabs [aria-selected='true'] { background: var(--teal); border-color: var(--teal); color: #10201e; }
   .modes { display: grid; gap: 8px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+  /* Téléphone : pas de liste qui défile dans la page qui défile */
+  @media (max-width: 640px) { .modes { max-height: none; overflow: visible; padding-right: 0; } }
   .mode { display: flex; gap: 14px; align-items: center; text-align: left; font: inherit; color: inherit; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; }
   .mode[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; background: var(--surface); }
   .mode:disabled { opacity: 0.45; cursor: default; }

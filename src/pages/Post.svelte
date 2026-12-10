@@ -1,7 +1,7 @@
 <script lang="ts">
   import { feed, type Post } from '../social/api';
   import { auth } from '../social/auth.svelte';
-  import { router } from '../lib/router.svelte';
+  import { href, router } from '../lib/router.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
   import PostCard from '../ui/social/PostCard.svelte';
@@ -19,10 +19,12 @@
 </script>
 
 <main class="soc">
-  <RequireAccount>
-    {#if post === null}<p class="muted">{t('post.notFound')}</p>
+  <RequireAccount topic="feed" heading={t('nav.feed')}>
+    {#if post === undefined}<p class="muted" role="status">{t('common.loading')}</p>
+    {:else if post === null}<p class="muted">{t('post.notFound')}</p>
     {:else if post}
-      <PostCard {post} ondelete={() => history.back()} />
+      <!-- Supprimée : retour au fil (history.back() pouvait sortir du site quand on arrivait par une notification) -->
+      <PostCard {post} ondelete={() => (location.hash = href('feed'))} />
       {#if replies.length}
         <h2 class="versions">{t('feed.reply.versions', { n: String(replies.length) })}</h2>
         <div class="list">

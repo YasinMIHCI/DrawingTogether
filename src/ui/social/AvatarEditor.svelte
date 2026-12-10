@@ -5,6 +5,7 @@
   import { createSurface } from '../../engine/canvas';
   import { t } from '../../lib/i18n/t.svelte';
   import SimpleEditor from '../games/SimpleEditor.svelte';
+  import { modal } from '../../lib/modal';
 
   /** Recadrer une image importée, ou dessiner son avatar. Produit un PNG 256 × 256. */
   let { mode, file = null, onsave, oncancel }: {
@@ -81,7 +82,7 @@
 </script>
 
 <div class="backdrop" role="presentation">
-  <div class="dialog" role="dialog" aria-label={t('acc.avatar')}>
+  <div class="dialog" role="dialog" aria-label={t('acc.avatar')} use:modal={oncancel}>
     {#if mode === 'crop'}
       <p class="hint">{t('acc.crop')}</p>
       <div class="crop">

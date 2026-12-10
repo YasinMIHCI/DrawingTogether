@@ -61,7 +61,8 @@
   function share() {
     void shareLink({ title: 'DrawingTogether', text: t('shared.inviteText'), url: link });
   }
-  const slots = $derived(Array.from({ length: MAX_PLAYERS }, (_, i) => s.peers[i] ?? null));
+  // Les places libres tiennent dans une seule case (7 cases « Vide » prenaient tout un écran de téléphone)
+  const free = $derived(Math.max(0, MAX_PLAYERS - s.peers.length));
 </script>
 
 <section class="lobby">
@@ -84,26 +85,27 @@
   <div class="card">
     <h2>{t('shared.players')} <span class="muted">{s.peers.length} / {MAX_PLAYERS}</span></h2>
     <ul class="slots">
-      {#each slots as p, i (p?.id ?? `empty-${i}`)}
-        <li class:empty={!p}>
-          {#if p}
-            <div class="av">
-              <PlayerAvatar avatar={p.avatar} url={p.avatarUrl} bouille={p.bouille} size={56} expr={p.id === s.state.hostId ? 'happy' : 'neutral'} />
-              {#if p.id === s.state.hostId}<span class="crown" title={t('shared.host')} aria-label={t('shared.host')}>👑</span>{/if}
+      {#each s.peers as p (p.id)}
+        <li>
+          <div class="av">
+            <PlayerAvatar avatar={p.avatar} url={p.avatarUrl} bouille={p.bouille} size={56} expr={p.id === s.state.hostId ? 'happy' : 'neutral'} />
+            {#if p.id === s.state.hostId}<span class="crown" title={t('shared.host')} aria-label={t('shared.host')}>👑</span>{/if}
+          </div>
+          <span class="name">{p.nickname}{#if p.id === room.me.id} <em>({t('shared.you')})</em>{/if}</span>
+          {#if s.isHost && p.id !== room.me.id}
+            <div class="ptools">
+              <button class="mini" onclick={() => room.transferHost(p.id)}>{t('shared.makeHost')}</button>
+              <button class="mini danger" onclick={() => confirm(t('shared.kickConfirm', { name: p.nickname })) && room.kick(p.id)}>{t('shared.kick')}</button>
             </div>
-            <span class="name">{p.nickname}{#if p.id === room.me.id} <em>({t('shared.you')})</em>{/if}</span>
-            {#if s.isHost && p.id !== room.me.id}
-              <div class="ptools">
-                <button class="mini" onclick={() => room.transferHost(p.id)}>{t('shared.makeHost')}</button>
-                <button class="mini danger" onclick={() => confirm(t('shared.kickConfirm', { name: p.nickname })) && room.kick(p.id)}>{t('shared.kick')}</button>
-              </div>
-            {/if}
-          {:else}
-            <div class="av ghost"></div>
-            <span class="name muted">{t('shared.empty')}</span>
           {/if}
         </li>
       {/each}
+      {#if free}
+        <li class="empty">
+          <div class="av ghost" aria-hidden="true">＋</div>
+          <span class="name muted">{free === 1 ? t('shared.freeSlot') : t('shared.freeSlots', { n: String(free) })}</span>
+        </li>
+      {/if}
     </ul>
   </div>
 
@@ -172,7 +174,7 @@
   .slots li { display: grid; justify-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; background: var(--surface-2); text-align: center; }
   .slots li.empty { opacity: 0.55; }
   .av { position: relative; }
-  .ghost { width: 56px; height: 56px; border-radius: 50%; border: 2px dashed var(--line); }
+  .ghost { width: 56px; height: 56px; border-radius: 50%; border: 2px dashed var(--line); display: grid; place-items: center; font-size: 1.4rem; color: var(--ink-soft); }
   .crown { position: absolute; right: -6px; top: -8px; font-size: 1.2rem; }
   .name { font-weight: 600; word-break: break-word; }
   em { font-weight: 400; color: var(--ink-soft); }
@@ -188,7 +190,12 @@
   .pw input { font: inherit; color: var(--ink); padding: 9px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
   .muted { color: var(--ink-soft); }
   .small { font-size: 0.85rem; margin: 10px 0 0; }
-  .bottom { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  /* Quitter / Ouvrir la toile / Lancer la partie : toujours à portée de main, même en bas d'un long lobby */
+  .bottom {
+    position: sticky; bottom: calc(var(--tab-h, 0px) + 8px); z-index: 5; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 10px; border-radius: var(--radius); background: var(--surface); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14);
+  }
+  .bottom .primary { flex: 1; max-width: 320px; margin-left: auto; }
   .grow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
   .grow label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--ink-soft); }
   .grow input { font: inherit; color: var(--ink); padding: 8px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface-2); min-width: 0; }
