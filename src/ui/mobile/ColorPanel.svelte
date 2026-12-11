@@ -7,6 +7,7 @@
   import MSlider from './MSlider.svelte';
   import ColorWheel from './ColorWheel.svelte';
   import { CHECKER } from './sliders';
+  import { ask, askText } from '../../lib/dialog.svelte';
 
   let { editor, tick, wheelSize = 260 }: { editor: Editor; tick: number; wheelSize?: number } = $props();
 
@@ -55,7 +56,11 @@
     longPressed = false;
     pressTimer = setTimeout(() => {
       longPressed = true;
-      if (confirm(t('m.removeColor'))) palette.colors.splice(i, 1);
+      const target = palette.colors[i];
+      ask(t('m.removeColor'), { ok: t('dlg.remove'), danger: true }).then((yes) => {
+        const at = palette.colors.indexOf(target);
+        if (yes && at >= 0) palette.colors.splice(at, 1);
+      });
     }, 600);
   }
   function swatchUp(c: string) {
@@ -111,7 +116,7 @@
               <button class:active={i === colorPrefs.active} onclick={() => ((colorPrefs.active = i), (paletteMenu = false))}>{paletteName(i)}</button>
             {/each}
             <button onclick={() => { addPalette(t('m.newPalette')); paletteMenu = false; }}>＋ {t('m.newPalette')}</button>
-            <button onclick={() => { const n = prompt(t('m.renamePalette'), paletteName(colorPrefs.active)); if (n) palette.name = n; paletteMenu = false; }}>{t('m.renamePalette')}</button>
+            <button onclick={async () => { paletteMenu = false; const n = (await askText(t('m.paletteName'), paletteName(colorPrefs.active)))?.trim(); if (n) palette.name = n; }}>{t('m.renamePalette')}</button>
             {#if colorPrefs.palettes.length > 1}
               <button onclick={() => { removePalette(colorPrefs.active); paletteMenu = false; }}>{t('m.deletePalette')}</button>
             {/if}

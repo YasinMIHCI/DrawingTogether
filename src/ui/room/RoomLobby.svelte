@@ -7,6 +7,7 @@
   import QrCode from './QrCode.svelte';
   import { play } from '../../lib/sound';
   import type { SharedSession } from '../../net/sharedSession';
+  import { ask, showCopy } from '../../lib/dialog.svelte';
 
   let { room, session, onleave, onopen, ondeletesave, primaryLabel, extra, canvasInfo = true }: {
     room: Room; session?: SharedSession; onleave: () => void; onopen?: () => void; ondeletesave?: () => void;
@@ -55,7 +56,7 @@
       copied = true;
       setTimeout(() => (copied = false), 2000);
     } catch {
-      prompt(t('shared.copyLink'), link);
+      await showCopy(t('shared.copyManual'), link);
     }
   }
   function share() {
@@ -95,7 +96,7 @@
           {#if s.isHost && p.id !== room.me.id}
             <div class="ptools">
               <button class="mini" onclick={() => room.transferHost(p.id)}>{t('shared.makeHost')}</button>
-              <button class="mini danger" onclick={() => confirm(t('shared.kickConfirm', { name: p.nickname })) && room.kick(p.id)}>{t('shared.kick')}</button>
+              <button class="mini danger" onclick={async () => (await ask(t('shared.kickConfirm', { name: p.nickname }), { ok: t('shared.kick'), danger: true })) && room.kick(p.id)}>{t('shared.kick')}</button>
             </div>
           {/if}
         </li>
@@ -148,7 +149,7 @@
       <p class="save" class:bad={saveStatus === 'unavailable'}>{t(`room.save.${saveStatus}`)}</p>
       <p class="muted small top0">{t('room.saveHint')}</p>
       {#if s.isHost && ondeletesave && saveStatus !== 'off'}
-        <button class="btn small-btn" onclick={() => confirm(t('room.deleteConfirm')) && ondeletesave?.()}>{t('room.deleteSave')}</button>
+        <button class="btn small-btn" onclick={async () => (await ask(t('room.deleteConfirm'), { ok: t('feed.delete'), danger: true })) && ondeletesave?.()}>{t('room.deleteSave')}</button>
       {/if}
     </div>
   {/if}

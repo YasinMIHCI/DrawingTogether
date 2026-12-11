@@ -5,7 +5,7 @@
   import { brushPrefs, brushSettings } from '../../lib/brushPrefs.svelte';
   import { screen } from '../../lib/screen.svelte';
   import { t } from '../../lib/i18n/t.svelte';
-  import { href } from '../../lib/router.svelte';
+  import { backTarget } from '../../lib/backTarget';
   import type { FileActions } from '../common/types';
   import Icon from '../common/Icon.svelte';
   import type { IconName } from '../common/icons';
@@ -20,10 +20,13 @@
   import FilterPanel from './FilterPanel.svelte';
   import TextPanel from './TextPanel.svelte';
 
-  let { editor, files, status }: { editor: Editor; files: FileActions; status: string } = $props();
+  let { editor, files, status, coverTop = 0 }: { editor: Editor; files: FileActions; status: string; coverTop?: number } = $props();
 
   // L'éditeur n'est pas réactif : on relit son état à chaque notification.
   let tick = $state(0);
+  // Retour vers la page d'où l'on vient (ex. « Mes dessins »), sinon l'accueil
+  const back = $derived(backTarget());
+  const backTitle = $derived(back.route === 'home' ? t('m.home') : t('m.backTo', { page: t(back.label) }));
   let topEl = $state<HTMLElement>();
   let dockEl = $state<HTMLElement>();
   onMount(() => {
@@ -40,13 +43,18 @@
     });
     return () => (off(), ro.disconnect(), cancelAnimationFrame(first));
   });
+  // La page peut poser un élément sur le haut de la toile (pastille de salle) : on remesure
+  $effect(() => {
+    void coverTop;
+    measure();
+  });
   /** Bords recouverts par les barres flottantes (mesurés quand aucun panneau n'est ouvert). */
   function measure() {
     if (!topEl || !dockEl || shownPanel) return;
     const root = topEl.parentElement?.getBoundingClientRect();
     if (!root?.height) return;
     editor.fitInsets = {
-      top: Math.max(0, topEl.getBoundingClientRect().bottom - root.top),
+      top: Math.max(0, topEl.getBoundingClientRect().bottom - root.top, coverTop),
       bottom: Math.max(0, root.bottom - dockEl.getBoundingClientRect().top),
       left: 0,
       right: 0,
@@ -133,7 +141,15 @@
 
   // Clavier (tablette avec clavier, ordinateur tactile) : Échap referme le panneau ouvert
   function onKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (e.key !== 'Escape') return;
+    // Filtre ou effet : Échap annule l'aperçu (l'atelier l'a peut-être déjà fait) et ferme le panneau
+    if (s.filtering || panel === 'filter' || panel === 'effect') {
+      editor.cancelFilter();
+      panel = null;
+      e.preventDefault();
+      return;
+    }
+    if (e.defaultPrevented) return;
     if (panel && modal) panel = null;
     else if (layersOpen) layersOpen = false;
     else return;
@@ -145,7 +161,7 @@
 
 <div class="m root" class:tablet class:layers-open={layersOpen}>
   <div class="top" bind:this={topEl}>
-    <a class="m-icon-btn back" href={href('home')} aria-label={t('m.home')} title={t('m.home')}><Icon name="back" size={30} /></a>
+    <a class="m-icon-btn back" href={back.hash} aria-label={backTitle} title={backTitle}><Icon name="back" size={30} /></a>
     <div class="right">
       <div class="pill">
         <button class="m-icon-btn" onclick={() => editor.undo()} disabled={!s.canUndo} aria-label={t('m.undo')}><Icon name="undo" /></button>

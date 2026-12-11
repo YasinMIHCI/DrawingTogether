@@ -665,6 +665,11 @@ export class Editor {
   private key(e: KeyboardEvent): boolean {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
+    if (e.key === 'Escape' && this.filter) {
+      // Échap annule le filtre en cours d'aperçu (comme le bouton « Annuler »)
+      this.cancelFilter();
+      return true;
+    }
     if (e.key === 'Enter' || e.key === 'Escape') {
       if (this.poly.length) this.finishPolygon(e.key === 'Enter');
       else if (this.transform.active) this.finishTransform(e.key === 'Enter');

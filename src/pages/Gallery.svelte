@@ -13,6 +13,8 @@
   import EmptyState from '../components/EmptyState.svelte';
   import { cloud, startCloudGallery, syncGallery } from '../lib/cloudGallery.svelte';
   import { relativeTime } from '../lib/time';
+  import { ask, tell } from '../lib/dialog.svelte';
+  import Icon from '../ui/common/Icon.svelte';
 
   let sharing = $state<string | null>(null);
   let shared = $state(false);
@@ -48,9 +50,9 @@
   const name = (d: DrawingInfo) => d.name || t('gallery.untitled');
   const date = (ms: number) => new Date(ms).toLocaleString(settings.locale, { dateStyle: 'medium', timeStyle: 'short' });
 
-  function publish(id: string) {
+  async function publish(id: string) {
     if (!auth.userId) {
-      if (confirm(t('file.shareNeedAccount'))) location.hash = href('account');
+      if (await ask(t('file.shareNeedAccount'), { ok: t('acc.signin') })) location.hash = href('account');
       return;
     }
     sharing = id;
@@ -63,7 +65,7 @@
       const id = await addProject(await projectFromFile(f), f.name.replace(/\.[^.]+$/, ''));
       location.hash = `${href('draw')}/${id}`;
     } catch {
-      alert(t('file.openError'));
+      await tell(t('file.openError'));
     }
   }
 </script>
@@ -123,9 +125,9 @@
             <button class="mini pub" onclick={() => publish(d.id)}>{t('gallery.share')}</button>
           </div>
           <div class="row">
-            <button class="mini" onclick={() => (renaming = d.id)}>{t('gallery.rename')}</button>
-            <button class="mini" onclick={async () => { await duplicateDrawing(d.id, t('gallery.copy')); refresh(); }}>{t('gallery.duplicate')}</button>
-            <button class="mini danger" onclick={async () => { if (confirm(t('gallery.deleteConfirm', { name: name(d) }))) { await deleteDrawing(d.id); refresh(); } }}>{t('gallery.delete')}</button>
+            <button class="mini" onclick={() => (renaming = d.id)} aria-label={t('gallery.rename')} title={t('gallery.rename')}><Icon name="edit" size={15} /><span class="lbl">{t('gallery.rename')}</span></button>
+            <button class="mini" onclick={async () => { await duplicateDrawing(d.id, t('gallery.copy')); refresh(); }} aria-label={t('gallery.duplicate')} title={t('gallery.duplicate')}><Icon name="duplicate" size={15} /><span class="lbl">{t('gallery.duplicate')}</span></button>
+            <button class="mini danger" onclick={async () => { if (await ask(t('gallery.deleteConfirm', { name: name(d) }), { ok: t('gallery.delete'), danger: true })) { await deleteDrawing(d.id); refresh(); } }} aria-label={t('gallery.delete')} title={t('gallery.delete')}><Icon name="trash" size={15} /><span class="lbl">{t('gallery.delete')}</span></button>
           </div>
         </li>
       {/each}
@@ -164,10 +166,23 @@
   .name { word-break: break-word; }
   input { font: inherit; color: var(--ink); padding: 6px 8px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface-2); width: 100%; }
   .row { display: flex; flex-wrap: wrap; gap: 4px; }
+  .row .mini { display: inline-flex; align-items: center; gap: 4px; }
   .main-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .main-acts .mini { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; font-size: 0.9rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
   .mini.pub { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .mini { font: inherit; font-size: 0.8rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; }
   .toast { position: fixed; bottom: calc(20px + var(--tab-h)); left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); }
   .danger { color: var(--danger); }
+  /* Téléphone : deux dessins par ligne, boutons empilés */
+  @media (max-width: 520px) {
+    main { padding-inline: 12px; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .card { padding: 8px; gap: 5px; }
+    .name { font-size: 0.92rem; }
+    .main-acts { grid-template-columns: 1fr; }
+    /* Renommer, dupliquer, supprimer : icônes seules (nom lu par aria-label et en info-bulle) */
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .row .mini { justify-content: center; min-height: 34px; padding: 4px; }
+    .row .lbl { display: none; }
+  }
 </style>

@@ -22,6 +22,7 @@
   import { relativeTime } from '../lib/time';
   import { screen } from '../lib/screen.svelte';
   import { modal } from '../lib/modal';
+  import { ask } from '../lib/dialog.svelte';
 
   let convs = $state<ConversationSummary[]>([]);
   let error = $state<string | null>(null);
@@ -39,6 +40,13 @@
   let scroller = $state<HTMLElement>();
   let input = $state<HTMLInputElement>();
   let emojis = $state(false);
+  // Téléphone étroit : dessin, photo et émojis rangés derrière un bouton « ＋ » (le champ garde sa place)
+  let tools = $state(false);
+  function toolsKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !tools) return;
+    tools = false;
+    e.stopPropagation();
+  }
   // Heure du dernier message dans la liste (« il y a 5 min ») : rafraîchie chaque demi-minute
   let now = $state(Date.now());
 
@@ -290,7 +298,7 @@
   }
   async function remove(m: Message) {
     menu = null;
-    if (!confirm(t('msg.deleteConfirm'))) return;
+    if (!(await ask(t('msg.deleteConfirm'), { ok: t('msg.delete'), danger: true }))) return;
     try {
       await deleteMessage(m);
       const i = messages.findIndex((x) => x.id === m.id);
@@ -495,7 +503,7 @@
               </ul>
               <div class="row">
                 <button class="btn small" onclick={() => startPicking('add')}>＋ {t('msg.addMembers')}</button>
-                <button class="btn small danger" onclick={async () => { if (confirm(t('msg.leaveConfirm'))) { await removeMember(current, auth.userId!); location.hash = href('messages'); } }}>{t('msg.leave')}</button>
+                <button class="btn small danger" onclick={async () => { if (await ask(t('msg.leaveConfirm'), { ok: t('msg.leave'), danger: true })) { await removeMember(current!, auth.userId!); location.hash = href('messages'); } }}>{t('msg.leave')}</button>
               </div>
             </div>
           {/if}
@@ -568,14 +576,18 @@
               {#each EMOJIS as e (e)}<button type="button" onclick={() => addEmoji(e)} aria-label={e}>{e}</button>{/each}
             </div>
           {/if}
-          <form class="compose" onsubmit={send}>
-            <button type="button" class="btn small" title={t('msg.shareDrawing')} aria-label={t('msg.shareDrawing')} onclick={() => (sharing = true)} disabled={!!editing}>🖼</button>
-            <button type="button" class="btn small" title={t('msg.sendPhoto')} aria-label={t('msg.sendPhoto')} disabled={uploading || !!editing} onclick={async () => sendImage(await pickFile('image/*'))}>📷</button>
-            <button type="button" class="btn small" title={t('msg.emojis')} aria-label={t('msg.emojis')} aria-expanded={emojis} onclick={() => (emojis = !emojis)}>😊</button>
+          <form class="compose" class:tools-open={tools} onsubmit={send}>
+            <button type="button" class="btn small more-tools" title={t('msg.tools')} aria-label={t('msg.tools')} aria-expanded={tools} onclick={() => (tools = !tools)} onkeydown={toolsKey}>＋</button>
+            <span class="tools">
+              <button type="button" class="btn small" title={t('msg.shareDrawing')} aria-label={t('msg.shareDrawing')} onclick={() => ((tools = false), (sharing = true))} onkeydown={toolsKey} disabled={!!editing}>🖼</button>
+              <button type="button" class="btn small" title={t('msg.sendPhoto')} aria-label={t('msg.sendPhoto')} disabled={uploading || !!editing} onclick={async () => { tools = false; sendImage(await pickFile('image/*')); }} onkeydown={toolsKey}>📷</button>
+              <button type="button" class="btn small" title={t('msg.emojis')} aria-label={t('msg.emojis')} aria-expanded={emojis} onclick={() => ((tools = false), (emojis = !emojis))} onkeydown={toolsKey}>😊</button>
+            </span>
             <input type="text" bind:this={input} bind:value={draft} oninput={typed} onpaste={paste}
               onkeydown={(e) => {
                 if (e.key !== 'Escape') return;
-                if (emojis) emojis = false;
+                if (tools) tools = false;
+                else if (emojis) emojis = false;
                 else if (editing) cancelEdit();
                 else return;
                 e.stopPropagation();
@@ -728,10 +740,22 @@
   }
   .compose { display: flex; gap: 6px; }
   .compose input { flex: 1; min-width: 0; }
+  .compose .tools { display: contents; }
+  .compose .more-tools { display: none; }
   .sendb .arrow { display: none; }
   @media (max-width: 420px) {
     .sendb .lbl { display: none; }
     .sendb .arrow { display: inline; }
+    /* Dessin, photo et émojis derrière « ＋ » : le champ garde la place d'afficher « Ton message… » */
+    .compose { gap: 4px; position: relative; }
+    .compose .more-tools { display: inline-flex; padding: 0; min-width: 40px; font-size: 1.2rem; }
+    .compose .tools { display: none; }
+    .compose.tools-open .tools {
+      display: flex; gap: 6px; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 5;
+      padding: 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
+    }
+    .compose.tools-open .tools .btn { min-width: 44px; min-height: 44px; font-size: 1.1rem; }
+    .compose > .sendb { padding: 0 12px; }
   }
   .backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 12px; }
   .dialog { background: var(--surface); border-radius: 16px; padding: 16px; width: min(440px, 100%); max-height: 100%; overflow: auto; }

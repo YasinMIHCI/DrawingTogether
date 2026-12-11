@@ -29,6 +29,7 @@
   import { href } from '../lib/router.svelte';
   import { auth } from '../social/auth.svelte';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
+  import { ask, tell } from '../lib/dialog.svelte';
 
   type View = 'home' | 'busy' | 'lobby' | 'canvas';
   let view = $state<View>('home');
@@ -36,6 +37,16 @@
   let editor = $state.raw<Editor | null>(null);
   let session = $state.raw<SharedSession | null>(null);
   let insets = $state<Insets>({ top: 0, right: 0, bottom: 0, left: 0 });
+  // La pastille de salle flotte sur le haut de la toile : « Ajuster » cadre la toile en dessous
+  const roomTop = $derived(insets.top + (uiStyle() === 'mobile' ? 62 : 8));
+  let pillH = $state(42);
+  function pillHeight(node: HTMLElement) {
+    const pill = node.querySelector<HTMLElement>('.pill');
+    if (!pill) return;
+    const ro = new ResizeObserver(() => (pillH = pill.offsetHeight || pillH));
+    ro.observe(pill);
+    return { destroy: () => ro.disconnect() };
+  }
   let recent = $state<RecentRoom[]>(recentRooms());
   let saveText = $state('');
   let error = $state<string | null>(null);
@@ -212,7 +223,7 @@
           const bmp = await createImageBitmap(f);
           editor.importImage(bmp, bmp.width, bmp.height);
         } catch {
-          alert(t('file.importError'));
+          await tell(t('file.importError'));
         }
       }
     },
@@ -220,9 +231,9 @@
       if (editor) await saveFile(await exportImage(editor.doc, type), timestampedName('toile', type === 'png' ? '.png' : '.jpg'));
     },
     // Publier la toile telle qu'elle est maintenant (image) dans le fil, un salon ou une discussion
-    share() {
+    async share() {
       if (!auth.userId) {
-        if (confirm(t('file.shareNeedAccount'))) location.hash = href('account');
+        if (await ask(t('file.shareNeedAccount'), { ok: t('acc.signin') })) location.hash = href('account');
         return;
       }
       sharing = true;
@@ -245,7 +256,7 @@
     if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
     const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
     e.preventDefault();
-    if (file) createImageBitmap(file).then((b) => editor?.importImage(b, b.width, b.height)).catch(() => alert(t('file.importError')));
+    if (file) createImageBitmap(file).then((b) => editor?.importImage(b, b.width, b.height)).catch(() => tell(t('file.importError')));
     else editor.paste();
   }
 
@@ -264,9 +275,9 @@
 {#if view === 'canvas' && editor && session && room}
   <div class="draw">
     {#key editor}
-      <EditorView {editor} {files} status={saveText} bind:insets />
+      <EditorView {editor} {files} status={saveText} bind:insets coverTop={roomTop + pillH + 6} />
     {/key}
-    <div class="roombar" style:top="{insets.top + (uiStyle() === 'mobile' ? 62 : 8)}px" style:left="{insets.left}px" style:right="{insets.right}px">
+    <div class="roombar" style:top="{roomTop}px" style:left="{insets.left}px" style:right="{insets.right}px" use:pillHeight>
       <RoomBar {session} {editor} onlobby={() => (view = 'lobby')} />
     </div>
     {#if error}<p class="error floating" role="alert">{error}</p>{/if}

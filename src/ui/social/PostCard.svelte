@@ -13,6 +13,7 @@
 
   import { themeName, themeOf } from '../../social/challenges';
   import type { Expression } from '../../bouille/render';
+  import { ask, tell } from '../../lib/dialog.svelte';
 
 
   // Ma Bouille sur le bouton « Ouais ! » : contente quand j'ai aimé
@@ -47,7 +48,7 @@
   });
   async function report(reason: ReportReason) {
     reporting = false;
-    await reportPost(post.id, reason).then(() => (reported = true)).catch(() => alert(t('acc.err.network')));
+    await reportPost(post.id, reason).then(() => (reported = true)).catch(() => tell(t('acc.err.network')));
   }
   async function toggleHidden() {
     hidden = !hidden;
@@ -154,7 +155,7 @@
           <button class="count" title={hidden ? t('mod.unhide') : t('mod.hide')} onclick={toggleHidden}>{hidden ? '👁' : '🙈'}</button>
         {/if}
         {#if mine || mod}
-          <button class="count del" title={t('feed.delete')} aria-label={t('feed.delete')} onclick={async () => { if (confirm(t('feed.deleteConfirm'))) { await deletePost(post); ondelete?.(); } }}>
+          <button class="count del" title={t('feed.delete')} aria-label={t('feed.delete')} onclick={async () => { if (await ask(t('feed.deleteConfirm'), { ok: t('feed.delete'), danger: true })) { await deletePost(post).then(() => ondelete?.(), () => tell(t('acc.err.network'))); } }}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
           </button>
         {/if}

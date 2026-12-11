@@ -9,6 +9,7 @@
   import Avatar from '../components/Avatar.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import { ask } from '../lib/dialog.svelte';
 
   let fs = $state<FriendState>({ friends: [], incoming: [], outgoing: [] });
   let query = $state('');
@@ -105,7 +106,7 @@
           <li class="person">
             {@render who(p)}
             <button class="btn small" onclick={() => message(p)}>{t('fr.message')}</button>
-            <button class="btn small danger" onclick={() => confirm(t('fr.removeConfirm', { name: p.display_name || p.username })) && act(() => removeFriend(p.id))}>{t('fr.remove')}</button>
+            <button class="btn small danger" onclick={async () => (await ask(t('fr.removeConfirm', { name: p.display_name || p.username }), { ok: t('fr.remove'), danger: true })) && act(() => removeFriend(p.id))}>{t('fr.remove')}</button>
           </li>
         {/each}
       </ul>

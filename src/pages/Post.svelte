@@ -19,7 +19,9 @@
 </script>
 
 <main class="soc">
-  <RequireAccount topic="feed" heading={t('nav.feed')}>
+  <!-- Titre de la page + retour au fil (on arrive souvent ici par une notification) -->
+  <div class="band"><h1>{t('post.title')}</h1><a class="tofeed" href={href('feed')}>← {t('nav.feed')}</a></div>
+  <RequireAccount topic="feed">
     {#if post === undefined}<p class="muted" role="status">{t('common.loading')}</p>
     {:else if post === null}<p class="muted">{t('post.notFound')}</p>
     {:else if post}
@@ -36,6 +38,7 @@
 </main>
 
 <style>
+  .tofeed { font-size: 0.85rem; font-weight: 700; padding: 4px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.25); color: #fff; text-decoration: none; }
   .versions { font-size: 1.05rem; margin: 22px 0 10px; }
   .list { display: grid; gap: 18px; }
 </style>

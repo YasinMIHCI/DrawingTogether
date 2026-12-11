@@ -10,6 +10,7 @@
   import { isDark } from '../../lib/theme.svelte';
   import { t } from '../../lib/i18n/t.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
+  import { backTarget } from '../../lib/backTarget';
   import type { FileActions } from '../common/types';
   import Icon from '../common/Icon.svelte';
   import type { IconName } from '../common/icons';
@@ -96,12 +97,14 @@
   }
   const swatches = $derived(activePalette().colors.slice(0, 20));
   const needsOptions = $derived(['fill', 'text', 'select', 'transform', 'liquify', 'shape', 'gradient'].includes(s.tool));
+  // Retour vers la page d'où l'on vient (ex. « Mes dessins »), sinon l'accueil
+  const back = $derived(backTarget());
   const brushName = (id: string) => (isCustomBrush(id) ? brushPrefs.custom[id].name : t(`brushes.${id}` as Key));
 </script>
 
 <div class="d paint" class:dark={isDark()} class:with-layers={desktopPrefs.paintLayers}>
   <div class="titlebar">
-    <button class="d-appbtn" onclick={() => run('file.home')} title={t('m.home')}><Icon name="back" size={16} />{t('nav.home')}</button>
+    <a class="d-appbtn" href={back.hash} title={back.route === 'home' ? t('m.home') : t('m.backTo', { page: t(back.label) })}><Icon name="back" size={16} />{t(back.label)}</a>
     <span class="d-sep"></span>
     <Dropdown label={t('menu.file')}>
       {#snippet button()}<span class="filebtn">{t('menu.file')}</span>{/snippet}

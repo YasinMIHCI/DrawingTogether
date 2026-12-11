@@ -188,6 +188,7 @@ Ordre : T9.1–T9.2 → T10.1–T10.3 → T10.5, T9.4, T9.6 → T10.4 → T9.3 �
 - ✅ **T11.3** Défis de la semaine dans le salon « Défis du moment » (un thème par semaine, semaines précédentes). Script `social-5.sql`.
 - ✅ **T11.4** Humeur choisie en publiant : la Bouille de l'auteur prend l'expression choisie dans le fil.
 - ✅ **T11.5** Second audit d'ergonomie et de fonctionnement (téléphone, tablette, ordinateur) et corrections : toile entière entre les barres sur téléphone, lobby avec « Lancer » toujours visible, fenêtres qui se ferment avec Échap, atelier lisible à 1024 px… Détail et reste à faire : [docs/AUDIT-ERGONOMIE.md](docs/AUDIT-ERGONOMIE.md).
+- ✅ **T11.6** Reste à faire de l'audit n° 2 : fenêtre maison à la place de `confirm`/`alert`/`prompt`, toile partagée cadrée sous la pastille de salle, « Retour » de l'atelier vers la page d'origine, galerie sur deux colonnes sur téléphone, Échap annule un filtre ; écrans connectés testés avec des comptes de test sur une base Supabase locale.
 
 ### Phase 12 — Bouille en 3D (three.js)
 - ✅ **T12.1** Tête en volume (profil = forme du visage 2D), traits du visage plaqués (expressions, peinture), oreilles, lunettes, corps (cou, torse, bras, mains, jambes, chaussures ; grandeur, carrure), rotation au doigt, choix 2D / 3D dans le créateur. Cheveux provisoires.

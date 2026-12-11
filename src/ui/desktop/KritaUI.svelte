@@ -6,6 +6,7 @@
   import { desktopPrefs } from '../../lib/desktopPrefs.svelte';
   import { isDark } from '../../lib/theme.svelte';
   import { t } from '../../lib/i18n/t.svelte';
+  import { backTarget } from '../../lib/backTarget';
   import type { FileActions } from '../common/types';
   import Icon from '../common/Icon.svelte';
   import { bindShortcuts, createCommands } from './commands';
@@ -70,12 +71,14 @@
     el.addEventListener('pointerup', up);
   }
   const hidden = $derived(desktopPrefs.hidden);
+  // Retour vers la page d'où l'on vient (ex. « Mes dessins »), sinon l'accueil
+  const back = $derived(backTarget());
 </script>
 
 <div class="d krita" class:dark={isDark()} class:hidden style:--dock="{desktopPrefs.dockWidth}px">
   {#if !hidden}
     <div class="menu">
-      <button class="d-appbtn home" onclick={() => commands['file.home'].run()} title={t('m.home')}><Icon name="back" size={16} />{t('nav.home')}</button>
+      <a class="d-appbtn home" href={back.hash} title={back.route === 'home' ? t('m.home') : t('m.backTo', { page: t(back.label) })}><Icon name="back" size={16} />{t(back.label)}</a>
       <MenuBar menus={KRITA_MENUS} {commands} {tick} />
       <StudioButtons {commands} {tick} />
       <AppActions {commands} />

@@ -3,6 +3,7 @@
   import Sidebar from './components/Sidebar.svelte';
   import MessageBubbles from './components/MessageBubbles.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
+  import DialogHost from './components/DialogHost.svelte';
   import Home from './pages/Home.svelte';
   import { router, type Route } from './lib/router.svelte';
   import { t } from './lib/i18n/t.svelte';
@@ -66,7 +67,7 @@
   // Titre de l'onglet : la page en cours, puis le nom du site (historique, onglets, lecteurs d'écran)
   const TITLES: Partial<Record<Route, Key>> = {
     draw: 'home.draw.title', shared: 'home.shared.title', games: 'home.games.title', gallery: 'home.gallery.title', settings: 'nav.settings',
-    account: 'nav.account', friends: 'nav.friends', messages: 'nav.messages', feed: 'nav.feed', post: 'nav.feed', bouille: 'bou.title',
+    account: 'nav.account', friends: 'nav.friends', messages: 'nav.messages', feed: 'nav.feed', post: 'post.title', bouille: 'bou.title',
     notifications: 'nav.notifications', communities: 'nav.communities', c: 'nav.communities', moderation: 'nav.moderation',
     'pen-test': 'pen.title',
   };
@@ -106,6 +107,7 @@
 {/key}
 {#if auth.userId}<MessageBubbles />{/if}
 <UpdateBanner />
+<DialogHost />
 
 <style>
   .page { display: block; }

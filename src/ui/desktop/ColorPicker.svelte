@@ -7,6 +7,7 @@
   import ColorWheel from '../mobile/ColorWheel.svelte';
   import DSlider from './DSlider.svelte';
   import { swapColors } from '../brushActions';
+  import { askText } from '../../lib/dialog.svelte';
 
   /** Sélecteur de couleur bureau : roue + carré, code hex, curseurs TSV/RVB, palettes. */
   let { editor, tick, wheel = 200 }: { editor: Editor; tick: number; wheel?: number } = $props();
@@ -66,7 +67,7 @@
       {#each colorPrefs.palettes as _, i (i)}<option value={i}>{paletteName(i)}</option>{/each}
     </select>
     <button class="d-ibtn" onclick={() => addPalette(t('m.newPalette'))} title={t('m.newPalette')} aria-label={t('m.newPalette')}><Icon name="plus" size={16} /></button>
-    <button class="d-ibtn" onclick={() => { const n = prompt(t('m.renamePalette'), paletteName(colorPrefs.active)); if (n) palette.name = n; }} title={t('m.renamePalette')} aria-label={t('m.renamePalette')}><Icon name="edit" size={16} /></button>
+    <button class="d-ibtn" onclick={async () => { const n = (await askText(t('m.paletteName'), paletteName(colorPrefs.active)))?.trim(); if (n) palette.name = n; }} title={t('m.renamePalette')} aria-label={t('m.renamePalette')}><Icon name="edit" size={16} /></button>
     <button class="d-ibtn" disabled={colorPrefs.palettes.length <= 1} onclick={() => removePalette(colorPrefs.active)} title={t('m.deletePalette')} aria-label={t('m.deletePalette')}><Icon name="trash" size={16} /></button>
   </div>
   <div class="swatches">

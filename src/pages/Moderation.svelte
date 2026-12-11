@@ -5,6 +5,7 @@
   import RequireAccount from '../ui/social/RequireAccount.svelte';
   import PostCard from '../ui/social/PostCard.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import { ask, tell } from '../lib/dialog.svelte';
 
   /** Modération : publications signalées → masquer / rétablir, supprimer, ignorer. */
   let allowed = $state<boolean | null>(null);
@@ -17,7 +18,7 @@
     if (auth.userId) load();
   });
   async function act(f: () => Promise<void>) {
-    await f().catch(() => alert(t('acc.err.network')));
+    await f().catch(() => tell(t('acc.err.network')));
     load();
   }
 </script>
@@ -37,7 +38,7 @@
         <div class="row">
           <button class="btn" onclick={() => act(() => setHidden(r.post.id, !r.post.hidden))}>{r.post.hidden ? t('mod.unhide') : t('mod.hide')}</button>
           <button class="btn" onclick={() => act(() => dismissReports(r.post.id))}>{t('mod.dismiss')}</button>
-          <button class="btn danger" onclick={() => confirm(t('feed.deleteConfirm')) && act(() => deletePost(r.post))}>{t('feed.delete')}</button>
+          <button class="btn danger" onclick={async () => (await ask(t('feed.deleteConfirm'), { ok: t('feed.delete'), danger: true })) && act(() => deletePost(r.post))}>{t('feed.delete')}</button>
         </div>
       </section>
     {/each}

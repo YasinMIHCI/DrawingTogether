@@ -14,6 +14,7 @@
   import ShareDialog from '../ui/social/ShareDialog.svelte';
   import { auth } from '../social/auth.svelte';
   import { TimelapseRecorder } from '../lib/timelapse';
+  import { ask, tell } from '../lib/dialog.svelte';
 
   const touch = screen.info.coarse;
   /** Dessin ouvert : #/draw/<id> ; sans id, le dernier dessin, sinon un nouveau. */
@@ -111,7 +112,7 @@
       const id = await addProject(data, file.name.replace(/\.[^.]+$/, ''));
       location.hash = `${href('draw')}/${id}`;
     } catch {
-      alert(t('file.openError'));
+      await tell(t('file.openError'));
     }
   }
 
@@ -121,7 +122,7 @@
       const bmp = await createImageBitmap(file);
       editor.importImage(bmp, bmp.width, bmp.height);
     } catch {
-      alert(t('file.importError'));
+      await tell(t('file.importError'));
     }
   }
 
@@ -154,7 +155,7 @@
     async share() {
       if (!editor) return;
       if (!auth.userId) {
-        if (confirm(t('file.shareNeedAccount'))) location.hash = href('account');
+        if (await ask(t('file.shareNeedAccount'), { ok: t('acc.signin') })) location.hash = href('account');
         return;
       }
       // Enregistre d'abord la dernière version, puis ouvre la fenêtre de publication

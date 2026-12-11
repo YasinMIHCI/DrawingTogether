@@ -35,18 +35,33 @@ dans le code : aucun compte de test n'a été créé dans la base Supabase de pr
 | **P3** | Galerie (ordinateur) : « ✏️ Continuer » coupé sur deux lignes. | Bouton sur une ligne, cartes un peu plus larges. |
 | **P3** | Contraste insuffisant de « Passer » dans les bulles (blanc à 85 %) ; sous-titres de l'éditeur de Bouille en `h3` sans `h2` ; titre d'onglet absent sur « Tester mon stylet » ; avertissement Svelte `assignment_value_stale` à chaque page (`src/lib/screen.svelte.ts`) ; « Tout effacer » des notifications sans gestion d'erreur. | Corrigés. |
 
-### Reste à faire (non corrigé dans ce lot)
+### Reste à faire de l'audit n° 2 — corrigé le 11 décembre 2026
 
-- **Fenêtres du navigateur** (`confirm`, `alert`, `prompt`) pour une quinzaine d'actions : supprimer un dessin, exclure
-  un joueur, publier sans compte, renommer une palette… Elles ont l'air étrangères au site et sont austères dans
-  l'appli Android/iOS. À remplacer par une petite fenêtre maison (le `use:modal` est prêt).
-- **Toile partagée sur téléphone** : la pastille de la salle (code, joueurs, discussion) recouvre encore ~50 px du haut de
-  la toile à l'ouverture.
-- **« Retour » de l'atelier** mène toujours à l'accueil, même quand on a ouvert le dessin depuis la galerie.
-- **Galerie sur téléphone** : un dessin par ligne, grandes vignettes ; deux colonnes montreraient plus de dessins.
-- **Fenêtre flottante d'un filtre** (ordinateur) : Échap ne l'annule pas.
-- **Écrans connectés** (fil, messages, amis, profil, salons) : à repasser en vrai avec deux comptes de test sur une base
-  Supabase de test, pas celle de production.
+| Problème | Correction |
+|---|---|
+| **Fenêtres du navigateur** (`confirm`, `alert`, `prompt`) pour 26 actions : supprimer un dessin, un message ou une publication, exclure un joueur, retirer un ami, quitter un groupe, publier sans compte, renommer une palette, copier un lien… Elles avaient l'air étrangères au site et austères dans l'appli Android/iOS. | Fenêtre maison commune (`src/lib/dialog.svelte.ts` : `ask`, `tell`, `askText`, `showCopy` ; affichée par `src/components/DialogHost.svelte`). Le bouton dit l'action (« Supprimer », « Retirer », « Quitter le groupe »…) ; pour une action destructrice il est rouge et le focus part sur « Annuler » ; Échap ou un clic à côté annule ; « Copier » pour les liens à partager. Plus aucun appel natif dans le code. |
+| **Toile partagée** : la pastille de la salle (code, joueurs, discussion) recouvrait ~50 px du haut de la toile. | La page dit à l'atelier quelle hauteur la pastille recouvre (`coverTop`) ; « Ajuster » et l'ouverture cadrent la toile en dessous, sur téléphone comme sur ordinateur (`src/pages/Shared.svelte`, `src/ui/EditorView.svelte`, `MobileUI`). |
+| **« Retour » de l'atelier** menait toujours à l'accueil. | Le routeur retient d'où l'on vient (`router.from`) ; le bouton ramène à cette page et la nomme (« Mes dessins », « Fil », « Retour : Mes dessins » en info-bulle), sinon à l'accueil (`src/lib/backTarget.ts`, test dans `tests/router.test.ts`). Le menu Fichier garde « Retour à l'accueil ». |
+| **Galerie sur téléphone** : un dessin par ligne. | Deux colonnes sous 520 px ; « Continuer » et « Publier » l'un sous l'autre, « Renommer / Dupliquer / Supprimer » en icônes (nom en info-bulle et pour les lecteurs d'écran). |
+| **Fenêtre flottante d'un filtre** : Échap ne l'annulait pas. | Échap annule l'aperçu sur ordinateur (même avec le curseur dans un champ de la fenêtre) et sur téléphone (le panneau se ferme) (`src/engine/editor.ts`, `Dialogs.svelte`, `MobileUI`). |
+| **Écrans connectés jamais testés en vrai.** | Testés avec 3 comptes sur une base Supabase **locale** (Docker, scripts SQL du dépôt) ; la base de production n'a reçu aucune requête (coupée dans le navigateur de test). Voir ci-dessous. |
+
+**Écrans connectés.** Parcours testés entre un téléphone et un ordinateur : inscription, mauvais mot de passe puis
+connexion, demande d'ami et acceptation, notification, message privé reçu en direct avec « Vu », suppression d'un
+message, groupe à trois puis « Quitter le groupe », dessin publié depuis l'atelier, « Ouais ! » et commentaire (avec
+leurs notifications), profils, salons, signalement puis page Modération, « Tout effacer » des notifications,
+suppression d'une publication. Tout fonctionne. Passage automatique connecté (14 pages × 3 appareils) : 0 erreur axe,
+0 débordement, 0 erreur console. Corrigé au passage :
+
+- **Page d'une publication sans titre** (`h1`) : bandeau « Publication » avec un lien « ← Fil » (on y arrive souvent
+  par une notification).
+- **Champ de message écrasé sur petit téléphone** : à 320 px il ne restait que 65 px pour écrire. Sous 420 px, dessin,
+  photo et émojis sont rangés derrière un bouton « ＋ » ; texte d'aide plus court (« Ton message… »).
+- **Tester sur une base locale** : `VITE_SUPABASE_URL` et `VITE_SUPABASE_KEY` permettent de lancer le site sur une base
+  de test sans toucher à la configuration de production (README, « Tester sur une base locale »).
+
+**Résultat** : 54 combinaisons écran × appareil sans compte et 42 avec compte, sans erreur axe, débordement ni erreur
+console ; `svelte-check` sans avertissement ; 107 tests.
 
 ---
 

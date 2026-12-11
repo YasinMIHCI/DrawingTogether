@@ -13,9 +13,13 @@
   import { studio } from './studio/studio.svelte';
   import { colorPrefs } from '../lib/colorPrefs.svelte';
 
-  /** Toile + interface choisie (Krita, Paint ou mobile). `insets` = zone libre pour la toile. */
-  let { editor, files, status = '', insets = $bindable({ top: 0, right: 0, bottom: 0, left: 0 }) }: {
-    editor: Editor; files: FileActions; status?: string; insets?: Insets;
+  /**
+   * Toile + interface choisie (Krita, Paint ou mobile). `insets` = zone libre pour la toile.
+   * `coverTop` = hauteur (depuis le haut de la page) recouverte par un élément de la page
+   * posé sur la toile (ex. la pastille de salle) : « Ajuster » cadre la toile en dessous.
+   */
+  let { editor, files, status = '', insets = $bindable({ top: 0, right: 0, bottom: 0, left: 0 }), coverTop = 0 }: {
+    editor: Editor; files: FileActions; status?: string; insets?: Insets; coverTop?: number;
   } = $props();
 
   let fitted = false;
@@ -32,6 +36,12 @@
   // Couleur autour de la toile selon le thème
   $effect(() => {
     editor.setWorkspaceColor(isDark() ? (ui === 'mobile' ? '#1b1c20' : '#3a3b40') : ui === 'paint' ? '#dde3ea' : ui === 'mobile' ? '#c9cacd' : '#a9abb1');
+  });
+
+  // Bureau : les barres sont autour de la toile, seule la page peut en recouvrir le haut
+  // (sur mobile, MobileUI mesure ses barres flottantes et tient compte de coverTop).
+  $effect(() => {
+    if (ui !== 'mobile') editor.fitInsets = { top: Math.max(0, coverTop - insets.top), right: 0, bottom: 0, left: 0 };
   });
 
   // Couleur secondaire (dégradé « vers la couleur 2 »)
@@ -59,7 +69,7 @@
 {:else if ui === 'paint'}
   <PaintUI {editor} {files} {status} {setViewport} />
 {:else}
-  <MobileUI {editor} {files} {status} />
+  <MobileUI {editor} {files} {status} {coverTop} />
 {/if}
 {#if studio.referenceOpen}<ReferenceWindow {editor} />{/if}
 <StudioDialogs {editor} {files} />

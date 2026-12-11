@@ -19,7 +19,9 @@
 
 {#if filter}
   <!-- Pas de fond sombre : on voit l'aperçu sur la toile -->
-  <div class="d-dialog floating" role="dialog" aria-label={t(`filter.${filter.kind}`)}>
+  <!-- Échap annule aussi quand le curseur est dans un champ de la fenêtre (sinon l'atelier s'en charge) -->
+  <div class="d-dialog floating" role="dialog" tabindex="-1" aria-label={t(`filter.${filter.kind}`)}
+    onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editor.cancelFilter(); } }}>
     <header>{t(`filter.${filter.kind}`)}</header>
     <div class="body">
       <p class="d-note">{t('filter.scope')}</p>

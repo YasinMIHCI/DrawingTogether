@@ -23,6 +23,7 @@
   import { bouilleFromParam, bouilleLink } from '../social/chat';
   import { canShare, native, shareLink } from '../lib/platform';
   import { modal } from '../lib/modal';
+  import { ask, showCopy } from '../lib/dialog.svelte';
 
   /** Créateur de Bouille : aperçu à gauche, parties et réglages à droite. */
   const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'body'];
@@ -48,7 +49,7 @@
       copied = true;
       setTimeout(() => (copied = false), 2500);
     } catch {
-      prompt(t('bou.shareCopy'), url);
+      await showCopy(t('bou.shareCopy'), url);
     }
   }
   let past = $state<string[]>([]);
@@ -263,8 +264,8 @@
     saved = stringifyBouille(b);
     leave();
   }
-  function quit() {
-    if (stringifyBouille(b) !== saved && !confirm(t('bou.quitConfirm'))) return;
+  async function quit() {
+    if (stringifyBouille(b) !== saved && !(await ask(t('bou.quitConfirm'), { ok: t('dlg.leave'), danger: true }))) return;
     leave();
   }
 

@@ -4,6 +4,7 @@
   import type { FileActions } from '../common/types';
   import { studio } from './studio.svelte';
   import { modal } from '../../lib/modal';
+  import { ask } from '../../lib/dialog.svelte';
 
   /** Fenêtres des options « atelier » (communes aux trois interfaces). */
   let { editor, files }: { editor: Editor; files: FileActions } = $props();
@@ -109,7 +110,7 @@
     }
   }
   async function resetTimelapse() {
-    if (!confirm(t('tl.resetConfirm'))) return;
+    if (!(await ask(t('tl.resetConfirm'), { ok: t('tl.reset'), danger: true }))) return;
     await files.timelapse?.reset();
     frames = 0;
   }

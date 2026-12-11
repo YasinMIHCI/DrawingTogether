@@ -66,6 +66,15 @@ Le site reste utilisable si un script manque : seules les fonctions concernées 
 Les scripts se testent sur une base PostgreSQL vide (jamais la vraie) : `supabase/tests/run.sh "postgresql://…"`
 les lance tous avec une imitation minimale de Supabase, puis vérifie les droits (`supabase/tests/*.test.sql`).
 
+**Tester sur une base locale** (comptes de test, sans toucher aux vrais) : avec la
+[CLI Supabase](https://supabase.com/docs/guides/local-development) et Docker, `supabase start`, lancer les
+scripts ci-dessus sur la base locale (`psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f …`),
+puis démarrer le site dessus :
+
+```bash
+VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_KEY=<clé publishable affichée par supabase start> npm run dev
+```
+
 « … écrit » et « Vu » passent par un canal Realtime *broadcast* par discussion (rien n'est enregistré) ;
 « Vu » s'appuie sur `last_read_at`, déjà présent depuis `social.sql`.
 

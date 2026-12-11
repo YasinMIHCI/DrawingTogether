@@ -14,11 +14,17 @@ export function parseParam(hash: string): string {
   return decodeURIComponent(hash.replace(/^#\/?/, '').split('/')[1]?.split('?')[0] ?? '');
 }
 
-export const router = $state({ route: parseHash(location.hash), param: parseParam(location.hash) });
+/** `from` = adresse de la dernière page d'une autre route (d'où l'on vient). */
+export const router = $state({ route: parseHash(location.hash), param: parseParam(location.hash), from: '' });
 
+let current = location.hash;
 window.addEventListener('hashchange', () => {
-  router.route = parseHash(location.hash);
-  router.param = parseParam(location.hash);
+  const prev = current;
+  current = location.hash;
+  const route = parseHash(current);
+  if (route !== parseHash(prev)) router.from = prev || '#/';
+  router.route = route;
+  router.param = parseParam(current);
 });
 
 export function href(route: Route): string {
