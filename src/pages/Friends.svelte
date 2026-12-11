@@ -6,7 +6,7 @@
   import { auth } from '../social/auth.svelte';
   import { onFriendsChange } from '../social/store.svelte';
   import { t } from '../lib/i18n/t.svelte';
-  import Avatar from '../components/Avatar.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import { ask } from '../lib/dialog.svelte';
@@ -56,7 +56,7 @@
 </script>
 
 {#snippet who(p: PublicProfile)}
-  <Avatar id={0} url={p.avatar_url} size={40} />
+  <PlayerAvatar seed={p.id} url={p.avatar_url} bouille={p.bouille} size={40} />
   <a class="who" href="#/u/{p.username}"><b>{p.display_name || p.username}</b><span>@{p.username}</span></a>
 {/snippet}
 

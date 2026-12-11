@@ -7,7 +7,10 @@
   import { createPost, listCommunities, myConversations, postImage, sendMessage, type Community, type ConversationSummary, type Post } from '../../social/api';
   import { settings } from '../../lib/settings.svelte';
   import { parseBouille } from '../../bouille/model';
-  import { EXPRESSIONS, renderBouille, type Expression } from '../../bouille/render';
+  import { EXPRESSIONS, type Expression } from '../../bouille/render';
+  import BouilleImg from '../../components/BouilleImg.svelte';
+  import { auth } from '../../social/auth.svelte';
+  import { customAvatar } from '../../social/avatarRule';
   import { dayKey, isDayKey, themeName, themeOf, weekKey } from '../../social/challenges';
   import { timelapseFrames, timelapseGif } from '../../lib/timelapse';
   import { dbDelete, dbGet, dbSet } from '../../lib/db';
@@ -40,7 +43,8 @@
   let snap: Picture | null = null;
   const fixed = $derived(!!drawingId || !!snapshot || !!reply);
   let mood = $state<Expression>('neutral');
-  const myB = $derived(parseBouille(settings.bouille));
+  // L'humeur se lit sur la Bouille de la publication : rien à choisir si mon avatar est une photo ou un dessin importé
+  const myB = $derived(customAvatar(auth.profile?.avatar_url, true) ? null : parseBouille(settings.bouille));
   // Défi du jour ou de la semaine : imposé (depuis le salon Défis) ou à cocher en publiant
   const week = weekKey();
   const weekTheme = themeOf(week);
@@ -344,7 +348,7 @@
         <span class="muted">{t('mood.title')}</span>
         {#each EXPRESSIONS as e (e)}
           <button role="radio" aria-checked={mood === e} title={t(`bou.expr.${e}` as Key)} aria-label={t(`bou.expr.${e}` as Key)} onclick={() => (mood = e)}>
-            {@html renderBouille(myB, { view: 'head', expr: e, viewBox: '30 50 140 130' })}
+            <BouilleImg bouille={myB} view="head" expr={e} w={42} h={42} />
           </button>
         {/each}
       </div>
@@ -438,7 +442,7 @@
   .moods { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .moods button { width: 46px; height: 42px; padding: 2px; border: 2px solid transparent; border-radius: 12px; background: var(--surface); cursor: pointer; }
   .moods button[aria-checked='true'] { border-color: var(--green-bright); background: var(--green-soft); }
-  .moods :global(svg) { width: 100%; height: 100%; }
+  .moods :global(svg), .moods :global(img) { width: 100%; height: 100%; display: block; }
   .room { display: grid; gap: 4px; }
   .small { font-size: 0.82rem; }
   .opt { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; cursor: pointer; }

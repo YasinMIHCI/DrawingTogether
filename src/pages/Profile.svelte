@@ -6,7 +6,7 @@
   import { auth } from '../social/auth.svelte';
   import { router, href } from '../lib/router.svelte';
   import { t } from '../lib/i18n/t.svelte';
-  import Avatar from '../components/Avatar.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
   import PostCard from '../ui/social/PostCard.svelte';
 
@@ -56,9 +56,9 @@
     {:else if profile}
       <section class="head panel">
         <div class="top">
-          <span class="avatar-frame big"><Avatar id={0} url={profile.avatar_url} size={96} /></span>
+          <span class="avatar-frame big"><PlayerAvatar seed={profile.id} url={profile.avatar_url} bouille={profile.bouille} size={96} /></span>
           <div class="id">
-            <h1>{profile.display_name || profile.username}</h1>
+            <h1 class:long={(profile.display_name || profile.username).length > 14}>{profile.display_name || profile.username}</h1>
             <p class="muted">@{profile.username}</p>
             {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}
           </div>
@@ -99,11 +99,19 @@
 </main>
 
 <style>
-  .head { padding: 16px; display: grid; gap: 12px; }
-  .top { display: flex; gap: 16px; align-items: center; }
+  /* Colonne bornée au panneau : un long pseudo ne doit jamais l'élargir */
+  .head { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .top { display: flex; gap: 16px; align-items: center; min-width: 0; }
   .big { padding: 4px; border-radius: 18px; }
-  .id { min-width: 0; }
-  h1 { font-size: 1.4rem; overflow-wrap: anywhere; }
+  .id { min-width: 0; overflow-wrap: anywhere; }
+  h1 { font-size: 1.4rem; line-height: 1.2; }
+  /* Pseudo long : un peu plus petit plutôt que coupé au milieu ; la coupure reste le dernier recours */
+  h1.long { font-size: 1.2rem; }
+  @media (max-width: 480px) {
+    .top { gap: 12px; }
+    .big > :global(*), .big :global(svg), .big :global(img) { width: 72px !important; height: 72px !important; }
+    h1.long { font-size: 1.1rem; }
+  }
   .bio { margin: 6px 0 0; white-space: pre-wrap; }
   .actions a { text-decoration: none; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -16px -16px; border-top: 1px solid var(--line); }

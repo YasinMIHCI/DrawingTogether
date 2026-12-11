@@ -1,5 +1,30 @@
 # Audit d'ergonomie — DrawingTogether
 
+## Audit n° 3 — 11 décembre 2026 : messages, publications et avatars sur téléphone
+
+Parti de deux captures d'écran sur téléphone (profil d'un membre au pseudo long, publication avec ses commentaires).
+
+**Méthode.** Base Supabase locale (jamais celle de production) remplie de données pièges : pseudo de 17 lettres, pseudo
+et nom affiché de 20 et 40 « W » (la lettre la plus large), titres, textes, commentaires, messages et liens sans aucune
+espace, texte `<script>…</script>`, Bouille enregistrée en 3D, réponse à une publication, groupe au nom très long.
+Détecteur automatique de **tout élément qui sort de la boîte de son parent** (pas seulement de l'écran), sur 19 pages ×
+4 largeurs (360, 390, 820, 1280 px) × 3 comptes, commentaires ouverts.
+
+### Corrigé
+
+| Prio | Problème constaté | Correction |
+|---|---|---|
+| **P1** | **Carte de publication qui déborde** (image, commentaires, « Envoyer » et drapeau sortaient à droite de la carte dès qu'on ouvrait les commentaires). La bulle était une grille sans largeur de colonne : sa colonne s'élargissait au contenu (largeur naturelle du champ de commentaire + bouton, mot très long). | Colonne bornée à la bulle (`grid-template-columns: minmax(0, 1fr)`), champ de commentaire qui ne force plus de largeur, coupure des mots trop longs dans toute la bulle (`src/ui/social/PostCard.svelte`). |
+| **P1** | **Pas la même Bouille partout** : le profil, les commentaires, les messages, les amis, les notifications, le compte et les bulles de message montraient la **capture PNG** prise à l'enregistrement de la Bouille (parfois en 3D, parfois d'une ancienne version), alors que les publications et le menu dessinaient la Bouille en direct (en 2D par défaut). À l'inverse, une photo choisie comme avatar était remplacée par la Bouille dans les publications et les parties. | Une seule règle, dans `PlayerAvatar` : la photo ou le dessin importé s'il y en a un, sinon la Bouille dessinée en direct (2D ou 3D selon le réglage de celui qui regarde), sinon un avatar dessiné (varié selon le membre au lieu de toujours le même). Les profils sont toujours lus avec leur Bouille (`src/social/api.ts`), et ce composant sert sur toutes ces pages ; bouton « Ouais ! » et choix de l'humeur passent aussi par le rendu commun. Règle testée (`src/social/avatarRule.ts`, `tests/social.test.ts`). |
+| **P2** | **Pseudo coupé au milieu** en haut du profil (« NordinezLaMergu / ez ») ; un pseudo sans espace (« @wwww… ») élargissait même la page. | Colonne du panneau bornée, pseudo long un peu plus petit, avatar de 72 px sur téléphone ; la coupure reste le dernier recours (`src/pages/Profile.svelte`). |
+| **P2** | **Drapeau « Signaler » seul à gauche** sur une deuxième ligne. | Signaler / masquer / supprimer groupés et toujours collés à droite, même renvoyés à la ligne. |
+| **P2** | **Date d'une publication qui sortait de la carte** (« il y a 1 minute » écrasé par l'étiquette du pseudo). | La date ne rétrécit plus : c'est le pseudo qui se termine par « … ». |
+| **P2** | Même défaut ailleurs : **notifications** (pseudo sans espace), **dessin partagé dans une discussion** (sous le bouton « … »), **nom d'expéditeur** très long dans un groupe, **titre** de publication sans espace, **bulle de la place** d'accueil (mot coupé net), listes de la page Publication et de la modération ; sur ordinateur, **colonne de droite** (défis, amis) élargie par un ami au nom très long : la page faisait 1730 px de large. | Colonnes bornées, `overflow-wrap: anywhere` ou « … » selon le cas (`Notifications`, `Messages`, `Plaza`, `Post`, `Moderation`, `SocialAside`). |
+| **P3** | Lien vers une discussion dont on ne fait plus partie : « Problème de connexion, réessaie. » | « Cette discussion n'existe plus, ou tu n'en fais plus partie. » (`conversationInfo`, `Messages`). |
+
+**À noter.** Le texte `<script>alerte('dz');</script>` visible sur la capture est affiché tel quel, comme du texte : c'est
+le comportement voulu (Svelte échappe tout texte saisi), rien n'est exécuté.
+
 ## Audit n° 2 — 10 décembre 2026
 
 Refait après les ajouts de décembre (messagerie complète, glisser entre onglets, Bouilles 3D, Web Push…).

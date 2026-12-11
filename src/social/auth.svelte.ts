@@ -233,10 +233,4 @@ export async function saveBouille(json: string, png: Blob): Promise<string> {
 }
 
 /** Image de l'avatar si c'est un personnage dessiné ou une photo (et non l'image de la Bouille), sinon null. */
-export function customAvatar(url: string | null | undefined, hasBouille: boolean): string | null {
-  if (!url) return null;
-  if (url.includes('k=custom')) return url;
-  if (url.includes('k=bouille')) return null;
-  // Anciennes adresses (sans marque) : la Bouille si elle existe, sinon l'image
-  return hasBouille ? null : url;
-}
+export { customAvatar } from './avatarRule';

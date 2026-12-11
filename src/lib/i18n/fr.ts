@@ -889,6 +889,7 @@ export const fr = {
   'msg.back': "Discussions",
   'msg.drawing': "🖼 Dessin",
   'msg.notFriends': "Vous n'êtes plus amis : impossible d'écrire.",
+  'msg.notFound': "Cette discussion n'existe plus, ou tu n'en fais plus partie.",
   'msg.older': "Messages plus anciens",
   'msg.info': "Infos",
   'msg.you': "Toi",

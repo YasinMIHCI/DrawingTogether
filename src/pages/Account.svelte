@@ -6,7 +6,8 @@
   import { router } from '../lib/router.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
-  import Avatar from '../components/Avatar.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
+  import { customAvatar } from '../social/avatarRule';
   import AvatarEditor from '../ui/social/AvatarEditor.svelte';
 
   type Tab = 'signin' | 'signup' | 'forgot';
@@ -152,12 +153,13 @@
       <p class="muted">{t('acc.loggedAs', { name: auth.profile.username })}</p>
       <h2>{t('acc.avatar')}</h2>
       <div class="avatar-row">
-        <Avatar id={settings.avatar} url={auth.profile.avatar_url} size={96} />
+        <PlayerAvatar avatar={settings.avatar} url={auth.profile.avatar_url} bouille={settings.bouille} size={96} />
         <div class="col">
           <a class="btn primary" href="#/bouille">{settings.bouille ? t('bou.edit') : t('bou.create')}</a>
           <button class="btn" onclick={importPhoto}>{t('acc.importPhoto')}</button>
           <button class="btn" onclick={() => (avatarMode = 'draw')}>{t('acc.drawAvatar')}</button>
-          {#if auth.profile.avatar_url}<button class="btn ghost" onclick={() => run(removeAvatar)}>{t('acc.removeAvatar')}</button>{/if}
+          <!-- « Retirer » n'a de sens que pour une photo ou un dessin importé : la Bouille, elle, se modifie -->
+          {#if customAvatar(auth.profile.avatar_url, !!settings.bouille)}<button class="btn ghost" onclick={() => run(removeAvatar)}>{t('acc.removeAvatar')}</button>{/if}
         </div>
       </div>
     </section>

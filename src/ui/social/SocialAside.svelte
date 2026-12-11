@@ -50,7 +50,7 @@
         <ul class="friends">
           {#each friends as f (f.id)}
             <li><a href="#/u/{f.username}">
-              <PlayerAvatar url={f.avatar_url} bouille={typeof f.bouille === 'string' ? f.bouille : f.bouille ? JSON.stringify(f.bouille) : null} size={36} />
+              <PlayerAvatar seed={f.id} url={f.avatar_url} bouille={f.bouille} size={36} />
               <span>{f.display_name || f.username}</span></a></li>
           {/each}
         </ul>
@@ -70,9 +70,10 @@
 <style>
   .aside { display: none; }
   @media (min-width: 1100px) {
-    .aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 12px; }
+    /* Colonnes bornées : un ami au nom très long ne doit pas élargir la colonne (ni la page) */
+    .aside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; position: sticky; top: 12px; }
   }
-  .card { display: grid; gap: 6px; padding: 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); color: inherit; text-decoration: none; }
+  .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); color: inherit; text-decoration: none; }
   h2 { margin: 0 0 4px; font-size: 1rem; }
   .muted { margin: 0; color: var(--ink-soft); font-size: 0.85rem; }
   .challenge { background: #fff4cc; border-color: #f2d27a; color: #6b4a00; }

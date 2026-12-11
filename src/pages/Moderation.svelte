@@ -46,7 +46,7 @@
 </main>
 
 <style>
-  .report { padding: 12px 14px; display: grid; gap: 10px; }
+  .report { padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .reasons { margin: 0; font-weight: 700; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .hidden { font-size: 0.8rem; background: #ffe1dc; color: #8a1f0e; padding: 2px 8px; border-radius: 8px; }
 </style>

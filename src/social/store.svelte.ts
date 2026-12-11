@@ -38,7 +38,10 @@ export interface MessageBubble {
   conversation: string;
   title: string;
   text: string;
+  /** Image (pour la notification du système, qui ne sait afficher qu'une image) */
   avatar: string | null;
+  /** Auteur, pour dessiner sa Bouille dans la bulle comme partout ailleurs */
+  who?: PublicProfile;
 }
 export const bubbles = $state<{ list: MessageBubble[] }>({ list: [] });
 let bubbleKey = 0;
@@ -67,6 +70,7 @@ async function describe(m: Message): Promise<Omit<MessageBubble, 'key'>> {
     title: conv?.kind === 'group' && conv.name ? `${name} · ${conv.name}` : name,
     text: text.length > 140 ? `${text.slice(0, 140)}…` : text,
     avatar: who?.avatar_url ?? null,
+    who,
   };
 }
 

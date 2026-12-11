@@ -40,5 +40,5 @@
 <style>
   .tofeed { font-size: 0.85rem; font-weight: 700; padding: 4px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.25); color: #fff; text-decoration: none; }
   .versions { font-size: 1.05rem; margin: 22px 0 10px; }
-  .list { display: grid; gap: 18px; }
+  .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 </style>

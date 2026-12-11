@@ -4,13 +4,12 @@
   import { settings } from '../../lib/settings.svelte';
   import { relativeTime } from '../../lib/time';
   import { t } from '../../lib/i18n/t.svelte';
-  import Avatar from '../../components/Avatar.svelte';
+  import PlayerAvatar from '../../components/PlayerAvatar.svelte';
   import PostImage from './PostImage.svelte';
   import PostVideo from './PostVideo.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import BouilleImg from '../../components/BouilleImg.svelte';
   import { parseBouille } from '../../bouille/model';
-  import { renderBouille } from '../../bouille/render';
 
   import { isDayKey, themeName, themeOf } from '../../social/challenges';
   import type { Expression } from '../../bouille/render';
@@ -30,8 +29,6 @@
     liked = post.liked;
     count = post.comments;
   });
-  // Bouille de l'auteur, avec l'humeur choisie en publiant
-  const ownerB = $derived(parseBouille(post.owner?.bouille ?? null));
   const theme = $derived(post.challenge ? themeOf(post.challenge) : null);
   let comments = $state<Comment[] | null>(null);
   let community = $state<Community | null>(null);
@@ -89,8 +86,7 @@
 <article class="post" class:compact>
   {#if !compact}
     <a class="who avatar-frame" href="#/u/{post.owner?.username}" aria-label={name}>
-      {#if ownerB}<span class="ob"><BouilleImg bouille={ownerB} view="head" expr={(post.mood ?? 'neutral') as Expression} w={56} h={56} /></span>
-      {:else}<Avatar id={0} url={post.owner?.avatar_url ?? null} size={56} />{/if}
+      <PlayerAvatar seed={post.owner_id} url={post.owner?.avatar_url} bouille={post.owner?.bouille} expr={(post.mood ?? 'neutral') as Expression} size={56} />
     </a>
   {/if}
   <div class="main">
@@ -123,7 +119,7 @@
       {/if}
       <div class="actions">
         <button class="yeah" class:on={liked} aria-pressed={liked} onclick={toggleLike} title={t('feed.like')}>
-          {#if myB}<span class="me">{@html renderBouille(myB, { view: 'head', expr: liked ? 'happy' : 'neutral', viewBox: '30 50 140 130' })}</span>
+          {#if myB}<span class="me"><BouilleImg bouille={myB} view="head" expr={liked ? 'happy' : 'neutral'} w={24} h={24} /></span>
           {:else}<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="2"/><path d="M8.5 13.5q3.5 4 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="15" cy="10" r="1.3" fill="currentColor"/></svg>{/if}
           {t('feed.like')}{#if likes}<span class="n">{likes}</span>{/if}
         </button>
@@ -140,7 +136,7 @@
         {#if post.timelapse_path}
           <button class="yeah" class:on={playing} aria-pressed={playing} onclick={() => (playing = !playing)}>🎞️ {t('feed.timelapse.play')}</button>
         {/if}
-        <span class="grow"></span>
+        <span class="tools">
         {#if !mine}
           <span class="rep-wrap">
             <button class="count" class:done={reported} title={reported ? t('rep.done') : t('rep.title')} aria-label={t('rep.title')} aria-expanded={reporting} disabled={reported} onclick={() => (reporting = !reporting)}>
@@ -161,12 +157,13 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
           </button>
         {/if}
+        </span>
       </div>
       {#if comments}
         <ul class="comments">
           {#each comments as c (c.id)}
             <li>
-              <span class="avatar-frame small"><Avatar id={0} url={c.author?.avatar_url ?? null} size={28} /></span>
+              <span class="avatar-frame small"><PlayerAvatar seed={c.user_id} url={c.author?.avatar_url} bouille={c.author?.bouille} size={28} /></span>
               <p><a href="#/u/{c.author?.username}"><b>{c.author?.display_name || c.author?.username}</b></a> {c.body}
                 <time>{relativeTime(c.created_at, settings.locale)}</time></p>
               {#if c.user_id === auth.userId || mine}
@@ -190,21 +187,24 @@
   .post.compact { grid-template-columns: 1fr; }
   .who { margin-top: 30px; text-decoration: none; }
   .main { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
-  .tag { background: #5d6268; color: #fff; font-weight: 800; font-size: 0.82rem; padding: 2px 10px; border-radius: 9px; text-decoration: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; padding: 0 4px; }
+  .tag { background: #5d6268; color: #fff; font-weight: 800; font-size: 0.82rem; padding: 2px 10px; border-radius: 9px; text-decoration: none; flex: 0 1 auto; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   time { color: var(--ink-soft); font-size: 0.8rem; white-space: nowrap; }
-  .when { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  /* La date ne rétrécit jamais : c'est le pseudo qui se coupe (…), et la ligne passe à la suivante s'il le faut */
+  .when { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
   .aud { font-size: 0.75rem; font-weight: 700; color: var(--ink-soft); background: var(--surface-2); padding: 1px 8px; border-radius: 8px; white-space: nowrap; }
   .n { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--surface); font-size: 0.78rem; text-align: center; }
-  .bubble { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 12px 14px 8px; display: grid; gap: 8px; }
+  .bubble { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 12px 14px 8px; display: grid; gap: 8px;
+    /* Colonne bornée à la bulle : sans ça, la piste « auto » s'élargit au contenu (champ de commentaire, mot très long) et tout dépasse de la carte */
+    grid-template-columns: minmax(0, 1fr); min-width: 0;
+    /* Titre, texte, communauté, commentaires : un mot sans espace passe à la ligne au lieu de sortir de la carte */
+    overflow-wrap: anywhere; }
   .post:not(.compact) .bubble::before {
     content: ''; position: absolute; left: -9px; top: 18px; width: 16px; height: 16px; background: var(--surface);
     border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); border-radius: 0 0 0 4px;
   }
   .tags { margin: 0; display: flex; gap: 6px; flex-wrap: wrap; }
   .com { font-size: 0.8rem; font-weight: 800; color: var(--blue-text); background: color-mix(in srgb, var(--blue) 14%, transparent); padding: 2px 10px; border-radius: 9px; text-decoration: none; }
-  .ob { display: block; width: 56px; height: 56px; background: #f4efe2; border-radius: 11px; }
-  .ob :global(svg) { width: 100%; height: 100%; }
   .ch { font-size: 0.8rem; font-weight: 800; color: #6b4a00; background: #fff4cc; padding: 2px 10px; border-radius: 9px; text-decoration: none; }
   .hid { font-size: 0.8rem; font-weight: 700; background: #ffe1dc; color: #8a1f0e; padding: 2px 8px; border-radius: 8px; }
   .rep-wrap { position: relative; }
@@ -215,11 +215,12 @@
   .re { justify-self: start; font-size: 0.82rem; font-weight: 800; color: var(--accent-text); text-decoration: none; }
   .re:hover { text-decoration: underline; }
   .topic { margin: 0; color: var(--accent-text); font-weight: 800; font-size: 0.85rem; }
-  .body { margin: 0; font-size: 1.05rem; white-space: pre-wrap; word-break: break-word; }
+  .body { margin: 0; font-size: 1.05rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; border-top: 1px solid var(--line); margin: 0 -14px; padding: 6px 10px 0; }
-  .grow { flex: 1; }
+  /* Signaler / masquer / supprimer : toujours collés à droite, même renvoyés à la ligne */
+  .tools { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
   .yeah { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 800; font-size: 0.88rem; padding: 5px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-soft); cursor: pointer; }
-  .me { width: 24px; height: 22px; display: block; }
+  .me { width: 24px; height: 24px; display: block; }
   .me :global(svg) { width: 100%; height: 100%; }
   .yeah.on { background: var(--green-soft); color: var(--accent-text); border-color: var(--green-bright); }
   .yeah:disabled { opacity: 0.5; cursor: default; }
@@ -228,17 +229,17 @@
   button.count:hover { background: var(--surface-2); }
   .del:hover { color: var(--danger); }
   .comments { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .comments li { display: flex; gap: 8px; align-items: flex-start; }
-  .comments p { margin: 0; flex: 1; word-break: break-word; }
+  .comments li { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
+  .comments p { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .comments a { text-decoration: none; }
-  .comments time { margin-left: 6px; font-size: 0.75rem; }
+  .comments time { margin-left: 6px; font-size: 0.75rem; white-space: nowrap; }
   .avatar-frame.small { padding: 2px; border-radius: 10px; }
   .x { border: 0; background: none; color: var(--ink-soft); cursor: pointer; font-size: 1.1rem; }
   .reply { display: flex; gap: 6px; padding-bottom: 6px; }
-  .reply input { flex: 1; min-width: 0; font: inherit; color: var(--ink); padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
-  .send { font: inherit; font-weight: 800; padding: 0 14px; border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  .reply input { flex: 1; min-width: 0; width: 0; font: inherit; color: var(--ink); padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .send { flex-shrink: 0; font: inherit; font-weight: 800; padding: 0 14px; border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
   @media (max-width: 640px) {
     .post { gap: 8px; }
-    .who :global(svg), .who :global(img) { width: 40px !important; height: 40px !important; }
+    .who > :global(*), .who :global(svg), .who :global(img) { width: 40px !important; height: 40px !important; }
   }
 </style>

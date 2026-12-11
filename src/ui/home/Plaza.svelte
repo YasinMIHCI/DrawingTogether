@@ -409,7 +409,7 @@
   .walker.drawn .name { bottom: 76%; }
   .bubble {
     position: absolute; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%) scale(calc(1 / var(--k)));
-    transform-origin: 50% 100%; width: 170px; display: grid; gap: 4px; padding: 8px; border-radius: 14px; background: #fff; color: #2f3438;
+    transform-origin: 50% 100%; width: 170px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px; border-radius: 14px; background: #fff; color: #2f3438;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); text-decoration: none; pointer-events: auto; font-size: 0.85rem; animation: pop 0.25s ease-out;
   }
   .bubble.l { left: -10px; transform: scale(calc(1 / var(--k))); transform-origin: 0 100%; }
@@ -417,9 +417,10 @@
   .bubble.l::after { left: 40px; }
   .bubble.r::after { left: auto; right: 32px; }
   .bubble::after { content: ''; position: absolute; top: 100%; left: 50%; margin-left: -8px; border: 8px solid transparent; border-top-color: #fff; }
-  .bubble b { font-size: 0.75rem; color: #6b7178; }
+  .bubble b { font-size: 0.75rem; color: #6b7178; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bubble img { width: 100%; max-height: 90px; object-fit: contain; border-radius: 8px; background: #fff; }
-  .bubble span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+  /* Un mot très long passe à la ligne (sinon il est coupé net au bord de la bulle) */
+  .bubble span { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   @keyframes pop { from { opacity: 0; transform: translateX(-50%) scale(0.6); } }
 
   /* Liste cachée, visible dès qu'on y arrive au clavier */

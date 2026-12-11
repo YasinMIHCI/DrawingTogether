@@ -5,14 +5,11 @@
   import type { Key } from '../lib/i18n/i18n.svelte';
   import { auth } from '../social/auth.svelte';
   import { social } from '../social/store.svelte';
-  import Avatar from './Avatar.svelte';
-  import { parseBouille } from '../bouille/model';
-  import BouilleImg from './BouilleImg.svelte';
+  import PlayerAvatar from './PlayerAvatar.svelte';
 
   const meHref = $derived(auth.profile ? `#/u/${auth.profile.username}` : href('account'));
   const meOn = $derived(router.route === 'account' || router.route === 'bouille' || (router.route === 'u' && router.param === auth.profile?.username));
   const url = $derived(auth.profile?.avatar_url ?? settings.avatarUrl);
-  const mine = $derived(settings.bouille ? parseBouille(settings.bouille) : null);
 
   /** Barre de navigation à gauche (ordinateur, tablette et téléphone). */
   const items: { route: Route; label: Key; icon: string; badge?: () => number; also?: Route[] }[] = [
@@ -73,7 +70,7 @@
 
 <nav class="side" aria-label={t('nav.menu')}>
   <a class="item me" class:on={meOn} href={meHref} aria-current={meOn ? 'page' : undefined}>
-    <span class="avatar-frame">{#if mine}<span class="bq"><BouilleImg bouille={mine} view="head" w={40} h={40} /></span>{:else}<Avatar id={settings.avatar} {url} size={40} />{/if}</span>
+    <span class="avatar-frame"><PlayerAvatar avatar={settings.avatar} {url} bouille={settings.bouille} size={40} /></span>
     <span class="label">{auth.profile ? t('nav.profile') : t('nav.signin')}</span>
   </a>
   <a class="cta" href={href('draw')} data-tip="draw">
@@ -125,7 +122,7 @@
     {/if}
   {/each}
   <a class="tab" class:on={meOn && !moreOpen} href={meHref} aria-current={meOn ? 'page' : undefined}>
-    <span class="ico me-ico">{#if mine}<span class="bq small"><BouilleImg bouille={mine} view="head" w={28} h={28} /></span>{:else}<Avatar id={settings.avatar} {url} size={28} />{/if}</span>
+    <span class="ico me-ico"><PlayerAvatar avatar={settings.avatar} {url} bouille={settings.bouille} size={28} /></span>
     <span class="label">{auth.profile ? t('nav.me') : t('nav.signin')}</span>
   </a>
   <button type="button" class="tab" class:on={moreOn || moreOpen} aria-expanded={moreOpen} aria-controls="more-sheet" onclick={() => (moreOpen = !moreOpen)}>
@@ -169,8 +166,6 @@
   .item:hover { background: var(--surface-2); }
   .item.on { color: var(--accent-text); background: var(--green-soft); }
   .item.on::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0; background: var(--green-bright); }
-  .bq { display: block; width: 40px; height: 40px; background: #f4efe2; border-radius: 11px; }
-  .bq :global(svg) { width: 100%; height: 100%; }
   .ico { position: relative; display: grid; place-items: center; }
   .label { font-size: 0.74rem; font-weight: 700; line-height: 1.15; }
   .me { min-height: 96px; }
@@ -215,7 +210,6 @@
     .tab.on .ico::after { content: ''; position: absolute; inset: -4px -12px; border-radius: 14px; background: var(--green-soft); z-index: -1; }
     .ico { z-index: 0; }
     .me-ico { width: 28px; height: 28px; }
-    .bq.small { width: 28px; height: 28px; border-radius: 8px; }
     .tab .dot { top: -6px; right: -14px; }
     .tab.draw { color: var(--accent-text); }
     .plus {

@@ -891,6 +891,7 @@ export const en: Dict = {
   'msg.back': "Conversations",
   'msg.drawing': "🖼 Drawing",
   'msg.notFriends': "You are no longer friends: you cannot write.",
+  'msg.notFound': "This chat no longer exists, or you are no longer in it.",
   'msg.older': "Older messages",
   'msg.info': "Info",
   'msg.you': "You",

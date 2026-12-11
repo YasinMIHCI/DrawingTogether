@@ -12,7 +12,7 @@
   import { router, href } from '../lib/router.svelte';
   import { settings } from '../lib/settings.svelte';
   import { t } from '../lib/i18n/t.svelte';
-  import Avatar from '../components/Avatar.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
   import PostCard from '../ui/social/PostCard.svelte';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
@@ -114,8 +114,8 @@
     if (!screen.info.coarse) tick().then(() => input?.focus());
     try {
       info = await conversationInfo(id);
-    } catch {
-      error = t('acc.err.network');
+    } catch (e) {
+      error = (e as Error).message === 'notFound' ? t('msg.notFound') : t('acc.err.network');
       return;
     }
     for (const m of info.members) {
@@ -464,7 +464,7 @@
           {#each convs as c (c.id)}
             <li>
               <a class="person conv" class:active={c.id === current} href="#/messages/{c.id}">
-                {#if c.kind === 'direct'}<Avatar id={0} url={c.other?.avatar_url ?? null} size={42} />
+                {#if c.kind === 'direct'}<PlayerAvatar seed={c.other_id ?? ''} url={c.other?.avatar_url} bouille={c.other?.bouille} size={42} />
                 {:else}<span class="group-ico" aria-hidden="true">👥</span>{/if}
                 <span class="who"><b>{title(c)}</b><span>{preview(c)}</span></span>
                 {#if c.last_body !== null || c.last_post}<time class="ago" datetime={c.updated_at}>{relativeTime(c.updated_at, settings.locale, now)}</time>{/if}
@@ -495,7 +495,7 @@
               <ul class="people">
                 {#each info.members as m (m.id)}
                   <li class="person">
-                    <Avatar id={0} url={m.avatar_url} size={32} />
+                    <PlayerAvatar seed={m.id} url={m.avatar_url} bouille={m.bouille} size={32} />
                     <a class="who" href="#/u/{m.username}"><b>{m.display_name || m.username}{m.role === 'owner' ? ` · ${t('msg.owner')}` : ''}</b></a>
                     {#if isOwner && m.id !== auth.userId}<button class="btn small danger" onclick={async () => { await removeMember(current, m.id); info = await conversationInfo(current); }}>{t('msg.removeMember')}</button>{/if}
                   </li>
@@ -614,7 +614,7 @@
       {#if !friends.length}<p class="muted">{t('fr.none')}</p>{/if}
       <ul class="people">
         {#each friends as f (f.id)}
-          <li><label class="person"><input type="checkbox" value={f.id} bind:group={picked} /><Avatar id={0} url={f.avatar_url} size={32} /><span class="who"><b>{f.display_name || f.username}</b></span></label></li>
+          <li><label class="person"><input type="checkbox" value={f.id} bind:group={picked} /><PlayerAvatar seed={f.id} url={f.avatar_url} bouille={f.bouille} size={32} /><span class="who"><b>{f.display_name || f.username}</b></span></label></li>
         {/each}
       </ul>
       <div class="row" style="justify-content: flex-end">
@@ -691,11 +691,11 @@
   .day { align-self: center; margin: 8px 0 2px; font-size: 0.78rem; color: var(--ink-soft); }
   .msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 80%; }
   .msg.mine { align-self: flex-end; align-items: flex-end; }
-  .from { font-size: 0.78rem; color: var(--ink-soft); margin: 4px 8px 0; }
+  .from { font-size: 0.78rem; color: var(--ink-soft); margin: 4px 8px 0; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bubble { margin: 0; padding: 8px 12px; border-radius: 16px; background: var(--surface-2); white-space: pre-wrap; word-break: break-word; }
   .mine .bubble { background: var(--accent); color: var(--accent-ink); }
   .bubble time { margin-left: 8px; font-size: 0.7rem; opacity: 0.7; }
-  .shared { width: min(340px, 70vw); }
+  .shared { width: min(340px, 70vw); max-width: 100%; }
   .msg.mine .line { flex-direction: row-reverse; }
   .line { display: flex; align-items: center; gap: 2px; max-width: 100%; }
   .body { min-width: 0; display: flex; flex-direction: column; align-items: inherit; gap: 4px; }

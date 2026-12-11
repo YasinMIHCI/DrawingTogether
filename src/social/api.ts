@@ -15,6 +15,15 @@ export interface PublicProfile {
 }
 
 const PROFILE_COLS = 'id, username, display_name, avatar_url';
+
+/**
+ * Profils toujours lus avec leur Bouille : c'est elle qu'on affiche partout (voir PlayerAvatar),
+ * jamais la vieille capture PNG. Si la colonne « bouille » manque (social-2.sql pas lancé), on relit sans.
+ */
+async function withBouille<T>(run: (cols: string) => PromiseLike<{ data: T; error: { message: string } | null }>, extra = '') {
+  const r = await run(`${PROFILE_COLS}, bouille${extra}`);
+  return r.error ? run(PROFILE_COLS + extra) : r;
+}
 const me = () => auth.userId!;
 
 async function sb() {
@@ -31,22 +40,22 @@ function check<T>(r: { data: T; error: { message: string } | null }): T {
 export async function searchProfiles(query: string): Promise<PublicProfile[]> {
   const q = normalizeUsername(query);
   if (q.length < 2) return [];
-  const r = await (await sb()).from('profiles').select(PROFILE_COLS).ilike('username', `${q}%`).neq('id', me()).limit(12);
-  return check(r) as PublicProfile[];
+  const client = await sb();
+  const r = await withBouille((cols) => client.from('profiles').select(cols).ilike('username', `${q}%`).neq('id', me()).limit(12));
+  return check(r) as unknown as PublicProfile[];
 }
 
 export async function profileByUsername(username: string): Promise<PublicProfile | null> {
-  const r = await (await sb()).from('profiles').select(`${PROFILE_COLS}, bio`).eq('username', normalizeUsername(username)).maybeSingle();
-  return check(r) as PublicProfile | null;
+  const client = await sb();
+  const r = await withBouille((cols) => client.from('profiles').select(cols).eq('username', normalizeUsername(username)).maybeSingle(), ', bio');
+  return check(r) as unknown as PublicProfile | null;
 }
 
-export async function profilesByIds(ids: string[], withBouille = false): Promise<Map<string, PublicProfile>> {
+export async function profilesByIds(ids: string[]): Promise<Map<string, PublicProfile>> {
   const uniq = [...new Set(ids)].filter(Boolean);
   if (!uniq.length) return new Map();
   const client = await sb();
-  const get = (cols: string) => client.from('profiles').select(cols).in('id', uniq);
-  let r = await get(withBouille ? `${PROFILE_COLS}, bouille` : PROFILE_COLS);
-  if (r.error && withBouille) r = await get(PROFILE_COLS);
+  const r = await withBouille((cols) => client.from('profiles').select(cols).in('id', uniq));
   return new Map((check(r) as unknown as PublicProfile[]).map((p) => [p.id, p]));
 }
 
@@ -154,7 +163,9 @@ export interface Member extends PublicProfile {
 
 export async function conversationInfo(conv: string): Promise<{ kind: 'direct' | 'group'; name: string; members: Member[] }> {
   const client = await sb();
-  const c = check(await client.from('conversations').select('kind, name').eq('id', conv).single()) as { kind: 'direct' | 'group'; name: string };
+  const c = check(await client.from('conversations').select('kind, name').eq('id', conv).maybeSingle()) as { kind: 'direct' | 'group'; name: string } | null;
+  // Lien vers une discussion supprimée, ou dont on ne fait plus partie (invisible pour nous)
+  if (!c) throw new Error('notFound');
   const rows = check(await client.from('conversation_members').select('user_id, role, last_read_at').eq('conversation_id', conv)) as {
     user_id: string; role: 'owner' | 'member'; last_read_at: string;
   }[];
@@ -518,7 +529,7 @@ export async function feed(options: FeedOptions = {}): Promise<Post[]> {
     const pr = await (await sb()).from('posts').select('id, owner_id').in('id', parents);
     for (const p of (pr.data ?? []) as { id: string; owner_id: string }[]) parentOwner.set(p.id, p.owner_id);
   }
-  const profiles = await profilesByIds([...rows.map((r) => r.owner_id), ...parentOwner.values()], true);
+  const profiles = await profilesByIds([...rows.map((r) => r.owner_id), ...parentOwner.values()]);
   return rows.map(({ post_likes, post_comments, ...r }) => ({
     ...r,
     owner: profiles.get(r.owner_id),

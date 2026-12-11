@@ -7,7 +7,7 @@
   import { relativeTime } from '../lib/time';
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
-  import Avatar from '../components/Avatar.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import RequireAccount from '../ui/social/RequireAccount.svelte';
   import SocialAside from '../ui/social/SocialAside.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -62,7 +62,7 @@
         {#each list as n (n.id)}
           <li class:unread={!n.read}>
             <a href={link(n)}>
-              <span class="avatar-frame"><Avatar id={0} url={n.actor?.avatar_url ?? null} size={44} /></span>
+              <span class="avatar-frame"><PlayerAvatar seed={n.actor_id} url={n.actor?.avatar_url} bouille={n.actor?.bouille} size={44} /></span>
               <span class="txt">
                 <span>{ICON[n.kind]} {t(`notif.${n.kind}` as Key, { name: n.actor?.display_name || n.actor?.username || '?' })}</span>
                 <time datetime={n.created_at}>{relativeTime(n.created_at, settings.locale)}</time>
@@ -84,6 +84,7 @@
   li a { display: flex; gap: 12px; align-items: center; padding: 10px 14px; text-decoration: none; }
   li a:hover { background: var(--surface-2); }
   li.unread { background: var(--green-soft); }
-  .txt { display: grid; gap: 2px; min-width: 0; }
+  /* Colonne bornée : un pseudo sans espace ne doit pas élargir la ligne */
+  .txt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; overflow-wrap: anywhere; }
   time { font-size: 0.8rem; color: var(--ink-soft); }
 </style>

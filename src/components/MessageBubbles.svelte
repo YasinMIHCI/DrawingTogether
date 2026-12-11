@@ -3,7 +3,7 @@
   import { bubbles, dismissBubble } from '../social/store.svelte';
   import { reducedMotion } from '../lib/motion.svelte';
   import { t } from '../lib/i18n/t.svelte';
-  import Avatar from './Avatar.svelte';
+  import PlayerAvatar from './PlayerAvatar.svelte';
 
   /** Bulles des messages reçus pendant qu'on est ailleurs dans l'appli : un clic ouvre la discussion. */
 </script>
@@ -12,7 +12,7 @@
   {#each bubbles.list as b (b.key)}
     <div class="bubble" transition:fly={{ y: 16, duration: reducedMotion() ? 0 : 180 }}>
       <a href="#/messages/{b.conversation}" onclick={() => dismissBubble(b.key)}>
-        <Avatar id={0} url={b.avatar} size={36} />
+        <PlayerAvatar seed={b.who?.id} url={b.avatar} bouille={b.who?.bouille} size={36} />
         <span class="txt"><b>{b.title}</b><span>{b.text}</span></span>
       </a>
       <button class="close" aria-label={t('msg.bubbleClose')} title={t('msg.bubbleClose')} onclick={() => dismissBubble(b.key)}>×</button>
