@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type ShareMode = 'text' | 'draw' | 'gallery';
+  export type ShareMode = 'text' | 'draw' | 'gallery' | 'file';
 </script>
 
 <script lang="ts">
@@ -14,15 +14,16 @@
   import type { Key } from '../../lib/i18n/i18n.svelte';
   import { drawingImage, listDrawings, loadThumb, thumbnail, type DrawingInfo } from '../../lib/gallery';
   import { Editor } from '../../engine/editor';
-  import { t } from '../../lib/i18n/t.svelte';
+  import { num, t } from '../../lib/i18n/t.svelte';
   import SimpleEditor from '../games/SimpleEditor.svelte';
   import { modal } from '../../lib/modal';
+  import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS, MediaProblem, prepareMedia, type PreparedMedia } from '../../lib/media';
 
   /**
    * Publier : texte, petit dessin fait sur place, ou dessin de la galerie ; pour tout le monde (fil « Global ») ou
    * pour mes amis, dans un salon et/ou en message. `mode` : onglet ouvert au départ.
    */
-  let { drawingId = null, snapshot = null, conversation = null, community = null, challenge = null, reply = null, mode: startMode = 'text', onclose, ondone }: {
+  let { drawingId = null, snapshot = null, conversation = null, community = null, challenge = null, reply = null, mode: startMode = 'text', file: startFile = null, text: startText = '', onclose, ondone }: {
     drawingId?: string | null;
     /** Image déjà prête à publier (ex. la toile partagée), à la place d'un dessin de la galerie */
     snapshot?: (() => Promise<Picture | null>) | null;
@@ -30,6 +31,10 @@
     /** « Dessine ta version » : la publication d'origine, affichée en fond du petit dessin */
     reply?: Post | null;
     mode?: ShareMode; onclose: () => void; ondone?: (postId: string) => void;
+    /** Image ou vidéo venue d'une autre appli (bouton « Partager » du téléphone) */
+    file?: File | null;
+    /** Texte ou lien partagé depuis une autre appli */
+    text?: string;
   } = $props();
   type Picture = { png: Blob; width: number; height: number };
   let snap: Picture | null = null;
@@ -68,6 +73,30 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let editor = $state<Editor | null>(null);
+  // Image ou vidéo venue d'une autre appli
+  let media = $state.raw<PreparedMedia | null>(null);
+  let mediaUrl = $state<string | null>(null);
+  let preparing = $state(false);
+  let picker = $state<HTMLInputElement | null>(null);
+
+  async function useFile(f: File | undefined | null) {
+    if (!f) return;
+    error = null;
+    preparing = true;
+    try {
+      const m = await prepareMedia(f);
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+      media = m;
+      mediaUrl = URL.createObjectURL(m.video ?? m.image);
+    } catch (e) {
+      const code = e instanceof MediaProblem ? e.code : 'unreadable';
+      error = code === 'tooBig'
+        ? t('feed.file.err.tooBig', { mb: num(f.type.startsWith('video/') ? MAX_VIDEO_BYTES / 2 ** 20 : MAX_IMAGE_BYTES / 2 ** 20) })
+        : code === 'tooLong' ? t('feed.file.err.tooLong', { sec: num(MAX_VIDEO_SECONDS) })
+        : t(`feed.file.err.${code}`);
+    }
+    preparing = false;
+  }
 
   onMount(() => {
     if (reply) startReply(reply);
@@ -84,7 +113,11 @@
         chosen = 'snapshot';
         thumbs.snapshot = URL.createObjectURL(p.png);
       });
+    } else if (startFile) {
+      mode = 'file';
+      useFile(startFile);
     } else if (startMode !== 'text') setMode(startMode);
+    if (startText) body = startText.slice(0, 1000);
     if (drafting) restoreDraft();
     if (conversation) targets = [conversation];
     room = community ?? '';
@@ -95,6 +128,7 @@
     return () => {
       clearTimeout(draftTimer);
       Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u));
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     };
   });
 
@@ -159,7 +193,7 @@
       png = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
     }
     if (!title.trim() && !body.trim() && !png) return dbDelete(DRAFT);
-    await dbSet(DRAFT, { v: 1, title, body, mode: mode === 'gallery' ? 'text' : mode, png, at: Date.now() } satisfies Draft);
+    await dbSet(DRAFT, { v: 1, title, body, mode: mode === 'gallery' || mode === 'file' ? 'text' : mode, png, at: Date.now() } satisfies Draft);
   }
   function discardDraft() {
     clearTimeout(draftTimer);
@@ -201,7 +235,7 @@
   }
 
   const convName = (c: ConversationSummary) => (c.kind === 'direct' ? c.other?.display_name || c.other?.username || '?' : c.name);
-  const ready = $derived(mode === 'text' ? !!body.trim() : mode === 'draw' ? true : !!chosen);
+  const ready = $derived(mode === 'text' ? !!body.trim() : mode === 'draw' ? true : mode === 'file' ? !!media && !preparing : !!chosen);
 
   async function publish() {
     busy = true;
@@ -209,6 +243,7 @@
     try {
       let img: { png: Blob; width: number; height: number } | null = null;
       if (mode === 'gallery' && chosen) img = chosen === 'snapshot' && snap ? snap : await drawingImage(chosen);
+      if (mode === 'file' && media) img = { png: media.image, width: media.width, height: media.height };
       if (mode === 'draw' && editor) {
         const bg = editor.doc.layers.find((l) => l.id === bgLayer);
         const was = bg?.visible;
@@ -222,7 +257,7 @@
       // Envoyé depuis une discussion : réservé aux messages, pas dans le fil
       const id = await createPost(img?.png ?? null, img?.width ?? 0, img?.height ?? 0, {
         title, body, community: room || null, challenge: theChallenge, mood, dmOnly: !!conversation, audience: settings.audience,
-        replyTo: reply?.id ?? null, timelapse: gif,
+        replyTo: reply?.id ?? null, timelapse: gif, video: mode === 'file' ? media?.video ?? null : null,
       });
       if (drafting) {
         clearTimeout(draftTimer);
@@ -232,8 +267,8 @@
       ondone?.(id);
       // Publié : pas de brouillon à garder
       onclose();
-    } catch {
-      error = t('acc.err.network');
+    } catch (e) {
+      error = e instanceof Error && e.message === 'video-unsupported' ? t('feed.file.videoNotReady') : t('acc.err.network');
     }
     busy = false;
   }
@@ -249,7 +284,7 @@
     {#if theme}<p class="challenge">🏆 {t('ch.thisWeek')} : <b>{theme.icon} {themeName(theme, settings.locale)}</b></p>{/if}
     {#if !fixed}
       <div class="modes" role="tablist">
-        {#each [['text', 'feed.mode.text'], ['draw', 'feed.mode.draw'], ['gallery', 'feed.mode.gallery']] as const as [m, label] (m)}
+        {#each [['text', 'feed.mode.text'], ['draw', 'feed.mode.draw'], ['gallery', 'feed.mode.gallery'], ['file', 'feed.mode.file']] as const as [m, label] (m)}
           <button role="tab" aria-selected={mode === m} onclick={() => setMode(m)}>{t(label)}</button>
         {/each}
       </div>
@@ -257,7 +292,29 @@
 
     <input type="text" bind:value={title} maxlength="80" placeholder={t('feed.title.placeholder')} aria-label={t('feed.title.placeholder')} />
 
-    {#if mode === 'draw' && editor}
+    {#if mode === 'file'}
+      <input bind:this={picker} type="file" accept="image/*,video/mp4,video/quicktime,video/webm,.mov,.m4v" hidden
+        onchange={(e) => { useFile(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
+      {#if preparing}
+        <p class="muted">{t('feed.file.preparing')}</p>
+      {:else if media && mediaUrl}
+        {#if media.kind === 'video'}
+          <!-- svelte-ignore a11y_media_has_caption -->
+          <video class="preview" src={mediaUrl} controls playsinline muted></video>
+        {:else}
+          <img class="preview" src={mediaUrl} alt="" />
+        {/if}
+        <button class="btn small" onclick={() => picker?.click()}>{t('feed.file.change')}</button>
+      {:else}
+        <button class="drop" onclick={() => picker?.click()}
+          ondragover={(e) => e.preventDefault()}
+          ondrop={(e) => { e.preventDefault(); useFile(e.dataTransfer?.files[0]); }}>
+          <b>{t('feed.file.pick')}</b>
+          <small>{t('feed.file.hint', { mb: num(MAX_IMAGE_BYTES / 2 ** 20), vmb: num(MAX_VIDEO_BYTES / 2 ** 20), sec: num(MAX_VIDEO_SECONDS) })}</small>
+        </button>
+      {/if}
+      <p class="muted small">🔒 {t('feed.file.private')}</p>
+    {:else if mode === 'draw' && editor}
       <div class="draw"><SimpleEditor {editor} /></div>
       {#if reply}<label class="opt"><input type="checkbox" bind:checked={keepOriginal} /> {t('feed.reply.keep')}</label>{/if}
     {:else if mode === 'gallery'}
@@ -342,7 +399,13 @@
 <style>
   .backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 12px; }
   .dialog { background: var(--bg); border-radius: 20px; padding: 14px; width: min(720px, 100%); max-height: 100%; overflow: auto; }
-  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .drop {
+    display: grid; gap: 4px; justify-items: center; text-align: center; padding: 22px 12px; font: inherit; cursor: pointer;
+    border: 2px dashed var(--line); border-radius: 14px; background: var(--surface); color: var(--ink);
+  }
+  .drop small { color: var(--ink-soft); }
+  video.preview { width: 100%; background: #000; }
   .modes button { font: inherit; font-weight: 800; padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); cursor: pointer; }
   .modes [aria-selected='true'] { background: var(--green-soft); color: var(--accent-text); border-color: var(--green-bright); }
   .draw { height: min(56vh, 460px); }

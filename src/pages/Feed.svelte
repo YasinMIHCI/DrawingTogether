@@ -11,6 +11,8 @@
   import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import { themeName, themeOf, weekKey } from '../social/challenges';
   import { settings } from '../lib/settings.svelte';
+  import { hasIncoming, takeIncoming, type Incoming } from '../lib/shareTarget';
+  import { tell } from '../lib/dialog.svelte';
   const theme = themeOf(weekKey());
 
   const PAGE = 20;
@@ -66,6 +68,25 @@
     io.observe(composer);
     return () => io.disconnect();
   });
+  // Image, vidéo ou texte reçus du bouton « Partager » d'une autre appli (gardés jusqu'à la connexion)
+  let incoming = $state.raw<Incoming | null>(null);
+  let hashTick = $state(0);
+  $effect(() => {
+    const on = () => hashTick++;
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  });
+  $effect(() => {
+    void hashTick;
+    if (!auth.userId || !hasIncoming()) return;
+    history.replaceState(null, '', '#/feed');
+    takeIncoming()
+      .then((x) => {
+        if (x) incoming = x;
+        else tell(t('share.empty'));
+      })
+      .catch(() => tell(t('share.empty')));
+  });
   const myBouille = $derived(settings.bouille ?? null);
   const myAvatar = $derived(auth.profile?.avatar_url ?? settings.avatarUrl);
 </script>
@@ -94,6 +115,7 @@
       <div class="quick">
         <button onclick={() => (sharing = 'draw')}><span aria-hidden="true">✏️</span>{t('feed.quick.draw')}</button>
         <button onclick={() => (sharing = 'gallery')}><span aria-hidden="true">🖼️</span>{t('feed.quick.gallery')}</button>
+        <button onclick={() => (sharing = 'file')}><span aria-hidden="true">📎</span>{t('feed.quick.file')}</button>
         <a href={href('draw')}><span aria-hidden="true">🎨</span>{t('feed.quick.studio')}</a>
         <button class="go" onclick={() => (sharing = 'text')}>{t('feed.publish')}</button>
       </div>
@@ -134,6 +156,7 @@
 {/if}
 
 {#if sharing}<ShareDialog mode={sharing} onclose={() => (sharing = null)} ondone={refresh} />{/if}
+{#if incoming}<ShareDialog file={incoming.file} text={incoming.text} onclose={() => (incoming = null)} ondone={refresh} />{/if}
 
 <style>
   .challenge { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: #fff4cc; color: #6b4a00; font-weight: 700; text-decoration: none; border: 1px solid #f2d27a; }

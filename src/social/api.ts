@@ -2,6 +2,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabase } from '../net/supabase';
 import { auth } from './auth.svelte';
 import { normalizeUsername } from './username';
+import { videoExtension } from '../lib/media';
 
 export interface PublicProfile {
   id: string;
@@ -355,6 +356,8 @@ export interface Post {
   reply_to?: string | null;
   /** Time-lapse (GIF) publié avec le dessin (social-9.sql) */
   timelapse_path?: string | null;
+  /** Vidéo venue d'une autre appli ; image_path est alors son aperçu (social-11.sql) */
+  video_path?: string | null;
   /** Auteur de la publication à laquelle celle-ci répond (null si elle n'est plus visible) */
   reply_owner?: PublicProfile | null;
   image_path: string | null;
@@ -385,6 +388,8 @@ export interface PostOptions {
   replyTo?: string | null;
   /** Time-lapse (GIF) publié avec le dessin (social-9.sql) */
   timelapse?: Blob | null;
+  /** Vidéo (MP4, MOV, WebM) publiée avec son aperçu */
+  video?: Blob | null;
 }
 export async function createPost(png: Blob | null, width: number, height: number, opt: PostOptions = {}): Promise<string> {
   const title = opt.title ?? '';
@@ -393,9 +398,22 @@ export async function createPost(png: Blob | null, width: number, height: number
   const id = crypto.randomUUID();
   let path: string | null = null;
   if (png) {
-    path = `${me()}/${id}.png`;
-    const up = await client.storage.from('posts').upload(path, png, { contentType: 'image/png' });
+    // Dessin (PNG), photo (JPEG) ou GIF venus d'une autre appli
+    const type = png.type === 'image/jpeg' || png.type === 'image/gif' ? png.type : 'image/png';
+    path = `${me()}/${id}.${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`;
+    const up = await client.storage.from('posts').upload(path, png, { contentType: type });
     if (up.error) throw new Error(up.error.message);
+  }
+  let video: string | null = null;
+  if (png && opt.video) {
+    const type = opt.video.type || 'video/mp4';
+    video = `${me()}/${id}.${videoExtension(type)}`;
+    const up = await client.storage.from('posts').upload(video, opt.video, { contentType: type });
+    if (up.error) {
+      await client.storage.from('posts').remove([path!]);
+      // Base pas encore prête (social-11.sql) : type de fichier ou taille refusés
+      throw new Error(/mime|type|size|large|payload/i.test(up.error.message) ? 'video-unsupported' : up.error.message);
+    }
   }
   let gif: string | null = null;
   if (png && opt.timelapse) {
@@ -411,6 +429,7 @@ export async function createPost(png: Blob | null, width: number, height: number
   if (opt.mood && opt.mood !== 'neutral') row.mood = opt.mood;
   if (opt.replyTo) row.reply_to = opt.replyTo;
   if (gif) row.timelapse_path = gif;
+  if (video) row.video_path = video;
   if (opt.dmOnly) row.dm_only = true;
   else if ((opt.audience ?? 'public') === 'public') row.is_public = true;
   // Colonnes facultatives absentes tant que leur script n'est pas lancé : on publie sans (social-5 : défi, humeur ;
@@ -418,6 +437,11 @@ export async function createPost(png: Blob | null, width: number, height: number
   // social-9 : réponse et time-lapse)
   const optional = [['reply_to', 'timelapse_path'], ['is_public'], ['dm_only'], ['challenge', 'mood']];
   let r = await client.from('posts').insert(row);
+  if (r.error && video && /video_path/i.test(r.error.message)) {
+    // Sans la colonne, la vidéo serait perdue : on ne publie pas un aperçu tout seul
+    await client.storage.from('posts').remove([path!, video]);
+    throw new Error('video-unsupported');
+  }
   for (let i = 0; r.error && i < optional.length; i++) {
     const msg = r.error.message;
     const cols = optional.find((g) => g.some((c) => c in row && new RegExp(c, 'i').test(msg)))
@@ -432,7 +456,7 @@ export async function createPost(png: Blob | null, width: number, height: number
 }
 
 // Colonnes ajoutées par les scripts social-2 / 4 / 5 / 8 / 9 : on se replie si elles n'existent pas encore
-const COLSETS = ['body, community_id, hidden, challenge, mood, is_public, reply_to, timelapse_path, ', 'body, community_id, hidden, challenge, mood, is_public, ', 'body, community_id, hidden, challenge, mood, ', 'body, community_id, hidden, ', 'body, ', ''];
+const COLSETS = ['body, community_id, hidden, challenge, mood, is_public, reply_to, timelapse_path, video_path, ', 'body, community_id, hidden, challenge, mood, is_public, reply_to, timelapse_path, ', 'body, community_id, hidden, challenge, mood, is_public, ', 'body, community_id, hidden, challenge, mood, ', 'body, community_id, hidden, ', 'body, ', ''];
 let colset = 0;
 /** La colonne « dm_only » existe-t-elle ? (social-6.sql) */
 let dmCol = true;
@@ -516,6 +540,27 @@ export function postImage(path: string): Promise<string> {
   return p;
 }
 
+const mediaCache = new Map<string, Promise<string>>();
+/**
+ * Adresse temporaire d'une vidéo publiée : lue au fil de l'eau (pas besoin de tout télécharger
+ * avant de voir le début), et seulement quand on appuie sur « Lire ».
+ */
+export function postMedia(path: string): Promise<string> {
+  let p = mediaCache.get(path);
+  if (!p) {
+    p = sb().then(async (client) => {
+      const r = await client.storage.from('posts').createSignedUrl(path, 3600);
+      if (r.error || !r.data) throw new Error(r.error?.message ?? 'url');
+      return r.data.signedUrl;
+    });
+    p.catch(() => mediaCache.delete(path));
+    mediaCache.set(path, p);
+    // L'adresse expire au bout d'une heure
+    setTimeout(() => mediaCache.delete(path), 50 * 60 * 1000);
+  }
+  return p;
+}
+
 export async function setLike(postId: string, like: boolean): Promise<void> {
   const client = await sb();
   if (like) check(await client.from('post_likes').insert({ post_id: postId, user_id: me() }));
@@ -550,7 +595,7 @@ export async function deletePost(post: Post): Promise<void> {
   const r = await client.from('posts').delete().eq('id', post.id).select('id');
   check(r);
   if (!r.data?.length) throw new Error('forbidden');
-  const files = [post.image_path, post.timelapse_path].filter((f): f is string => !!f);
+  const files = [post.image_path, post.timelapse_path, post.video_path].filter((f): f is string => !!f);
   if (files.length) await client.storage.from('posts').remove(files);
 }
 

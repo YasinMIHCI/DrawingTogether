@@ -59,9 +59,28 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
+// « Partager » depuis une autre appli (share_target du manifeste) : le fichier est gardé dans le cache
+// « dt-shared », puis le fil s'ouvre avec la fenêtre de publication (src/lib/shareTarget.ts).
+async function receiveShare(req) {
+  const form = await req.formData();
+  const file = form.getAll('media').find((f) => typeof f === 'object' && f && f.size > 0) ?? null;
+  const text = ['title', 'text', 'url'].map((k) => form.get(k)).filter((v) => typeof v === 'string' && v.trim()).join('\n');
+  const cache = await caches.open('dt-shared');
+  await cache.put('shared/meta', new Response(JSON.stringify({ name: file?.name ?? '', type: file?.type ?? '', text, at: Date.now() }), {
+    headers: { 'content-type': 'application/json' },
+  }));
+  if (file) await cache.put('shared/file', new Response(file, { headers: { 'content-type': file.type || 'application/octet-stream' } }));
+  else await cache.delete('shared/file');
+  return Response.redirect(new URL('./#/feed?share=1', self.registration.scope).href, 303);
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/share-target')) {
+    event.respondWith(receiveShare(req).catch(() => Response.redirect(new URL('./#/feed', self.registration.scope).href, 303)));
+    return;
+  }
   // Seulement nos propres fichiers ; le temps réel et le stockage passent directement au réseau
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {

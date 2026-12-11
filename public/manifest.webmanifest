@@ -71,5 +71,30 @@
         }
       ]
     }
-  ]
+  ],
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "media",
+          "accept": [
+            "image/*",
+            "video/mp4",
+            "video/quicktime",
+            "video/webm",
+            ".mp4",
+            ".mov",
+            ".webm",
+            ".gif"
+          ]
+        }
+      ]
+    }
+  }
 }

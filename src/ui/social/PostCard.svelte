@@ -6,6 +6,7 @@
   import { t } from '../../lib/i18n/t.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import PostImage from './PostImage.svelte';
+  import PostVideo from './PostVideo.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import BouilleImg from '../../components/BouilleImg.svelte';
   import { parseBouille } from '../../bouille/model';
@@ -116,7 +117,8 @@
       {#if post.title}<p class="topic">✎ {post.title}</p>{/if}
       {#if post.body}<p class="body">{post.body}</p>{/if}
       {#if post.image_path}
-        {#if playing && post.timelapse_path}<PostImage path={post.timelapse_path} width={post.width} height={post.height} alt={post.title} />
+        {#if post.video_path}<PostVideo poster={post.image_path} video={post.video_path} width={post.width} height={post.height} alt={post.title} />
+        {:else if playing && post.timelapse_path}<PostImage path={post.timelapse_path} width={post.width} height={post.height} alt={post.title} />
         {:else}<PostImage path={post.image_path} width={post.width} height={post.height} alt={post.title} />{/if}
       {/if}
       <div class="actions">
