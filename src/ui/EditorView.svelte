@@ -46,6 +46,11 @@
     if (ui !== 'mobile') editor.fitInsets = { top: Math.max(0, coverTop - insets.top), right: 0, bottom: 0, left: 0 };
   });
 
+  // Style Paint : clic droit = couleur 2 (ailleurs, il ouvre la palette radiale)
+  $effect(() => {
+    editor.rightClickColor2 = ui === 'paint';
+  });
+
   // Couleur secondaire (dégradé « vers la couleur 2 »)
   $effect(() => {
     editor.secondaryColor = colorPrefs.secondary;

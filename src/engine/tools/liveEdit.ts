@@ -21,6 +21,11 @@ export class LiveEdit {
     return this.layer !== null;
   }
 
+  /** Calque en cours de modification (null si aucune). */
+  get layerInUse(): Layer | null {
+    return this.layer;
+  }
+
   begin(layer: Layer): void {
     this.snapshot ??= createSurface(this.width, this.height);
     this.snapshot.ctx.clearRect(0, 0, this.width, this.height);

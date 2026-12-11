@@ -2,6 +2,7 @@
 
 Site de dessin : dessin libre, toile partagée en temps réel (jusqu'à 8 joueurs), jeux de dessin à plusieurs,
 et un petit réseau social (comptes, personnage « Bouille », amis, messages, fil, salons publics).
+Pinceaux et formes au niveau de Krita et de Paint : [docs/PINCEAUX.md](docs/PINCEAUX.md).
 Plan de développement : [PLAN.md](PLAN.md).
 
 ## Développement

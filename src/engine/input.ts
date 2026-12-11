@@ -26,6 +26,8 @@ export interface InputHandlers {
   multiTap(fingers: number): void;
   /** Appui long du doigt = pipette ? (désactivable dans les préférences) */
   longPressPick?(): boolean;
+  /** Clic droit de la souris = dessiner avec la couleur 2 (comme dans Paint) ? */
+  secondaryButton?(): boolean;
 }
 
 type Mode = 'idle' | 'stroke' | 'pan' | 'rotate' | 'gesture' | 'wait' | 'pick';
@@ -157,7 +159,8 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
       return;
     }
     const penEraser = isPenEraser(e);
-    if (e.button !== 0 && !penEraser) return;
+    const secondary = e.pointerType === 'mouse' && e.button === 2 && !!h.secondaryButton?.();
+    if (e.button !== 0 && !penEraser && !secondary) return;
     // Alt + clic : pipette temporaire
     if (e.altKey && e.pointerType !== 'touch' && h.canPick()) {
       mode = 'pick';
@@ -165,7 +168,7 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
       h.pick(p);
       return;
     }
-    if (h.strokeStart({ ...p, pressure: pressureOf(e), shift: e.shiftKey, alt: e.altKey, erase: penEraser, ...tiltOf(e) }, e.pointerType)) {
+    if (h.strokeStart({ ...p, pressure: pressureOf(e), shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, erase: penEraser, secondary, t: e.timeStamp, ...tiltOf(e) }, e.pointerType)) {
       mode = 'stroke';
       strokeId = e.pointerId;
       strokeType = e.pointerType;
@@ -200,7 +203,7 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
     } else if (mode === 'stroke' && e.pointerId === strokeId) {
       const events = e.getCoalescedEvents?.() ?? [];
       const list = events.length ? events : [e];
-      h.strokeMove(list.map((ev) => ({ ...local(ev), pressure: pressureOf(ev), shift: e.shiftKey, alt: e.altKey, ...tiltOf(ev) })));
+      h.strokeMove(list.map((ev) => ({ ...local(ev), pressure: pressureOf(ev), shift: e.shiftKey, alt: e.altKey, t: ev.timeStamp, ...tiltOf(ev) })));
     } else if (mode === 'pan') {
       h.view.panBy(p.x - last.x, p.y - last.y);
       last = p;

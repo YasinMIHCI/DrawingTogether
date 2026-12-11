@@ -3,7 +3,7 @@
   import './desktop.css';
   import type { Editor, SelectOptions, ToolId } from '../../engine/editor';
   import { BRUSH_CATEGORIES, BRUSH_PRESETS } from '../../engine/brush/presets';
-  import type { ShapeKind } from '../../engine/tools/shapes';
+  import { SHAPE_KINDS, type ShapeKind } from '../../engine/tools/shapes';
   import { brushPrefs, brushSettings, isCustomBrush } from '../../lib/brushPrefs.svelte';
   import { activePalette, colorPrefs } from '../../lib/colorPrefs.svelte';
   import { desktopPrefs } from '../../lib/desktopPrefs.svelte';
@@ -22,6 +22,8 @@
   import Dropdown from './Dropdown.svelte';
   import AppActions from './AppActions.svelte';
   import ToolOptionsBar from './ToolOptionsBar.svelte';
+  import ShapeIcon from '../common/ShapeIcon.svelte';
+  import { SHAPE_TEXTURES, shapeStyle, textureLabel } from '../shapeParams';
   import ColorPicker from './ColorPicker.svelte';
   import LayersDocker from './LayersDocker.svelte';
   import StudioButtons from './StudioButtons.svelte';
@@ -75,7 +77,6 @@
     { tool: 'eraser', icon: 'eraser' }, { tool: 'eyedropper', icon: 'eyedropper' }, { tool: 'liquify', icon: 'liquify' },
     { tool: 'gradient', icon: 'gradient' },
   ];
-  const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
   const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const sizes = [2, 5, 10, 20];
   const LAYER_MENU = [
@@ -94,6 +95,19 @@
   function setShape(kind: ShapeKind) {
     editor.configure('shape', { kind });
     editor.setTool('shape');
+  }
+  // Paint : « Contour » et « Remplissage » se choisissent séparément (null = aucun)
+  const outlineOf = (o: typeof s.shape) => (shapeStyle(o) === 'fill' ? null : (o.outlineBrush ?? ''));
+  const fillOf = (o: typeof s.shape) => (shapeStyle(o) === 'outline' ? null : (o.fillBrush ?? ''));
+  function setOutline(id: string | null) {
+    const style = shapeStyle(editor.shape);
+    if (id === null) editor.configure('shape', { fill: true, both: false });
+    else editor.configure('shape', { outlineBrush: id, fill: false, both: style !== 'outline' });
+  }
+  function setFill(id: string | null) {
+    const style = shapeStyle(editor.shape);
+    if (id === null) editor.configure('shape', { fill: false, both: false });
+    else editor.configure('shape', { fillBrush: id, fill: style === 'fill', both: style !== 'fill' });
   }
   const swatches = $derived(activePalette().colors.slice(0, 20));
   const needsOptions = $derived(['fill', 'text', 'select', 'transform', 'liquify', 'shape', 'gradient'].includes(s.tool));
@@ -234,16 +248,30 @@
     <!-- Formes -->
     <section>
       <div class="content shapes">
-        {#each shapes as k (k)}
-          <button class="d-ibtn" aria-pressed={s.tool === 'shape' && s.shape.kind === k} onclick={() => setShape(k)} title={t(`shape.${k}`)} aria-label={t(`shape.${k}`)}>
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
-              {#if k === 'line'}<path d="M3 17L17 3" />{:else if k === 'rect'}<rect x="3" y="5" width="14" height="10" />{:else if k === 'ellipse'}<ellipse cx="10" cy="10" rx="7" ry="5" />{:else}<path d="M10 3l7 5-3 9H6L3 8z" />{/if}
-            </svg>
-          </button>
-        {/each}
+        <div class="shape-gallery" role="group" aria-label={t('p.shapes')}>
+          {#each SHAPE_KINDS as k (k)}
+            <button class="d-ibtn" aria-pressed={s.tool === 'shape' && s.shape.kind === k} onclick={() => setShape(k)} title={t(`shape.${k}`)} aria-label={t(`shape.${k}`)}>
+              <ShapeIcon kind={k} size={16} />
+            </button>
+          {/each}
+        </div>
         <div class="stack">
-          <button class="small" class:on={!s.shape.fill} onclick={() => editor.configure('shape', { fill: false })}>{t('p.outline')}</button>
-          <button class="small" class:on={s.shape.fill} onclick={() => editor.configure('shape', { fill: true })}>{t('p.filled')}</button>
+          <Dropdown label={t('p.outline')}>
+            {#snippet button()}<span class="small"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="11" height="11" /></svg>{t('p.outline')} ▾</span>{/snippet}
+            {#snippet children(close)}
+              {#each [null, ...SHAPE_TEXTURES] as id (id ?? 'none')}
+                <button class="d-mitem" onclick={() => (close(), setOutline(id))}><span class="chk">{#if outlineOf(s.shape) === id}<Icon name="check" size={14} />{/if}</span>{id === null ? t('p.noOutline') : textureLabel(id)}</button>
+              {/each}
+            {/snippet}
+          </Dropdown>
+          <Dropdown label={t('p.filled')}>
+            {#snippet button()}<span class="small"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="currentColor" opacity="0.55" /></svg>{t('p.filled')} ▾</span>{/snippet}
+            {#snippet children(close)}
+              {#each [null, ...SHAPE_TEXTURES] as id (id ?? 'none')}
+                <button class="d-mitem" onclick={() => (close(), setFill(id))}><span class="chk">{#if fillOf(s.shape) === id}<Icon name="check" size={14} />{/if}</span>{id === null ? t('p.noFill') : textureLabel(id)}</button>
+              {/each}
+            {/snippet}
+          </Dropdown>
         </div>
       </div>
       <h4>{t('p.shapes')}</h4>
@@ -364,6 +392,9 @@
   .small { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 4px; white-space: nowrap; cursor: pointer; }
   .tools { display: grid; grid-template-columns: repeat(4, 30px); gap: 2px; align-content: center; }
   .shapes { flex-wrap: nowrap; }
+  /* Galerie de formes de Paint : 3 rangées */
+  .shape-gallery { display: grid; grid-template-columns: repeat(8, 24px); grid-auto-rows: 22px; gap: 1px; }
+  .shape-gallery .d-ibtn { width: 24px; height: 22px; min-width: 0; padding: 0; }
   .brushbtn { min-width: 110px; }
   .bp { width: 96px; background: #fff; border-radius: 4px; }
   .gallery { max-height: 60vh; overflow-y: auto; width: 360px; }

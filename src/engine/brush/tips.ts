@@ -4,9 +4,44 @@ import type { TipKind } from './settings';
 
 /** Pointes générées aléatoirement : plusieurs variantes pour éviter la répétition. */
 export const TIP_VARIANTS: Record<TipKind, number> = {
-  round: 1, wet: 1, noise: 4, bristle: 4, splatter: 4,
-  star: 1, heart: 1, sparkle: 1, flower: 1, bubble: 1, leaf: 1,
+  round: 1, square: 1, wet: 1, noise: 4, wax: 4, bristle: 4, splatter: 4,
+  star: 1, heart: 1, sparkle: 1, flower: 1, bubble: 1, leaf: 1, image: 1,
 };
+
+/** Pointes faites à partir d'une image : décodées une fois (data URL → image). */
+const images = new Map<string, HTMLImageElement | 'loading'>();
+let imageListeners: (() => void)[] = [];
+
+/** Prépare l'image d'une pointe ; `onReady` est appelé une fois l'image décodée (aperçus à redessiner). */
+export function loadTipImage(url: string | undefined, onReady?: () => void): boolean {
+  if (!url) return false;
+  const got = images.get(url);
+  if (got && got !== 'loading') return true;
+  if (onReady) imageListeners.push(onReady);
+  if (!got) {
+    images.set(url, 'loading');
+    const img = new Image();
+    img.onload = () => {
+      images.set(url, img);
+      for (const k of [...masks.keys()]) if (k.startsWith('image|')) masks.delete(k);
+      for (const k of [...tinted.keys()]) if (k.startsWith('image|')) tinted.delete(k);
+      const fns = imageListeners;
+      imageListeners = [];
+      for (const fn of fns) fn();
+    };
+    img.onerror = () => images.delete(url);
+    img.src = url;
+  }
+  return false;
+}
+
+/** Identifiant court d'une image de pointe (pour les caches). */
+function imageId(url: string | undefined): string {
+  if (!url) return '-';
+  let h = 2166136261;
+  for (let i = 0; i < url.length; i += 7) h = Math.imul(h ^ url.charCodeAt(i), 16777619);
+  return `${url.length}.${(h >>> 0).toString(36)}`;
+}
 
 const masks = new Map<string, Surface>();
 const tinted = new Map<string, Surface>();
@@ -29,11 +64,62 @@ function star(ctx: CanvasRenderingContext2D, r: number, points: number, inner: n
 }
 
 /** Masque blanc (seul l'alpha compte) de la pointe. */
-function drawMask(ctx: CanvasRenderingContext2D, kind: TipKind, res: number, hardness: number, variant: number): void {
+function drawMask(ctx: CanvasRenderingContext2D, kind: TipKind, res: number, hardness: number, variant: number, image?: string): void {
   const r = res / 2;
   const rand = rng(variant * 7919 + res);
   ctx.fillStyle = '#fff';
   switch (kind) {
+    case 'square': {
+      if (hardness >= 0.99) {
+        ctx.fillRect(0, 0, res, res);
+        break;
+      }
+      // Bord adouci : carrés emboîtés de plus en plus opaques vers le centre
+      const steps = 24;
+      const inner = Math.max(0, hardness);
+      for (let i = 0; i < steps; i++) {
+        const f = i / steps;
+        const half = r * (1 - f * (1 - inner));
+        ctx.globalAlpha = Math.min(1, 1.6 / steps);
+        ctx.fillRect(r - half, r - half, half * 2, half * 2);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillRect(r - r * inner, r - r * inner, r * inner * 2, r * inner * 2);
+      break;
+    }
+    case 'wax': {
+      // Craie grasse : bloc un peu ovale, stries horizontales (le relief du papier accroche la cire)
+      const img = ctx.createImageData(res, res);
+      const rows = Array.from({ length: res }, () => 0.55 + rand() * 0.45);
+      for (let y = 0; y < res; y++) {
+        for (let x = 0; x < res; x++) {
+          const d = Math.hypot((x + 0.5 - r) / r, ((y + 0.5 - r) / r) * 1.15);
+          if (d > 1) continue;
+          const edge = d < 0.75 ? 1 : 1 - (d - 0.75) / 0.25;
+          const keep = rows[y] * edge > 0.35 + rand() * 0.45;
+          const i = (y * res + x) * 4;
+          img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+          img.data[i + 3] = keep ? 255 * (0.65 + rand() * 0.35) : 0;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      break;
+    }
+    case 'image': {
+      const img = image ? images.get(image) : undefined;
+      if (img && img !== 'loading') {
+        // Image carrée : on garde ses proportions, centrée
+        const k = res / Math.max(img.width, img.height);
+        const w = img.width * k;
+        const h = img.height * k;
+        ctx.drawImage(img, (res - w) / 2, (res - h) / 2, w, h);
+      } else {
+        ctx.beginPath();
+        ctx.arc(r, r, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
     case 'round': {
       if (hardness < 0.99) {
         const g = ctx.createRadialGradient(r, r, 0, r, r, r);
@@ -170,42 +256,55 @@ function drawMask(ctx: CanvasRenderingContext2D, kind: TipKind, res: number, har
   }
 }
 
-function tipKey(kind: TipKind, hardness: number, res: number, variant: number): string {
-  const h = kind === 'round' ? Math.round(hardness * 50) / 50 : 0;
-  return `${kind}|${h}|${res}|${variant % TIP_VARIANTS[kind]}`;
+function tipKey(kind: TipKind, hardness: number, res: number, variant: number, image?: string): string {
+  const h = kind === 'round' || kind === 'square' ? Math.round(hardness * 50) / 50 : 0;
+  return `${kind}|${h}|${res}|${variant % TIP_VARIANTS[kind]}|${kind === 'image' ? imageId(image) : ''}`;
 }
 
 /** Masque de la pointe (blanc + alpha). */
-export function getTipMask(kind: TipKind, hardness: number, diameter: number, variant = 0): Surface {
+export function getTipMask(kind: TipKind, hardness: number, diameter: number, variant = 0, image?: string): Surface {
   const res = resolution(diameter);
-  const key = tipKey(kind, hardness, res, variant);
+  const key = tipKey(kind, hardness, res, variant, image);
   let s = masks.get(key);
   if (!s) {
     if (masks.size > 64) masks.clear();
     s = createSurface(res, res);
-    drawMask(s.ctx, kind, res, hardness, variant % TIP_VARIANTS[kind]);
-    masks.set(key, s);
+    drawMask(s.ctx, kind, res, hardness, variant % TIP_VARIANTS[kind], image);
+    if (kind !== 'image' || (image && images.get(image) !== 'loading' && images.has(image))) masks.set(key, s);
   }
   return s;
 }
 
 /** Pointe colorée. */
-export function getTip(kind: TipKind, hardness: number, diameter: number, color: string, variant = 0): Surface {
+export function getTip(kind: TipKind, hardness: number, diameter: number, color: string, variant = 0, image?: string): Surface {
   const res = resolution(diameter);
-  const key = tipKey(kind, hardness, res, variant) + color;
+  const key = tipKey(kind, hardness, res, variant, image) + color;
   let s = tinted.get(key);
   if (!s) {
     if (tinted.size > 96) tinted.clear();
-    const mask = getTipMask(kind, hardness, diameter, variant);
+    const mask = getTipMask(kind, hardness, diameter, variant, image);
     s = createSurface(res, res);
     s.ctx.drawImage(mask.canvas, 0, 0);
     s.ctx.globalCompositeOperation = 'source-in';
     s.ctx.fillStyle = color;
     s.ctx.fillRect(0, 0, res, res);
     s.ctx.globalCompositeOperation = 'source-over';
-    tinted.set(key, s);
+    if (kind !== 'image' || masks.has(tipKey(kind, hardness, res, variant, image))) tinted.set(key, s);
   }
   return s;
+}
+
+/** Pointe colorée d'une couleur qui change à chaque tampon : coloriée dans une surface de travail (pas de cache). */
+export function tintInto(target: Surface, mask: Surface, color: string): Surface {
+  const res = mask.canvas.width;
+  const ctx = target.ctx;
+  ctx.globalCompositeOperation = 'copy';
+  ctx.drawImage(mask.canvas, 0, 0);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, res, res);
+  ctx.globalCompositeOperation = 'source-over';
+  return target;
 }
 
 /** Dessine une pointe centrée en (x, y), tournée et aplatie. */
@@ -217,15 +316,48 @@ export function drawTip(
   size: number,
   angle: number,
   roundness: number,
+  flip = false,
 ): void {
-  if (angle === 0 && roundness >= 1) {
+  if (angle === 0 && roundness >= 1 && !flip) {
     ctx.drawImage(tip.canvas, x - size / 2, y - size / 2, size, size);
     return;
   }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.scale(1, Math.max(0.05, roundness));
+  ctx.scale(flip ? -1 : 1, Math.max(0.05, roundness));
   ctx.drawImage(tip.canvas, -size / 2, -size / 2, size, size);
   ctx.restore();
+}
+
+/** Côté maximal d'une pointe faite à partir d'une image. */
+export const TIP_IMAGE_MAX = 256;
+
+/**
+ * Pointe faite à partir d'une image (calque, sélection, fichier) : ce qui est foncé et opaque devient la pointe,
+ * le blanc et le transparent n'impriment pas (comme « Définir une forme prédéfinie » de Photoshop ou la pointe
+ * « Presse-papiers » de Krita). Renvoie une image carrée en PNG (data URL), ou null si l'image est vide.
+ */
+export function tipFromImage(src: CanvasImageSource, sw: number, sh: number): string | null {
+  if (sw < 1 || sh < 1) return null;
+  const k = Math.min(1, TIP_IMAGE_MAX / Math.max(sw, sh));
+  const side = Math.max(1, Math.round(Math.max(sw, sh) * k));
+  const s = createSurface(side, side);
+  const w = Math.round(sw * k);
+  const h = Math.round(sh * k);
+  s.ctx.imageSmoothingQuality = 'high';
+  s.ctx.drawImage(src, 0, 0, sw, sh, Math.round((side - w) / 2), Math.round((side - h) / 2), w, h);
+  const img = s.ctx.getImageData(0, 0, side, side);
+  const d = img.data;
+  let any = false;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+    const a = (d[i + 3] / 255) * (1 - lum);
+    d[i] = d[i + 1] = d[i + 2] = 255;
+    d[i + 3] = Math.round(a * 255);
+    if (d[i + 3] > 8) any = true;
+  }
+  if (!any) return null;
+  s.ctx.putImageData(img, 0, 0);
+  return s.canvas.toDataURL('image/png');
 }

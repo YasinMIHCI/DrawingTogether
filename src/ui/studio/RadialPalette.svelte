@@ -36,7 +36,7 @@
     lastPointer = e.pointerType;
   }
   function onContextMenu(e: MouseEvent) {
-    if (!(e.target instanceof HTMLCanvasElement) || lastPointer !== 'mouse') return;
+    if (!(e.target instanceof HTMLCanvasElement) || lastPointer !== 'mouse' || editor.rightClickPaints) return;
     e.preventDefault();
     const m = R + 8;
     at = { x: Math.max(m, Math.min(innerWidth - m, e.clientX)), y: Math.max(m, Math.min(innerHeight - m, e.clientY)) };

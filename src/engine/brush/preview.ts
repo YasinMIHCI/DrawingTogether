@@ -12,7 +12,7 @@ export function renderBrushPreview(target: HTMLCanvasElement, settings: BrushSet
   const out = target.getContext('2d');
   if (!out || !w || !h) return;
   const layer = new Layer(w, h, 0);
-  const direct = settings.mode === 'smudge' || settings.mode === 'blur';
+  const direct = settings.mode === 'smudge' || settings.mode === 'blur' || settings.mode === 'clone';
   if (direct || settings.mode === 'erase') {
     const bands = ['#e85d4a', '#f5c542', '#3aa3d9', '#7bc96f'];
     bands.forEach((c, i) => {
@@ -22,6 +22,9 @@ export function renderBrushPreview(target: HTMLCanvasElement, settings: BrushSet
   }
   const s: BrushSettings = { ...settings, smoothing: 0, size: Math.max(2, Math.min(settings.size * (h / 90), h * 0.42)) };
   const stroke = new StrokeRenderer(w, h);
+  // Tampon : recopie les bandes un peu plus loin
+  if (settings.mode === 'clone') stroke.cloneOffset = { x: -w * 0.18, y: 0 };
+  stroke.secondary = '#3aa3d9';
   const N = 80;
   const at = (i: number) => {
     const t = i / N;

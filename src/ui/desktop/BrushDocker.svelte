@@ -2,8 +2,7 @@
   import { untrack } from 'svelte';
   import type { Editor } from '../../engine/editor';
   import { BRUSH_CATEGORIES, BRUSH_PRESETS, getPreset } from '../../engine/brush/presets';
-  import type { AngleMode, BrushMode, BrushSettings, TipKind } from '../../engine/brush/settings';
-  import { TIP_VARIANTS } from '../../engine/brush/tips';
+  import type { BrushSettings } from '../../engine/brush/settings';
   import {
     brushPrefs, brushSettings, createCustomBrush, deleteCustomBrush, isCustomBrush, renameCustomBrush, resetBrush,
   } from '../../lib/brushPrefs.svelte';
@@ -11,9 +10,8 @@
   import type { Key } from '../../lib/i18n/i18n.svelte';
   import Icon from '../common/Icon.svelte';
   import BrushPreview from '../common/BrushPreview.svelte';
-  import { BRUSH_SLIDERS } from '../brushParams';
+  import BrushSettingsForm from '../common/BrushSettingsForm.svelte';
   import { selectBrush, tweakActiveBrush } from '../brushActions';
-  import DSlider from './DSlider.svelte';
 
   let { editor, tick }: { editor: Editor; tick: number } = $props();
   type Cat = (typeof BRUSH_CATEGORIES)[number] | 'custom';
@@ -34,10 +32,6 @@
     category = 'custom';
     selectBrush(editor, which, id);
   }
-  const pct = (v: number) => Math.round(v * 100);
-  const tips = Object.keys(TIP_VARIANTS) as TipKind[];
-  const modes: BrushMode[] = ['paint', 'erase', 'smudge', 'blur'];
-  const angleModes: AngleMode[] = ['fixed', 'direction', 'random', 'tilt'];
 </script>
 
 <div class="bd">
@@ -68,24 +62,7 @@
       <label class="row"><span class="d-label">{t('brush.name')}</span>
         <input type="text" value={nameOf(selectedId)} oninput={(e) => renameCustomBrush(selectedId, e.currentTarget.value)} /></label>
     {/if}
-    <div class="row">
-      <select value={current.tip} onchange={(e) => tweak({ tip: e.currentTarget.value as TipKind })} aria-label={t('brush.tip')}>
-        {#each tips as k (k)}<option value={k}>{t('brush.tip')} : {t(`tip.${k}`)}</option>{/each}
-      </select>
-      <select value={current.mode} onchange={(e) => tweak({ mode: e.currentTarget.value as BrushMode })} aria-label={t('brush.mode')}>
-        {#each modes as m (m)}<option value={m}>{t(`mode.${m}`)}</option>{/each}
-      </select>
-    </div>
-    <select value={current.angleMode} onchange={(e) => tweak({ angleMode: e.currentTarget.value as AngleMode })} aria-label={t('brush.angleMode')}>
-      {#each angleModes as m (m)}<option value={m}>{t('brush.angleMode')} : {t(`angleMode.${m}`)}</option>{/each}
-    </select>
-    {#each BRUSH_SLIDERS.filter((sl) => !sl.when || sl.when(current)) as sl (sl.key)}
-      {@const v = current[sl.key] as number}
-      <DSlider label={t(sl.label)} value={sl.pct ? pct(v) : v} min={sl.pct ? sl.min * 100 : sl.min} max={sl.pct ? sl.max * 100 : sl.max}
-        step={sl.pct ? 1 : sl.step} width={90}
-        onchange={(x) => tweak({ [sl.key]: sl.pct ? x / 100 : x } as Partial<BrushSettings>)} />
-    {/each}
-    <label class="row"><input type="checkbox" checked={current.pressureOpacity} onchange={(e) => tweak({ pressureOpacity: e.currentTarget.checked })} /> {t('brush.pressureOpacity')}</label>
+    <BrushSettingsForm {editor} settings={current} {tweak} variant="desktop" />
   </details>
 </div>
 

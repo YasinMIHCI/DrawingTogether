@@ -1,10 +1,22 @@
-/** Forme de la pointe du pinceau. */
-export type TipKind =
-  | 'round' | 'wet' | 'noise' | 'bristle' | 'splatter'
-  | 'star' | 'heart' | 'sparkle' | 'flower' | 'bubble' | 'leaf';
+import type { BlendMode } from '../layers';
 
-/** paint = peindre, erase = gommer, smudge = étaler les couleurs, blur = flouter. */
-export type BrushMode = 'paint' | 'erase' | 'smudge' | 'blur';
+/** Forme de la pointe du pinceau (`image` : pointe faite à partir d'une image, voir `tipImage`). */
+export type TipKind =
+  | 'round' | 'square' | 'wet' | 'noise' | 'wax' | 'bristle' | 'splatter'
+  | 'star' | 'heart' | 'sparkle' | 'flower' | 'bubble' | 'leaf' | 'image';
+
+/**
+ * paint = peindre, erase = gommer, smudge = étaler les couleurs, blur = flouter,
+ * sketch = croquis (fils tendus vers les traits voisins, moteur « Croquis » de Krita),
+ * clone = tampon de duplication (recopie une autre zone du calque).
+ */
+export type BrushMode = 'paint' | 'erase' | 'smudge' | 'blur' | 'sketch' | 'clone';
+
+/** Texture du papier (grain) : papier, toile, rugueux, hachures, trame de points. */
+export type GrainKind = 'paper' | 'canvas' | 'rough' | 'lines' | 'dots';
+
+/** smooth = lissage (le trait suit en retard), rope = corde (le trait ne bouge que quand on tire au-delà du rayon). */
+export type StabilizerKind = 'smooth' | 'rope';
 
 /** fixed = angle fixe, direction = suit le trait, random = au hasard, tilt = suit la direction où penche le stylet */
 export type AngleMode = 'fixed' | 'direction' | 'random' | 'tilt';
@@ -56,6 +68,45 @@ export interface BrushSettings {
   strength: number;
   pickup: number;
   colorMix: number;
+
+  // ----- Options ajoutées pour rejoindre Krita et Paint -----
+  /** Mode de fusion du trait avec le calque (produit, superposition, couleur…). */
+  blend: BlendMode;
+  /** Accumulation : le trait se repeint sur lui-même au-delà de l'opacité (Krita « Construction » ; sinon « Lavis »). */
+  buildUp: boolean;
+  /** Variation de la couleur à chaque tampon : teinte (fraction du tour), saturation, luminosité (0 à 1). */
+  hueJitter: number;
+  satJitter: number;
+  lightJitter: number;
+  /** Variation tirée une seule fois par trait (chaque trait d'une couleur un peu différente). */
+  jitterPerStroke: boolean;
+  /** Plus on appuie, plus la couleur 2 se mêle à la couleur 1 (0 à 1). */
+  pressureMix: number;
+  /** Passe de la couleur 1 à la couleur 2 et revient, le long du trait (longueur en diamètres, 0 = non). */
+  colorCycle: number;
+  /** Vitesse du geste : trait plus fin (négatif) ou plus épais (positif) quand on va vite, −1 à 1. Pareil pour l'opacité. */
+  speedSize: number;
+  speedOpacity: number;
+  /** Peinture qui s'épuise (huile, aquarelle de Paint) : longueur du trait en diamètres avant de n'avoir plus rien (0 = non). */
+  fade: number;
+  /** L'épuisement affine aussi le trait. */
+  fadeSize: boolean;
+  /** Début et fin affinés aussi au stylet (sinon seulement à la souris et au doigt). */
+  taperPen: boolean;
+  /** Pointe retournée au hasard (miroir) à chaque tampon : moins de répétition. */
+  flip: boolean;
+  /** Aérographe : la peinture continue de sortir quand on reste immobile (tampons par seconde, 0 = non). */
+  airbrush: number;
+  /** Pixel net, sans anticrénelage (crayon de Paint, pixel art). */
+  aliased: boolean;
+  stabilizer: StabilizerKind;
+  /** Rayon de la corde, en pixels de l'écran. */
+  rope: number;
+  grainKind: GrainKind;
+  /** Croquis : épaisseur des fils (pixels) */
+  lineWidth: number;
+  /** Pointe faite à partir d'une image (PNG en data URL, blanc + alpha), quand `tip` vaut « image ». */
+  tipImage?: string;
 }
 
 export const BASE_BRUSH: BrushSettings = {
@@ -88,6 +139,26 @@ export const BASE_BRUSH: BrushSettings = {
   strength: 0.6,
   pickup: 0.5,
   colorMix: 0,
+  blend: 'normal',
+  buildUp: false,
+  hueJitter: 0,
+  satJitter: 0,
+  lightJitter: 0,
+  jitterPerStroke: false,
+  pressureMix: 0,
+  colorCycle: 0,
+  speedSize: 0,
+  speedOpacity: 0,
+  fade: 0,
+  fadeSize: false,
+  taperPen: false,
+  flip: false,
+  airbrush: 0,
+  aliased: false,
+  stabilizer: 'smooth',
+  rope: 30,
+  grainKind: 'paper',
+  lineWidth: 1,
 };
 
 /** Compatibilité : pinceau par défaut = plume fine. */

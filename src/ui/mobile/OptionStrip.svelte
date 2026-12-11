@@ -1,13 +1,15 @@
 <script lang="ts">
   import type { Editor, SelectOptions } from '../../engine/editor';
   import type { SelectMode } from '../../engine/selection';
-  import type { ShapeKind } from '../../engine/tools/shapes';
+  import { SHAPE_KINDS } from '../../engine/tools/shapes';
   import type { LiquifyMode } from '../../engine/tools/liquify';
   import { TEXT_FONTS } from '../../engine/tools/text';
   import { brushPrefs, brushSettings, setBrushOverride } from '../../lib/brushPrefs.svelte';
   import { t } from '../../lib/i18n/t.svelte';
   import Icon from '../common/Icon.svelte';
   import MSlider from './MSlider.svelte';
+  import ShapeIcon from '../common/ShapeIcon.svelte';
+  import { SHAPE_STYLES, SHAPE_TEXTURES, setShapeStyle, shapeStyle, styleLabel, textureLabel } from '../shapeParams';
   import { openDialog } from '../studio/studio.svelte';
   import { CHECKER, formatSize, posToSize, sizeToPos } from './sliders';
 
@@ -39,7 +41,6 @@
     setBrushOverride(id, patch);
     editor.setBrush(brushSettings(id), which);
   }
-  const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
   const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const selModes: SelectMode[] = ['replace', 'add', 'subtract', 'intersect'];
   const liqModes: LiquifyMode[] = ['push', 'twirlRight', 'twirlLeft', 'pinch', 'expand'];
@@ -54,6 +55,10 @@
       <span class="lbl"><Icon name="symmetry" size={16} /> {t('sym.title')}</span>
       <button aria-pressed={s.sym.x} onclick={() => editor.configure('symmetry', { x: !s.sym.x })} title={t('sym.x')}>↔ {t('sym.short.x')}</button>
       <button aria-pressed={s.sym.y} onclick={() => editor.configure('symmetry', { y: !s.sym.y })} title={t('sym.y')}>↕ {t('sym.short.y')}</button>
+      <label class="radial" title={t('sym.radialHint')}>✳
+        <select aria-label={t('sym.radial')} value={String(s.sym.radial ?? 1)} onchange={(e) => editor.configure('symmetry', { radial: +e.currentTarget.value })}>
+          {#each [1, 2, 3, 4, 5, 6, 8, 10, 12, 16] as n (n)}<option value={String(n)}>{n === 1 ? t('sym.radialOff') : n}</option>{/each}
+        </select></label>
     </div>
   {:else if s.tool === 'fill'}
     <p class="lbl">{t('fill.tolerance')}</p>
@@ -66,16 +71,39 @@
   {:else if s.tool === 'eyedropper'}
     <p class="m-hint">{t('m.eyedropperHint')}</p>
   {:else if s.tool === 'shape'}
-    <div class="m-seg">
-      {#each shapes as k (k)}
-        <button aria-pressed={s.shape.kind === k} onclick={() => editor.configure('shape', { kind: k })}>{t(`shape.${k}`)}</button>
+    <div class="m-seg scroll shapes" role="group" aria-label={t('shape.kind')}>
+      {#each SHAPE_KINDS as k (k)}
+        <button aria-pressed={s.shape.kind === k} onclick={() => editor.configure('shape', { kind: k })} title={t(`shape.${k}`)} aria-label={t(`shape.${k}`)}><ShapeIcon kind={k} /></button>
       {/each}
-      <button aria-pressed={s.shape.fill} onclick={() => editor.configure('shape', { fill: !s.shape.fill })}>{t('shape.fill')}</button>
+    </div>
+    {#if s.shape.kind !== 'line' && s.shape.kind !== 'curve'}
+      <div class="m-seg">
+        {#each SHAPE_STYLES as st (st)}
+          <button aria-pressed={shapeStyle(s.shape) === st} onclick={() => setShapeStyle(editor, st)}>{styleLabel(st)}</button>
+        {/each}
+      </div>
+    {/if}
+    <div class="m-row tex">
+      {#if shapeStyle(s.shape) !== 'fill' || s.shape.kind === 'line' || s.shape.kind === 'curve'}
+        <label>{t('shape.outlineTex')}
+          <select value={s.shape.outlineBrush ?? ''} onchange={(e) => editor.configure('shape', { outlineBrush: e.currentTarget.value })}>
+            {#each SHAPE_TEXTURES as id (id)}<option value={id}>{textureLabel(id)}</option>{/each}
+          </select></label>
+      {/if}
+      {#if shapeStyle(s.shape) !== 'outline' && s.shape.kind !== 'line' && s.shape.kind !== 'curve'}
+        <label>{t('shape.fillTex')}
+          <select value={s.shape.fillBrush ?? ''} onchange={(e) => editor.configure('shape', { fillBrush: e.currentTarget.value })}>
+            {#each SHAPE_TEXTURES as id (id)}<option value={id}>{textureLabel(id)}</option>{/each}
+          </select></label>
+      {/if}
     </div>
     <MSlider label={t('shape.width')} value={s.shape.width} min={1} max={100} onchange={(v) => editor.configure('shape', { width: Math.round(v) })} />
     {#if s.shape.kind === 'polygon'}
       <div class="m-row"><p class="m-hint grow">{t('shape.polygonHint')}</p>
         <button class="m-pill-btn primary" onclick={() => editor.finishPolygon(true)}>{t('shape.polygonDone')}</button></div>
+    {:else if s.shape.kind === 'curve'}
+      <div class="m-row"><p class="m-hint grow">{t('shape.curveHint')}</p>
+        <button class="m-pill-btn primary" onclick={() => editor.finishCurve(true)}>{t('shape.curveDone')}</button></div>
     {/if}
   {:else if s.tool === 'text'}
     <p class="m-hint">{t('text.hint')}</p>
@@ -158,4 +186,8 @@
   .sym { align-items: center; flex-wrap: nowrap; }
   .sym .lbl { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
+  .shapes button { padding: 0 8px; display: inline-flex; align-items: center; }
+  .tex { gap: 10px; flex-wrap: wrap; }
+  .tex label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem; }
+  .radial { display: inline-flex; align-items: center; gap: 4px; }
 </style>

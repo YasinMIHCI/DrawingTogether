@@ -5,8 +5,9 @@ import { DrawingDocument, type Layer, type LayerGroup, type LayerProps } from '.
 import { AddLayer, CompoundCommand, FlattenImage, groupSnapshot, MergeDown, MoveLayer, PixelPatch, RemoveLayer, SetGroups, SetLayerProps } from './commands';
 import { ViewTransform } from './view';
 import { StrokeRenderer } from './brush/stroke';
-import { DEFAULT_BRUSH, type BrushSettings } from './brush/settings';
+import { BASE_BRUSH, DEFAULT_BRUSH, type BrushSettings } from './brush/settings';
 import { getPreset } from './brush/presets';
+import { tipFromImage } from './brush/tips';
 import type { InputPoint } from './brush/sampler';
 import { attachInput } from './input';
 import { render, renderComposite } from './renderer';
@@ -17,7 +18,7 @@ import { rgbToHex, hexToRgb } from './color';
 import type { Point } from './geometry';
 import { dilate, floodMask, maskBounds } from './tools/fill';
 import { LiveEdit } from './tools/liveEdit';
-import { constrain, drawShape, shapeBounds, type ShapeOptions } from './tools/shapes';
+import { constrain, drawShape, hatchPath, paintPaths, shapeBounds, shapeHull, shapeParts, shapePaths, type ShapeOptions, type ShapePath } from './tools/shapes';
 import { drawText, measureText, type TextOptions } from './tools/text';
 import { combineMasks, polygonMask, rasterMask, Selection, SelectionChange, type SelectMode } from './selection';
 import { contentBounds, TransformController } from './tools/transformController';
@@ -28,7 +29,7 @@ import { loadProject, type ProjectData } from './project';
 
 
 export type ToolId = 'brush' | 'eraser' | 'fill' | 'eyedropper' | 'shape' | 'text' | 'select' | 'transform' | 'liquify' | 'gradient';
-export type Notice = 'layerLocked' | 'layerHidden' | 'transformEmpty' | 'notYourLayer' | 'sharedLayers' | 'smartEmpty' | null;
+export type Notice = 'layerLocked' | 'layerHidden' | 'transformEmpty' | 'notYourLayer' | 'sharedLayers' | 'smartEmpty' | 'cloneNoSource' | 'clonePick' | 'curveBend' | null;
 
 export interface FillOptions {
   /** 0 à 255 */
@@ -97,8 +98,30 @@ export class Editor {
   gradient: GradientOptions = { kind: 'linear', toTransparent: true, opacity: 1 };
   /** Couleur secondaire (dégradé « vers la couleur 2 »), tenue à jour par l'interface. */
   secondaryColor = '#ffffff';
-  /** Dessin symétrique (pinceau, gomme) : miroir gauche-droite (`x`) et/ou haut-bas (`y`). */
-  symmetry = { x: false, y: false };
+  /**
+   * Dessin symétrique (pinceau, gomme) : miroir gauche-droite (`x`) et/ou haut-bas (`y`),
+   * et `radial` copies tournées autour du centre (1 = aucune ; avec un miroir : flocon).
+   */
+  symmetry = { x: false, y: false, radial: 1 };
+  /** Clic droit de la souris = peindre avec la couleur 2 (interface « Style Paint »). */
+  rightClickColor2 = false;
+  /** Style Paint : le clic droit peint avec la couleur 2 (pinceau, formes, remplissage). */
+  get rightClickPaints() {
+    return this.rightClickColor2 && (this.tool === 'brush' || this.tool === 'shape' || this.tool === 'fill');
+  }
+  /** Tampon de duplication : point source choisi (Ctrl+clic), et décalage source − pinceau une fois le premier trait commencé. */
+  cloneSource: Point | null = null;
+  private cloneOffset: { x: number; y: number } | null = null;
+  /** Prochaine touche = choix de la source du tampon (bouton « Choisir la source », sans clavier). */
+  private clonePick = false;
+  private airTimer: ReturnType<typeof setInterval> | undefined;
+  /** Dernier point du trait en cours, puis du trait précédent (Maj+clic : ligne droite depuis là). */
+  private lastBrushPoint: InputPoint | null = null;
+  private lastStrokeEnd: InputPoint | null = null;
+  /** Couleur du geste en cours : couleur 1, ou couleur 2 au clic droit (style Paint). */
+  private gestureColor = '#000000';
+  /** Fond des formes « contour + fond » : couleur 2 (couleur 1 au clic droit, comme dans Paint). */
+  private gestureColor2 = '#ffffff';
   /** Grille d'affichage (n'apparaît pas dans le dessin). */
   grid = { on: false, size: 100 };
   selection: Selection;
@@ -119,6 +142,11 @@ export class Editor {
   private stroke: StrokeRenderer;
   private live: LiveEdit;
   private shapeStart: Point | null = null;
+  private shapeEnd: Point | null = null;
+  /** Masque de la forme pour le fond hachuré au pinceau. */
+  private shapeMask: Surface | null = null;
+  /** Courbe de Paint : la ligne est posée (étape 1), puis on la courbe deux fois (étapes 1 et 2). */
+  private curve: { a: Point; b: Point; c1: Point; c2: Point; stage: 1 | 2; color: string; color2: string } | null = null;
   private gradLine: { a: Point; b: Point } | null = null;
   private poly: Point[] = [];
   private polyFloat: Point | null = null;
@@ -386,6 +414,7 @@ export class Editor {
       },
       multiTap: (n) => this.runGesture(n === 2 ? this.gestures.tap2 : n === 3 ? this.gestures.tap3 : n === 4 ? this.gestures.tap4 : 'none'),
       longPressPick: () => this.gestures.longPress,
+      secondaryButton: () => this.rightClickPaints,
     });
 
     // Animation des « fourmis » autour de la sélection
@@ -525,14 +554,47 @@ export class Editor {
     const p = this.toDocPoint(screen);
     const tool: ToolId = screen.erase ? 'eraser' : this.tool;
     this.gestureTool = tool;
+    this.gestureColor = screen.secondary ? this.secondaryColor : this.color;
+    this.gestureColor2 = screen.secondary ? this.color : this.secondaryColor;
     switch (tool) {
       case 'brush':
       case 'eraser': {
+        const settings = tool === 'eraser' ? this.eraser : this.brush;
+        // Tampon de duplication : Ctrl+clic (ou le bouton « Choisir la source ») désigne la zone à recopier
+        if (settings.mode === 'clone' && (screen.ctrl || this.clonePick)) {
+          this.setCloneSource(p);
+          return false;
+        }
+        if (settings.mode === 'clone' && !this.cloneSource) {
+          this.notice = 'cloneNoSource';
+          this.changed();
+          return false;
+        }
         const layer = this.editableLayer();
         if (!layer) return false;
+        if (settings.mode === 'clone') this.cloneOffset ??= { x: this.cloneSource!.x - p.x, y: this.cloneSource!.y - p.y };
         this.stroke.symmetry = { ...this.symmetry };
-        this.stroke.begin(layer, tool === 'eraser' ? this.eraser : this.brush, this.color, p, pointerType !== 'pen', this.selection.canvas);
+        this.stroke.secondary = this.secondaryColor;
+        this.stroke.zoom = this.view.zoom;
+        this.stroke.cloneOffset = this.cloneOffset;
+        const color = this.gestureColor;
+        // Maj+clic : ligne droite depuis la fin du trait précédent
+        const from = screen.shift && this.lastStrokeEnd && settings.mode !== 'clone' ? { ...this.lastStrokeEnd, pressure: p.pressure, t: p.t } : null;
+        this.stroke.begin(layer, settings, color, from ?? p, pointerType !== 'pen', this.selection.canvas);
+        if (from) {
+          this.emitStroke(from);
+          this.stroke.add([p]);
+        }
         this.emitStroke(p);
+        this.lastBrushPoint = p;
+        // Aérographe : la peinture continue de sortir quand le pinceau reste immobile
+        clearInterval(this.airTimer);
+        if (settings.airbrush > 0) {
+          this.airTimer = setInterval(() => {
+            this.stroke.hold();
+            this.requestRender();
+          }, Math.max(16, 1000 / settings.airbrush));
+        }
         this.requestRender();
         return true;
       }
@@ -561,6 +623,8 @@ export class Editor {
           }
           this.polyFloat = this.constrainPoly(p, screen.shift);
           this.drawPolygon(false);
+        } else if (this.curve) {
+          this.bendCurve(p);
         } else {
           this.live.begin(layer);
           this.shapeStart = p;
@@ -608,6 +672,7 @@ export class Editor {
           const pts = points.map((p) => this.toDocPoint(p));
           this.stroke.add(pts);
           for (const p of pts) this.emitStroke(p);
+          this.lastBrushPoint = pts[pts.length - 1] ?? this.lastBrushPoint;
         }
         this.requestRender();
         break;
@@ -621,6 +686,8 @@ export class Editor {
         if (this.shape.kind === 'polygon') {
           this.polyFloat = this.constrainPoly(this.toDocPoint(last), last.shift);
           this.drawPolygon(false);
+        } else if (this.curve) {
+          this.bendCurve(this.toDocPoint(last));
         } else {
           this.drawShapePreview(this.toDocPoint(last), !!last.shift);
         }
@@ -651,17 +718,31 @@ export class Editor {
     switch (this.gestureTool) {
       case 'brush':
       case 'eraser': {
+        clearInterval(this.airTimer);
         const cmd = this.stroke.end();
         this.emitStroke(null);
+        this.lastStrokeEnd = this.lastBrushPoint;
         if (cmd) this.history.push(cmd);
         this.changed();
         break;
       }
       case 'shape':
         if (this.shape.kind === 'polygon') this.polygonVertex();
-        else {
-          this.shapeStart = null;
-          this.pushCommand(this.live.commit('shape'));
+        else if (this.curve) {
+          if (this.curve.stage === 1) this.curve.stage = 2;
+          else this.finishCurve(true);
+        } else if (this.shapeStart && this.shapeEnd) {
+          const [a, b] = [this.shapeStart, this.shapeEnd];
+          this.shapeStart = this.shapeEnd = null;
+          if (this.shape.kind === 'curve') {
+            // Ligne posée : il reste à la courber (ou Entrée pour la garder droite)
+            if (this.view.zoom * Math.hypot(b.x - a.x, b.y - a.y) < 3) this.live.cancel();
+            else {
+              this.curve = { a, b, c1: a, c2: b, stage: 1, color: this.gestureColor, color2: this.gestureColor2 };
+              this.notice = 'curveBend';
+            }
+            this.changed();
+          } else this.commitShape([a, b]);
         }
         break;
       case 'select':
@@ -681,6 +762,7 @@ export class Editor {
   }
 
   private pointerCancel(): void {
+    clearInterval(this.airTimer);
     if (this.stroke.active) {
       this.stroke.cancel();
       this.emitStroke(null);
@@ -692,11 +774,50 @@ export class Editor {
     }
     this.selectDraft = null;
     this.transform.pointerUp();
-    if (this.tool === 'shape' && this.shape.kind !== 'polygon') {
-      this.shapeStart = null;
+    if (this.tool === 'shape' && this.shape.kind !== 'polygon' && this.shapeStart) {
+      this.shapeStart = this.shapeEnd = null;
       this.live.cancel();
     }
     this.changed();
+  }
+
+  /**
+   * Pointe de pinceau faite à partir du dessin : la sélection, sinon tout le contenu du calque actif.
+   * Renvoie l'image de la pointe (data URL), ou null si la zone est vide.
+   */
+  tipFromLayer(): string | null {
+    const layer = this.doc.active;
+    const r = this.selection.bounds ?? contentBounds(layer, this.doc.width, this.doc.height);
+    if (!r) return null;
+    let src: HTMLCanvasElement = layer.surface.canvas;
+    if (this.selection.canvas) {
+      // Seulement ce qui est dans la sélection
+      const tmp = createSurface(r.w, r.h);
+      tmp.ctx.drawImage(layer.surface.canvas, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+      tmp.ctx.globalCompositeOperation = 'destination-in';
+      tmp.ctx.drawImage(this.selection.canvas, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+      return tipFromImage(tmp.canvas, r.w, r.h);
+    }
+    const tmp = createSurface(r.w, r.h);
+    tmp.ctx.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    src = tmp.canvas;
+    return tipFromImage(src, r.w, r.h);
+  }
+
+  /** Tampon de duplication : la prochaine touche sur la toile choisit la zone à recopier. */
+  armCloneSource(): void {
+    this.clonePick = true;
+    this.notice = 'clonePick';
+    this.changed();
+  }
+
+  private setCloneSource(p: Point): void {
+    this.cloneSource = { x: p.x, y: p.y };
+    this.cloneOffset = null;
+    this.clonePick = false;
+    if (this.notice === 'clonePick' || this.notice === 'cloneNoSource') this.notice = null;
+    this.changed();
+    this.requestRender();
   }
 
   private hover(p: Point | null): void {
@@ -726,6 +847,7 @@ export class Editor {
     }
     if (e.key === 'Enter' || e.key === 'Escape') {
       if (this.poly.length) this.finishPolygon(e.key === 'Enter');
+      else if (this.curve) this.finishCurve(e.key === 'Enter');
       else if (this.transform.active) this.finishTransform(e.key === 'Enter');
       else return false;
       return true;
@@ -742,7 +864,7 @@ export class Editor {
   }
 
   private toDocPoint(p: InputPoint): InputPoint {
-    const d: InputPoint = { ...this.view.toDoc(p), pressure: p.pressure, shift: p.shift };
+    const d: InputPoint = { ...this.view.toDoc(p), pressure: p.pressure, shift: p.shift, ctrl: p.ctrl, secondary: p.secondary, t: p.t };
     if (p.tilt !== undefined) {
       // Direction du stylet ramenée dans le repère du document (vue pivotée ou retournée)
       const a = (p.azimuth ?? 0) - this.view.rotation;
@@ -804,7 +926,7 @@ export class Editor {
 
     const patch = createSurface(r.w, r.h);
     const img = patch.ctx.createImageData(r.w, r.h);
-    const [cr, cg, cb] = hexToRgb(this.color);
+    const [cr, cg, cb] = hexToRgb(this.gestureColor);
     for (let y = 0; y < r.h; y++) {
       for (let x = 0; x < r.w; x++) {
         if (!mask[(r.y + y) * w + r.x + x]) continue;
@@ -870,8 +992,132 @@ export class Editor {
     if (!this.shapeStart) return;
     const a = this.shapeStart;
     const b = shift ? constrain(this.shape.kind, a, to) : to;
-    this.live.update(shapeBounds([a, b], this.shape.width), (ctx) => drawShape(ctx, this.shape, [a, b], this.color), this.selection.canvas);
+    this.shapeEnd = b;
+    this.previewShape([a, b], true, this.gestureColor, this.gestureColor2);
+  }
+
+  private previewShape(points: Point[], closed: boolean, color: string, color2: string): void {
+    const opts = this.shape;
+    this.live.update(
+      shapeBounds(shapeHull(opts.kind, points), opts.width),
+      (ctx) => drawShape(ctx, opts, points, color, closed, color2),
+      this.selection.canvas,
+    );
     this.requestRender();
+  }
+
+  /** Courbe : la touche tire la ligne (1re fois : les deux poignées, 2e fois : la seconde). */
+  private bendCurve(p: Point): void {
+    const c = this.curve;
+    if (!c) return;
+    if (c.stage === 1) c.c1 = c.c2 = p;
+    else c.c2 = p;
+    this.previewShape([c.a, c.b, c.c1, c.c2], true, c.color, c.color2);
+  }
+
+  /** Termine la courbe (commit = l'enregistrer, sinon l'abandonner). */
+  finishCurve(commit: boolean): void {
+    const c = this.curve;
+    if (!c) return;
+    this.curve = null;
+    if (this.notice === 'curveBend') this.notice = null;
+    if (commit) {
+      this.gestureColor = c.color;
+      this.gestureColor2 = c.color2;
+      this.commitShape([c.a, c.b, c.c1, c.c2]);
+    } else {
+      this.live.cancel();
+      this.changed();
+    }
+  }
+
+  /**
+   * Enregistre la forme en cours d'aperçu. Contour ou fond « texturés » (crayon gras, huile… ou le pinceau
+   * actuel) : ils sont repeints avec ce pinceau, le fond en hachures limitées à la forme. Une seule étape d'annulation.
+   */
+  private commitShape(points: Point[], closed = true): void {
+    const opts = this.shape;
+    const parts = shapeParts(opts, closed);
+    const outlineBrush = parts.outline ? this.shapeBrush(opts.outlineBrush, opts.width) : null;
+    const fillBrush = parts.fill ? this.shapeBrush(opts.fillBrush, null) : null;
+    if (!outlineBrush && !fillBrush) {
+      this.pushCommand(this.live.commit('shape'));
+      return;
+    }
+    const layer = this.live.layerInUse ?? this.doc.active;
+    const paths = shapePaths(opts.kind, points, closed);
+    const fillColor = parts.fill === 'color2' ? this.gestureColor2 : this.gestureColor;
+    const bounds = shapeBounds(shapeHull(opts.kind, points), opts.width);
+    const cmds: Command[] = [];
+    const add = (c: Command | null) => c && cmds.push(c);
+    const solid = (fill: string | null, stroke: string | null) => {
+      this.live.begin(layer);
+      this.live.update(bounds, (ctx) => paintPaths(ctx, paths, fill, stroke, opts.width), this.selection.canvas);
+      add(this.live.commit('shape'));
+    };
+    this.live.cancel();
+    this.stroke.symmetry = { x: false, y: false, radial: 1 };
+    this.stroke.secondary = this.secondaryColor;
+    this.stroke.zoom = this.view.zoom;
+    this.stroke.cloneOffset = null;
+    // Le fond d'abord, le contour par-dessus
+    if (parts.fill) {
+      if (fillBrush) add(this.hatchFill(layer, paths, fillBrush, fillColor));
+      else solid(fillColor, null);
+    }
+    if (parts.outline) {
+      if (outlineBrush) {
+        for (const path of paths) {
+          const pts = (path.closed ? [...path.pts, path.pts[0]] : path.pts).map((q) => ({ x: q.x, y: q.y, pressure: 1 }));
+          this.stroke.begin(layer, outlineBrush, this.gestureColor, pts[0], false, this.selection.canvas);
+          this.stroke.add(pts.slice(1));
+          add(this.stroke.end());
+        }
+      } else solid(null, this.gestureColor);
+    }
+    this.pushCommand(cmds.length > 1 ? new CompoundCommand('shape', cmds) : (cmds[0] ?? null));
+  }
+
+  /** Réglages du pinceau d'une texture de forme ('' : aucune). `size` : épaisseur imposée. */
+  private shapeBrush(id: string | undefined, size: number | null): BrushSettings | null {
+    if (!id) return null;
+    const base = id === 'current' ? this.brush : getPreset(id)?.settings;
+    if (!base || base.mode === 'clone') return null;
+    return {
+      ...BASE_BRUSH,
+      ...base,
+      ...(size ? { size } : {}),
+      // Une forme se trace d'un coup : pas d'affinement, d'aérographe, de lissage ni de peinture qui s'épuise
+      taperPen: false,
+      airbrush: 0,
+      smoothing: 0,
+      stabilizer: 'smooth',
+      fade: 0,
+    };
+  }
+
+  /** Fond hachuré au pinceau : un trait aller-retour en diagonale, gardé dans la forme (et la sélection). */
+  private hatchFill(layer: Layer, paths: ShapePath[], settings: BrushSettings, color: string): Command | null {
+    const pts = paths.flatMap((p) => p.pts);
+    const box = shapeBounds(pts, 0);
+    const size = Math.max(settings.size, Math.hypot(box.w, box.h) / 40);
+    const mask = (this.shapeMask ??= createSurface(this.doc.width, this.doc.height));
+    if (mask.canvas.width !== this.doc.width || mask.canvas.height !== this.doc.height) {
+      mask.canvas.width = this.doc.width;
+      mask.canvas.height = this.doc.height;
+    }
+    mask.ctx.clearRect(0, 0, this.doc.width, this.doc.height);
+    paintPaths(mask.ctx, paths, '#000', null, 0);
+    if (this.selection.canvas) {
+      mask.ctx.globalCompositeOperation = 'destination-in';
+      mask.ctx.drawImage(this.selection.canvas, 0, 0);
+      mask.ctx.globalCompositeOperation = 'source-over';
+    }
+    const hatch = hatchPath({ x: box.x - size / 2, y: box.y - size / 2, w: box.w + size, h: box.h + size }, size * 0.5).map((q) => ({ ...q, pressure: 1 }));
+    if (hatch.length < 2) return null;
+    this.stroke.begin(layer, { ...settings, size }, color, hatch[0], false, mask.canvas);
+    this.stroke.add(hatch.slice(1));
+    return this.stroke.end();
   }
 
   private constrainPoly(p: Point, shift?: boolean): Point {
@@ -884,8 +1130,8 @@ export class Editor {
     if (pts.length < 2) {
       this.live.update(null, () => {});
     } else {
-      const opts = closed ? this.shape : { ...this.shape, fill: false };
-      this.live.update(shapeBounds(pts, this.shape.width), (ctx) => drawShape(ctx, opts, pts, this.color, closed), this.selection.canvas);
+      this.previewShape(pts, closed, this.gestureColor, this.gestureColor2);
+      return;
     }
     this.requestRender();
   }
@@ -914,11 +1160,13 @@ export class Editor {
 
   /** Termine le polygone (commit = l'enregistrer, sinon l'abandonner). */
   finishPolygon(commit: boolean): void {
+    this.finishCurve(commit);
     if (!this.poly.length) return;
     this.polyFloat = null;
     if (commit && this.poly.length >= 2) {
-      this.drawPolygon(this.poly.length >= 3);
-      this.pushCommand(this.live.commit('shape'));
+      const closed = this.poly.length >= 3;
+      this.drawPolygon(closed);
+      this.commitShape(this.poly, closed);
     } else {
       this.live.cancel();
       this.changed();
@@ -1301,9 +1549,18 @@ export class Editor {
       ctx.stroke(path);
     }
     // Axes de symétrie (quand on dessine)
-    if ((this.symmetry.x || this.symmetry.y) && (this.tool === 'brush' || this.tool === 'eraser')) {
+    const radial = Math.max(1, this.symmetry.radial ?? 1);
+    if ((this.symmetry.x || this.symmetry.y || radial > 1) && (this.tool === 'brush' || this.tool === 'eraser')) {
       const { width: dw, height: dh } = this.doc;
       const path = new Path2D();
+      if (radial > 1) {
+        const R = Math.hypot(dw, dh) / 2;
+        for (let k = 0; k < radial; k++) {
+          const a = (k * 2 * Math.PI) / radial - Math.PI / 2;
+          path.moveTo(dw / 2, dh / 2);
+          path.lineTo(dw / 2 + Math.cos(a) * R, dh / 2 + Math.sin(a) * R);
+        }
+      }
       if (this.symmetry.x) {
         path.moveTo(dw / 2, 0);
         path.lineTo(dw / 2, dh);
@@ -1317,6 +1574,41 @@ export class Editor {
       ctx.strokeStyle = 'rgba(220,60,160,0.8)';
       ctx.stroke(path);
       ctx.setLineDash([]);
+    }
+    // Stabilisateur à corde : le fil entre le stylet et le pinceau
+    const bp = this.stroke.brushPos;
+    if (bp && this.lastBrushPoint && this.activeBrush?.stabilizer === 'rope') {
+      const q = this.lastBrushPoint;
+      ctx.lineWidth = 1.5 / z;
+      ctx.strokeStyle = 'rgba(40,110,200,0.8)';
+      ctx.beginPath();
+      ctx.moveTo(bp.x, bp.y);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, this.activeBrush.rope / z, 0, Math.PI * 2);
+      ctx.setLineDash([4 / z, 4 / z]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Tampon de duplication : la zone recopiée (croix), qui suit le pinceau pendant le trait
+    if (this.activeBrush?.mode === 'clone' && this.cloneSource && (this.tool === 'brush' || this.tool === 'eraser')) {
+      const at = this.stroke.active && this.cloneOffset && this.lastBrushPoint
+        ? { x: this.lastBrushPoint.x + this.cloneOffset.x, y: this.lastBrushPoint.y + this.cloneOffset.y }
+        : this.cloneSource;
+      const r = 9 / z;
+      ctx.lineWidth = 3 / z;
+      ctx.strokeStyle = '#ffffff';
+      const cross = new Path2D();
+      cross.moveTo(at.x - r, at.y);
+      cross.lineTo(at.x + r, at.y);
+      cross.moveTo(at.x, at.y - r);
+      cross.lineTo(at.x, at.y + r);
+      cross.arc(at.x, at.y, r * 0.6, 0, Math.PI * 2);
+      ctx.stroke(cross);
+      ctx.lineWidth = 1.5 / z;
+      ctx.strokeStyle = '#d0306a';
+      ctx.stroke(cross);
     }
     if (this.gradLine) {
       const { a, b } = this.gradLine;
@@ -1388,6 +1680,10 @@ export class Editor {
   // ---------- Historique ----------
 
   undo(): void {
+    if (this.curve) {
+      this.finishCurve(false);
+      return;
+    }
     if (this.transform.active) {
       this.finishTransform(false);
       return;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Editor, SelectOptions } from '../../engine/editor';
   import type { SelectMode } from '../../engine/selection';
-  import type { ShapeKind } from '../../engine/tools/shapes';
+  import { SHAPE_KINDS } from '../../engine/tools/shapes';
   import type { LiquifyMode } from '../../engine/tools/liquify';
   import { TEXT_FONTS } from '../../engine/tools/text';
   import { brushPrefs, brushSettings, isCustomBrush } from '../../lib/brushPrefs.svelte';
@@ -10,6 +10,9 @@
   import Icon from '../common/Icon.svelte';
   import { tweakActiveBrush } from '../brushActions';
   import DSlider from './DSlider.svelte';
+  import Dropdown from './Dropdown.svelte';
+  import ShapeIcon from '../common/ShapeIcon.svelte';
+  import { SHAPE_STYLES, SHAPE_TEXTURES, setShapeStyle, shapeStyle, styleLabel, textureLabel } from '../shapeParams';
   import { openDialog } from '../studio/studio.svelte';
 
   /** Options de l'outil actif, en ligne. `brushes` : afficher les réglages du pinceau (Krita). */
@@ -37,10 +40,10 @@
   const b = $derived((void tick, brushSettings(id)));
   const brushName = $derived(isCustomBrush(id) ? brushPrefs.custom[id].name : t(`brushes.${id}` as Key));
   const pct = (v: number) => Math.round(v * 100);
-  const shapes: ShapeKind[] = ['line', 'rect', 'ellipse', 'polygon'];
   const selKinds: SelectOptions['kind'][] = ['rect', 'ellipse', 'lasso', 'smart', 'wand'];
   const selModes: SelectMode[] = ['replace', 'add', 'subtract', 'intersect'];
   const liqModes: LiquifyMode[] = ['push', 'twirlRight', 'twirlLeft', 'pinch', 'expand'];
+  const RADIAL = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16];
 </script>
 
 <div class="bar" role="toolbar" aria-label={t('d.toolOptions')}>
@@ -59,6 +62,10 @@
     <span class="d-label" title={t('sym.title')}><Icon name="symmetry" size={16} /></span>
     <button class="d-tbtn" aria-pressed={s.sym.x} onclick={() => editor.configure('symmetry', { x: !s.sym.x })} title={t('sym.x')} aria-label={t('sym.x')}>{t('sym.xShort')}</button>
     <button class="d-tbtn" aria-pressed={s.sym.y} onclick={() => editor.configure('symmetry', { y: !s.sym.y })} title={t('sym.y')} aria-label={t('sym.y')}>{t('sym.yShort')}</button>
+    <label class="row" title={t('sym.radialHint')}><span class="d-label">{t('sym.radial')}</span>
+      <select value={String(s.sym.radial ?? 1)} onchange={(e) => editor.configure('symmetry', { radial: +e.currentTarget.value })}>
+        {#each RADIAL as n (n)}<option value={String(n)}>{n === 1 ? t('sym.radialOff') : n}</option>{/each}
+      </select></label>
   {:else if s.tool === 'fill'}
     <DSlider label={t('fill.tolerance')} value={s.fill.tolerance} min={0} max={255} onchange={(v) => editor.configure('fill', { tolerance: Math.round(v) })} />
     <DSlider label={t('fill.expand')} value={s.fill.expand} min={0} max={5} unit="px" width={70} onchange={(v) => editor.configure('fill', { expand: Math.round(v) })} />
@@ -70,14 +77,40 @@
   {:else if s.tool === 'eyedropper'}
     <span class="d-label">{t('m.eyedropperHint')}</span>
   {:else if s.tool === 'shape'}
-    {#each shapes as k (k)}
-      <button class="d-tbtn" aria-pressed={s.shape.kind === k} onclick={() => editor.configure('shape', { kind: k })}>{t(`shape.${k}`)}</button>
-    {/each}
+    <Dropdown label={t('shape.kind')}>
+      {#snippet button()}<span class="d-tbtn cur"><ShapeIcon kind={s.shape.kind} size={18} /> {t(`shape.${s.shape.kind}`)} ▾</span>{/snippet}
+      {#snippet children(close)}
+        <div class="shape-grid">
+          {#each SHAPE_KINDS as k (k)}
+            <button class="d-ibtn" aria-pressed={s.shape.kind === k} title={t(`shape.${k}`)} aria-label={t(`shape.${k}`)} onclick={() => (editor.configure('shape', { kind: k }), close())}><ShapeIcon kind={k} /></button>
+          {/each}
+        </div>
+      {/snippet}
+    </Dropdown>
     <span class="d-sep"></span>
-    <label class="chk"><input type="checkbox" checked={s.shape.fill} onchange={(e) => editor.configure('shape', { fill: e.currentTarget.checked })} /> {t('shape.fill')}</label>
+    {#if s.shape.kind !== 'line' && s.shape.kind !== 'curve'}
+      {#each SHAPE_STYLES as st (st)}
+        <button class="d-tbtn" aria-pressed={shapeStyle(s.shape) === st} title={st === 'both' ? t('shape.styleBothHint') : undefined} onclick={() => setShapeStyle(editor, st)}>{styleLabel(st)}</button>
+      {/each}
+    {/if}
+    {#if shapeStyle(s.shape) !== 'fill' || s.shape.kind === 'line' || s.shape.kind === 'curve'}
+      <label class="row" title={t('shape.texHint')}><span class="d-label">{t('shape.outlineTex')}</span>
+        <select value={s.shape.outlineBrush ?? ''} onchange={(e) => editor.configure('shape', { outlineBrush: e.currentTarget.value })}>
+          {#each SHAPE_TEXTURES as id (id)}<option value={id}>{textureLabel(id)}</option>{/each}
+        </select></label>
+    {/if}
+    {#if shapeStyle(s.shape) !== 'outline' && s.shape.kind !== 'line' && s.shape.kind !== 'curve'}
+      <label class="row" title={t('shape.texHint')}><span class="d-label">{t('shape.fillTex')}</span>
+        <select value={s.shape.fillBrush ?? ''} onchange={(e) => editor.configure('shape', { fillBrush: e.currentTarget.value })}>
+          {#each SHAPE_TEXTURES as id (id)}<option value={id}>{textureLabel(id)}</option>{/each}
+        </select></label>
+    {/if}
     <DSlider label={t('shape.width')} value={s.shape.width} min={1} max={100} unit="px" onchange={(v) => editor.configure('shape', { width: Math.round(v) })} />
     {#if s.shape.kind === 'polygon'}
       <button class="d-tbtn" onclick={() => editor.finishPolygon(true)}>{t('shape.polygonDone')}</button>
+    {:else if s.shape.kind === 'curve'}
+      <span class="d-label">{t('shape.curveHint')}</span>
+      <button class="d-tbtn" onclick={() => editor.finishCurve(true)}>{t('shape.curveDone')}</button>
     {/if}
   {:else if s.tool === 'text'}
     <label class="row"><span class="d-label">{t('text.font')}</span>
@@ -142,4 +175,6 @@
   .bar:empty { display: none; }
   .name { font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
   .chk, .row { display: inline-flex; align-items: center; gap: 6px; }
+  .cur { display: inline-flex; align-items: center; gap: 6px; }
+  .shape-grid { display: grid; grid-template-columns: repeat(6, 32px); gap: 2px; padding: 4px; }
 </style>

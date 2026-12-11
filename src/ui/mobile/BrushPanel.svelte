@@ -2,15 +2,14 @@
   import { untrack } from 'svelte';
   import type { Editor } from '../../engine/editor';
   import { BRUSH_CATEGORIES, BRUSH_PRESETS, getPreset } from '../../engine/brush/presets';
-  import type { AngleMode, BrushMode, BrushSettings, TipKind } from '../../engine/brush/settings';
-  import { TIP_VARIANTS } from '../../engine/brush/tips';
+  import type { BrushSettings } from '../../engine/brush/settings';
   import {
     brushPrefs, brushSettings, createCustomBrush, deleteCustomBrush, isCustomBrush,
     renameCustomBrush, resetBrush, setBrushOverride,
   } from '../../lib/brushPrefs.svelte';
   import { t } from '../../lib/i18n/t.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
-  import { BRUSH_SLIDERS } from '../brushParams';
+  import BrushSettingsForm from '../common/BrushSettingsForm.svelte';
   import BrushPreview from '../common/BrushPreview.svelte';
   import Icon from '../common/Icon.svelte';
   import type { IconName } from '../common/icons';
@@ -69,10 +68,6 @@
     apply(selectedId);
     menuOpen = false;
   }
-  const pct = (v: number) => Math.round(v * 100);
-  const tips = Object.keys(TIP_VARIANTS) as TipKind[];
-  const modes: BrushMode[] = ['paint', 'erase', 'smudge', 'blur'];
-  const angleModes: AngleMode[] = ['fixed', 'direction', 'random', 'tilt'];
 </script>
 
 {#if settingsOpen}
@@ -92,32 +87,8 @@
       <p class="lbl">{t('m.brushOpacity')}</p>
       <MSlider label={t('m.brushOpacity')} value={current.opacity * 100} min={1} max={100} onchange={(v) => tweak({ opacity: v / 100 })} />
       <button class="m-pill-btn wide" onclick={reset}>{t('brush.reset')}</button>
-      <details>
-        <summary>{t('brush.advanced')}</summary>
-        <div class="selects">
-          <label>{t('brush.tip')}
-            <select value={current.tip} onchange={(e) => tweak({ tip: e.currentTarget.value as TipKind })}>
-              {#each tips as k (k)}<option value={k}>{t(`tip.${k}`)}</option>{/each}
-            </select></label>
-          <label>{t('brush.mode')}
-            <select value={current.mode} onchange={(e) => tweak({ mode: e.currentTarget.value as BrushMode })}>
-              {#each modes as m (m)}<option value={m}>{t(`mode.${m}`)}</option>{/each}
-            </select></label>
-          <label>{t('brush.angleMode')}
-            <select value={current.angleMode} onchange={(e) => tweak({ angleMode: e.currentTarget.value as AngleMode })}>
-              {#each angleModes as m (m)}<option value={m}>{t(`angleMode.${m}`)}</option>{/each}
-            </select></label>
-        </div>
-        {#each BRUSH_SLIDERS.filter((sl) => !sl.when || sl.when(current)) as sl (sl.key)}
-          {@const v = current[sl.key] as number}
-          <p class="lbl">{t(sl.label)}</p>
-          <MSlider label={t(sl.label)} value={sl.pct ? v * 100 : v} min={sl.pct ? sl.min * 100 : sl.min} max={sl.pct ? sl.max * 100 : sl.max}
-            format={(x) => (sl.step < 1 && !sl.pct ? x.toFixed(1) : String(Math.round(x)))}
-            onchange={(x) => tweak({ [sl.key]: sl.pct ? x / 100 : sl.step >= 1 ? Math.round(x) : x } as Partial<BrushSettings>)} />
-        {/each}
-        <label class="check"><input type="checkbox" checked={current.pressureSize} onchange={(e) => tweak({ pressureSize: e.currentTarget.checked })} /> {t('brush.pressureSize')}</label>
-        <label class="check"><input type="checkbox" checked={current.pressureOpacity} onchange={(e) => tweak({ pressureOpacity: e.currentTarget.checked })} /> {t('brush.pressureOpacity')}</label>
-      </details>
+      <p class="lbl adv">{t('brush.advanced')}</p>
+      <BrushSettingsForm {editor} settings={current} {tweak} variant="mobile" />
     </div>
   </div>
 {:else}
@@ -180,9 +151,5 @@
   .body { overflow-y: auto; padding: 8px 18px 16px; }
   .lbl { margin: 10px 0 0; font-size: 0.95rem; }
   .wide { width: 100%; margin-top: 16px; }
-  details { margin-top: 14px; }
-  summary { color: var(--m-soft); padding: 8px 0; cursor: pointer; }
-  .selects { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .selects label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--m-soft); }
-  .check { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  .adv { margin-top: 18px; color: var(--m-soft); }
 </style>

@@ -212,6 +212,14 @@ Ordre : T9.1–T9.2 → T10.1–T10.3 → T10.5, T9.4, T9.6 → T10.4 → T9.3 �
 - ✅ **T13.8** Défi du jour en plus du défi de la semaine — `social-12.sql`.
 - ✅ **T13.9** Commande Discord `/dessin` (fonction `supabase/functions/discord`, voir `docs/DISCORD.md`). Reste à faire : l'Activité Discord (jeu dans la fenêtre de Discord).
 
+### Phase 14 — Pinceaux au niveau de Krita et de Paint
+Inventaire complet et ce qui reste à faire : [docs/PINCEAUX.md](docs/PINCEAUX.md).
+- ✅ **T14.1** Moteur : mode de fusion du pinceau, accumulation / lavis, variation de couleur (teinte, saturation, luminosité), mélange vers la couleur 2, vitesse → taille / opacité, peinture qui s'épuise, aérographe, pointe retournée au hasard, pixel net, stabilisateur « corde », textures (toile, rugueux, lignes, points), pointes carrée, crayon gras et depuis une image ou le dessin.
+- ✅ **T14.2** Moteurs Croquis (fils) et Tampon de duplication ; symétrie radiale (mandala, flocon) ; Maj+clic = ligne droite depuis la fin du trait.
+- ✅ **T14.3** Pinceaux de Paint (crayon pixel, plume calligraphique, aérographe, huile, crayon gras, marqueur, crayon naturel, aquarelle) et nouveaux préréglages façon Krita.
+- ✅ **T14.4** Réglages du pinceau rangés en sections, les mêmes sur ordinateur et sur téléphone.
+- ✅ **T14.5** Les 23 formes de Paint (courbe, étoiles, flèches, bulles, cœur, éclair…), contour + fond couleur 2, contour et fond texturés au pinceau ; clic droit = couleur 2 dans le style Paint.
+
 ### Ordre conseillé
 `Phase 0 → Phase 1 (T1.1–T1.6) → Phase 3 (mobile) et Phase 2 (desktop) en parallèle → Phase 4 → Phase 5 → Phase 6 → reste de la Phase 1 → Phase 7`.
 Ainsi tu as très vite une appli de dessin utilisable sur téléphone, puis la toile partagée, puis les jeux.
