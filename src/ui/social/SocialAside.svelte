@@ -83,7 +83,7 @@
   .challenge.day { background: #e3f1ff; border-color: #a9cdf5; color: #1d3f6b; }
   .challenge.day .muted { color: #2e5480; }
   .go { font-weight: 800; }
-  .friends { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .friends { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .friends a { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 10px; color: inherit; text-decoration: none; font-weight: 700; }
   .friends a:hover { background: var(--surface-2); }
   .friends span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
