@@ -122,6 +122,22 @@ export async function addProject(data: ProjectData, name = ''): Promise<string> 
   return id;
 }
 
+/** Ajoute un projet avec sa miniature (import d'une sauvegarde ou d'un fichier d'une autre appli). */
+export async function addProjectWithThumb(data: ProjectData, name = ''): Promise<string> {
+  const id = await addProject(data, name);
+  try {
+    const { DrawingDocument } = await import('../engine/layers');
+    const { loadProject } = await import('../engine/project');
+    const doc = new DrawingDocument(data.width, data.height);
+    await loadProject(doc, data);
+    const thumb = await thumbnail(doc);
+    if (thumb) await dbSet(thumbKey(id), thumb);
+  } catch {
+    /* miniature faite à la prochaine ouverture */
+  }
+  return id;
+}
+
 export async function renameDrawing(id: string, name: string): Promise<void> {
   await updateIndex((list) => list.map((d) => (d.id === id ? { ...d, name: name.trim().slice(0, 60) } : d)));
   emit(id, 'save');

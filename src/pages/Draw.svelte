@@ -15,6 +15,7 @@
   import { auth } from '../social/auth.svelte';
   import { TimelapseRecorder } from '../lib/timelapse';
   import { ask, tell } from '../lib/dialog.svelte';
+  import { protectStorage } from '../lib/backup.svelte';
 
   const touch = screen.info.coarse;
   /** Dessin ouvert : #/draw/<id> ; sans id, le dernier dessin, sinon un nouveau. */
@@ -60,7 +61,10 @@
       clearTimeout(timer);
       timer = setTimeout(async () => {
         saved = ed.history.version;
-        if (await saveDrawing(drawingId, ed.doc)) flash(t('file.saved'));
+        if (await saveDrawing(drawingId, ed.doc)) {
+          flash(t('file.saved'));
+          protectStorage();
+        }
       }, 1500);
     });
     return () => {

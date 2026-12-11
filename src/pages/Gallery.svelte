@@ -15,6 +15,8 @@
   import { relativeTime } from '../lib/time';
   import { ask, tell } from '../lib/dialog.svelte';
   import Icon from '../ui/common/Icon.svelte';
+  import { galleryZip, importGalleryZip, markExported, protectStorage, reminder, snoozeReminder } from '../lib/backup.svelte';
+  import { saveFile } from '../lib/platform';
 
   let sharing = $state<string | null>(null);
   let shared = $state(false);
@@ -43,6 +45,7 @@
   onMount(() => {
     refresh().then(() => {
       if (settings.cloudGallery && auth.userId) sync();
+      if (list?.length) protectStorage();
     });
     return () => Object.values(thumbs).forEach((u) => URL.revokeObjectURL(u));
   });
@@ -58,14 +61,41 @@
     sharing = id;
   }
 
-  async function importProject() {
-    const f = await pickFile(`${PROJECT_EXTENSION},application/json`);
+  /** Importer : projet .dtproj (ouvert), sauvegarde .zip de la galerie (tout est ajouté). */
+  async function importFile() {
+    const f = await pickFile(`${PROJECT_EXTENSION},.zip,application/json,application/zip`);
     if (!f) return;
     try {
+      if (/\.zip$/i.test(f.name) || f.type === 'application/zip') {
+        const n = await importGalleryZip(f);
+        if (!n) throw new Error('empty');
+        await refresh();
+        await tell(t('gallery.imported', { n: String(n) }));
+        return;
+      }
       const id = await addProject(await projectFromFile(f), f.name.replace(/\.[^.]+$/, ''));
       location.hash = `${href('draw')}/${id}`;
     } catch {
       await tell(t('file.openError'));
+    }
+  }
+
+  // Protéger la galerie : copie .zip de tous les dessins, rappel tant qu'il n'y en a pas de récente
+  let zipping = $state(false);
+  const remind = $derived(list ? reminder(list, !!auth.userId && settings.cloudGallery) : null);
+  async function downloadAll() {
+    zipping = true;
+    try {
+      const { blob, count } = await galleryZip(t('gallery.untitled'));
+      const day = new Date().toISOString().slice(0, 10);
+      await saveFile(blob, `DrawingTogether-${day}.zip`);
+      markExported();
+      protectStorage(true);
+      await tell(t('backup.done', { n: String(count) }));
+    } catch {
+      await tell(t('backup.failed'));
+    } finally {
+      zipping = false;
     }
   }
 </script>
@@ -78,9 +108,22 @@
     </div>
     <div class="actions">
       <a class="btn primary" href="{href('draw')}/{newDrawingId()}">＋ {t('gallery.new')}</a>
-      <button class="btn" onclick={importProject}>{t('gallery.importProject')}</button>
+      <button class="btn" onclick={importFile} title={t('gallery.importHint')}>{t('gallery.import')}</button>
+      {#if list?.length}<button class="btn" onclick={downloadAll} disabled={zipping}>{zipping ? t('backup.working') : t('gallery.exportAll')}</button>{/if}
     </div>
   </header>
+  {#if remind}
+    <section class="remind" role="status">
+      <span class="ico" aria-hidden="true">{remind === 'ios' ? '📱' : '💾'}</span>
+      <p>{remind === 'ios' ? t('backup.ios') : t('backup.local')}</p>
+      <div class="acts">
+        <button class="btn primary" onclick={downloadAll} disabled={zipping}>{t('backup.download')}</button>
+        {#if auth.userId}<button class="btn" onclick={toggleCloud}>{t('backup.cloud')}</button>
+        {:else}<a class="btn" href={href('account')}>{t('backup.cloudAccount')}</a>{/if}
+        <button class="btn ghost" onclick={() => snoozeReminder()}>{t('backup.later')}</button>
+      </div>
+    </section>
+  {/if}
   {#if auth.userId}
     <section class="cloud" aria-live="polite">
       <button class="switch" role="switch" aria-checked={settings.cloudGallery} onclick={toggleCloud}>
@@ -173,6 +216,13 @@
   .mini { font: inherit; font-size: 0.8rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; }
   .toast { position: fixed; bottom: calc(20px + var(--tab-h)); left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); }
   .danger { color: var(--danger); }
+  .remind { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; padding: 12px 14px; border-radius: 16px;
+    background: var(--surface); border: 2px solid var(--amber, #e3a21a); }
+  .remind .ico { font-size: 1.6rem; }
+  .remind p { margin: 0; }
+  .remind .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn.ghost { border-color: transparent; background: none; }
+  .btn:disabled { opacity: 0.6; cursor: default; }
   /* Téléphone : deux dessins par ligne, boutons empilés */
   @media (max-width: 520px) {
     main { padding-inline: 12px; }
