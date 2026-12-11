@@ -98,6 +98,11 @@ Pour prévenir même quand le site est fermé (« Bob a répondu à ton dessin �
 
 Chacun active ensuite « Me prévenir sur cet appareil » dans **Réglages**.
 
+### Lancer une partie depuis Discord (facultatif)
+
+La commande `/dessin` crée une partie et poste le lien dans le salon : voir [docs/DISCORD.md](docs/DISCORD.md)
+(fonction [`supabase/functions/discord`](supabase/functions/discord/index.ts) et `scripts/discord-register.mjs`).
+
 ## Hors ligne / application
 
 La version publiée enregistre un *service worker* (généré à la construction depuis `src/sw-template.js`) :

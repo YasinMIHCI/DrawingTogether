@@ -54,11 +54,14 @@
     history.replaceState(null, '', '#/games');
   }
 
-  async function create() {
+  /** Lien d'hôte venu de Discord (#/games/CODE?host=1) : la partie est créée avec ce code */
+  const hostLink = /[?&]host=1\b/.test(location.hash);
+
+  async function create(withCode = generateCode()) {
     if (!hasNickname) return ((nickMissing = true), (error = t('shared.needNickname')));
     view = 'busy';
     try {
-      enter(await Room.create(supabaseTransport, generateCode(), me(), SETTINGS));
+      enter(await Room.create(supabaseTransport, withCode, me(), SETTINGS));
     } catch {
       view = 'home';
       error = errorText('network');
@@ -86,6 +89,10 @@
     if (saved && hasNickname && (!code || code === saved.code)) {
       code = saved.code;
       join(saved.id, saved.joinedAt);
+    } else if (hostLink && isValidCode(code) && hasNickname) {
+      // L'hôte venu de Discord : si la partie existe déjà (deuxième clic), on la rejoint
+      view = 'busy';
+      void Room.join(supabaseTransport, code, me(), null).then(enter, () => create(code));
     } else if (isValidCode(code) && hasNickname) join();
   });
   onDestroy(() => room?.leave());
@@ -117,7 +124,7 @@
       <div class="card">
         <h2>{t('games.create')}</h2>
         <p class="muted">{t('games.waitHost')}</p>
-        <button class="btn primary" onclick={create}>{t('games.create')}</button>
+        <button class="btn primary" onclick={() => create(hostLink && isValidCode(code) ? code : undefined)}>{t('games.create')}</button>
       </div>
     </div>
     <a class="classlink" href="#/class">{t('class.fromGames')}</a>

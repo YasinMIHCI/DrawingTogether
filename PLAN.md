@@ -201,6 +201,17 @@ Ordre : T9.1–T9.2 → T10.1–T10.3 → T10.5, T9.4, T9.6 → T10.4 → T9.3 �
 - ✅ **T12.5** Grandeur et Carrure en 3D (`BouilleV2.bodyShape`) : mêmes crans que le dessin 2D ; le corps s'allonge sous les épaules, mains et chaussures gardent leur taille, la carrure élargit le torse et écarte bras et jambes. La peinture et les calques du corps suivent ; les guides de dessin restent calés sur le corps d'origine.
 - ✅ **T12.6** Chaque réglage du créateur a un effet (contrôle automatique de tous les modèles, couleurs et réglages, en 2D et en 3D) : 10 nez en 3D (`NOSES` dans `v2.ts`), 10ᵉ nez 2D, position (hauteur, écart) de tous les détails, détails près des yeux visibles en 3D, masque 2D valide ; l'éditeur cache les réglages sans effet (partie absente, bouche sans lèvres, yeux fermés). Tests : SVG valides, chaque réglage change le dessin.
 
+### Phase 13 — Venir d'une autre appli, l'école et Discord
+- ✅ **T13.1** Galerie protégée : stockage persistant demandé au navigateur et rappel de sauvegarde.
+- ✅ **T13.2** Premier lancement « Tu viens de quelle appli ? » (Procreate, Ibis, Krita, Photoshop…) : interface, raccourcis et gestes réglés en conséquence ; raccourcis personnalisables ; page « Où est l'outil X ? » (`#/tools`).
+- ✅ **T13.3** Export et import PSD avec les calques.
+- ✅ **T13.4** Inclinaison du stylet ; toiles plus grandes selon la mémoire de l'appareil ; rendu plus rapide (cache des calques différé, copie de sauvegarde du trait par tuiles). Pas de WebGL : Canvas 2D est déjà accéléré par la carte graphique, le vrai gain viendrait de pinceaux sur la carte graphique (chantier à part).
+- ✅ **T13.5** Publier une image ou une vidéo faite ailleurs (onglet « Fichier », partage depuis le téléphone vers le site installé, métadonnées retirées) — `social-11.sql`.
+- ✅ **T13.6** Partager la partie en vidéo (MP4/WebM) ou en GIF, format vertical pour Instagram / TikTok, sans marque.
+- ✅ **T13.7** Mode classe (`#/class`) : le prof ouvre une classe, les élèves entrent avec un code et leur prénom, sans compte ; consigne, minuteur, pause, mosaïque en direct, dessin montré à la classe, dessins ramassés en .zip.
+- ✅ **T13.8** Défi du jour en plus du défi de la semaine — `social-12.sql`.
+- ✅ **T13.9** Commande Discord `/dessin` (fonction `supabase/functions/discord`, voir `docs/DISCORD.md`). Reste à faire : l'Activité Discord (jeu dans la fenêtre de Discord).
+
 ### Ordre conseillé
 `Phase 0 → Phase 1 (T1.1–T1.6) → Phase 3 (mobile) et Phase 2 (desktop) en parallèle → Phase 4 → Phase 5 → Phase 6 → reste de la Phase 1 → Phase 7`.
 Ainsi tu as très vite une appli de dessin utilisable sur téléphone, puis la toile partagée, puis les jeux.
