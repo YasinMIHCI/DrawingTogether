@@ -1,7 +1,10 @@
 <script lang="ts">
   import type { Game } from '../../games/game';
   import { authorOf, getMode } from '../../games/modes';
-  import { chainEntries, composeChain, composeStack, entryImage, flipbookGif } from '../../games/media';
+  import { chainEntries, composeChain, composeStack, entryImage } from '../../games/media';
+  import { gameSlides } from '../../games/share';
+  import type { Entry } from '../../games/game';
+  import ShareGameDialog from './ShareGameDialog.svelte';
   import { timestampedName } from '../../lib/download';
   import { saveFile } from '../../lib/platform';
   import { t } from '../../lib/i18n/t.svelte';
@@ -68,22 +71,33 @@
     });
   });
 
+  /** Contributions à exporter, dans l'ordre, avec leur auteur. */
+  function exportEntries(): Entry[] {
+    // Atelier libre : toute la galerie révélée
+    if (mode.result === 'single') {
+      return Array.from({ length: s.pos.chain + 1 }, (_, c) => game.entry(c, 0) ?? { kind: 'empty' as const, data: '', author: author(c, 0)?.id ?? '' });
+    }
+    if (mode.result === 'fusion') {
+      return [entries[0], ownName, entries[1]].map((e, i) => ({ ...e, author: e.author || author(i === 0 ? s.pos.chain : drawerOf(s.pos.chain), 0)?.id || '' }));
+    }
+    return entries.map((e, r) => ({ ...e, author: e.author || author(s.pos.chain, r)?.id || '' }));
+  }
   async function download() {
     const name = timestampedName(`${mode.id}-${s.pos.chain + 1}`, '.png');
-    const canvas = mode.result === 'stack' ? await composeStack(entries) : mode.result === 'single' ? await composeChain(
-      // Atelier libre : toute la galerie révélée
-      Array.from({ length: s.pos.chain + 1 }, (_, c) => game.entry(c, 0) ?? { kind: 'empty' as const, data: '', author: author(c, 0)?.id ?? '' }),
-      nameOf, t('games.empty'),
-    ) : mode.result === 'fusion' ? await composeChain(
-      [entries[0], ownName, entries[1]].map((e, i) => ({ ...e, author: e.author || author(i === 0 ? s.pos.chain : drawerOf(s.pos.chain), 0)?.id || '' })),
-      nameOf, t('games.empty'),
-    ) : await composeChain(
-      entries.map((e, r) => ({ ...e, author: e.author || author(s.pos.chain, r)?.id || '' })), nameOf, t('games.empty'),
-    );
+    const canvas = mode.result === 'stack' ? await composeStack(entries) : await composeChain(exportEntries(), nameOf, t('games.empty'));
     canvas.toBlob((b) => b && void saveFile(b, name), 'image/png');
   }
-  async function downloadGif() {
-    await saveFile(await flipbookGif(entries.filter((e) => e.kind === 'image')), timestampedName(`flipbook-${s.pos.chain + 1}`, '.gif'));
+  // Partager la partie en vidéo ou en GIF (Instagram, TikTok…)
+  let sharing = $state(false);
+  function shareSlides(o: { names: boolean; W: number; H: number; loops: number }) {
+    const list = exportEntries();
+    const starter = author(s.pos.chain, 0)?.nickname;
+    const players = [...new Set(list.filter((e) => e.kind === 'image' && e.author).map((e) => nameOf(e.author)))];
+    return gameSlides(mode.result, list, {
+      title: t(mode.name),
+      subtitle: o.names && mode.result !== 'single' && starter ? t('games.chainOf', { name: starter }) : undefined,
+      names: o.names, nameOf, empty: t('games.empty'), players,
+    }, o.W, o.H, o.loops);
   }
   const EMOJIS = ['👍', '😂', '😮', '❤️', '🔥', '👏'];
   // Petit son à chaque révélation et à chaque réaction
@@ -177,10 +191,12 @@
   </div>
   <div class="controls">
     <button class="btn" onclick={download}>{t('games.download')}</button>
-    {#if mode.result === 'flipbook'}<button class="btn" onclick={downloadGif}>{t('games.downloadGif')}</button>{/if}
+    <button class="btn" onclick={() => (sharing = true)}>{t('gshare.open')}</button>
     {#if s.host}<button class="btn" onclick={() => game.backToLobby()}>{t('games.backToLobby')}</button>{/if}
   </div>
 </section>
+
+{#if sharing}<ShareGameDialog build={shareSlides} baseName={`${mode.id}-${s.pos.chain + 1}`} onclose={() => (sharing = false)} />{/if}
 
 <style>
   .album { display: grid; gap: 14px; max-width: 760px; margin: 0 auto; width: 100%; }

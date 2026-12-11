@@ -58,3 +58,35 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
     /* partage annulé */
   }
 }
+
+/** La feuille de partage du téléphone accepte-t-elle ce fichier (vidéo, GIF…) ? */
+export function canShareFile(file: File): boolean {
+  if (native) return true;
+  try {
+    return typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Partage un fichier vers une autre appli (Instagram, TikTok, messages…) par la feuille de partage ;
+ * sinon il est enregistré. Renvoie false si la personne a annulé.
+ */
+export async function shareFile(blob: Blob, filename: string): Promise<boolean> {
+  const file = new File([blob], filename, { type: blob.type });
+  if (native) {
+    await saveFile(blob, filename);
+    return true;
+  }
+  if (canShareFile(file)) {
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return false;
+    }
+  }
+  downloadBlob(blob, filename);
+  return true;
+}

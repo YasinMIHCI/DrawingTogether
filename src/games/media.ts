@@ -134,26 +134,6 @@ export async function composeChain(entries: Entry[], names: (id: string) => stri
   return s.canvas;
 }
 
-/** Flip-book : GIF animé des images de la chaîne. */
-export async function flipbookGif(entries: Entry[], delay = 250): Promise<Blob> {
-  const { GIFEncoder, quantize, applyPalette } = await import('gifenc');
-  const W = GAME_W / 2;
-  const H = GAME_H / 2;
-  const s = createSurface(W, H);
-  const gif = GIFEncoder();
-  for (const e of entries) {
-    s.ctx.fillStyle = '#ffffff';
-    s.ctx.fillRect(0, 0, W, H);
-    const img = await entryImage(e);
-    if (img) s.ctx.drawImage(img, 0, 0, W, H);
-    const data = s.ctx.getImageData(0, 0, W, H).data;
-    const palette = quantize(data, 256);
-    gif.writeFrame(applyPalette(data, palette), W, H, { palette, delay });
-  }
-  gif.finish();
-  return new Blob([gif.bytes().slice()], { type: 'image/gif' });
-}
-
 /** Contributions d'une chaîne, dans l'ordre (cases manquantes = vides). */
 export function chainEntries(state: GameState, get: (c: number, r: number) => Entry | undefined, chain: number): Entry[] {
   return Array.from({ length: state.rounds }, (_, r) => get(chain, r) ?? { kind: 'empty', data: '', author: '' });
