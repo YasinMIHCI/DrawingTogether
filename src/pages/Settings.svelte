@@ -11,6 +11,9 @@
   import { auth } from '../social/auth.svelte';
   import { native } from '../lib/platform';
   import InstallApp from '../ui/InstallApp.svelte';
+  import { applyOrigin, drawPrefs, GESTURE_ACTIONS } from '../lib/drawPrefs.svelte';
+  import { ORIGINS, originProfile, type OriginApp } from '../lib/origins';
+  import { isTouchDevice } from '../lib/device';
 
   const options: UiPreference[] = ['auto', 'krita', 'paint', 'mobile'];
   const themes: ThemePreference[] = ['auto', 'light', 'dark'];
@@ -24,6 +27,18 @@
     mobile: `<rect x="14" y="1" width="20" height="30" rx="4" ${T}/><rect x="16" y="4" width="16" height="19" rx="1" fill="#fff"/><circle cx="19" cy="27" r="1.6" fill="#fff"/><circle cx="24" cy="27" r="1.6" fill="#fff"/><circle cx="29" cy="27" r="1.6" fill="#fff"/>`,
   };
   const detected = $derived(resolveUi('auto', screen.info));
+
+  // Atelier de dessin : appli d'origine, gestes, raccourcis
+  let originNote = $state('');
+  function pickOrigin(e: Event & { currentTarget: HTMLSelectElement }) {
+    const id = e.currentTarget.value as OriginApp;
+    applyOrigin(id, isTouchDevice(screen.info));
+    const name = originProfile(id)?.name;
+    originNote = name ? t('settings.originApplied', { app: name }) : '';
+  }
+  const TAPS = ['tap2', 'tap3', 'tap4'] as const;
+  // Fenêtre des raccourcis chargée à la demande (elle a besoin de la liste des commandes de l'atelier)
+  let shortcutDialog = $state<Promise<typeof import('../ui/common/ShortcutDialog.svelte')> | null>(null);
 
   // Notifications du navigateur : on demande l'autorisation au moment où on les active
   const canNotify = notifySupported;
@@ -89,6 +104,33 @@
   </section>
 
   <section>
+    <h2>{t('settings.studio')}</h2>
+    <label class="row">{t('settings.origin')}
+      <select value={drawPrefs.origin ?? ''} onchange={pickOrigin}>
+        {#if !drawPrefs.origin}<option value="" disabled>{t('settings.originNone')}</option>{/if}
+        {#each ORIGINS as o (o.id)}<option value={o.id}>{o.name ?? t('origin.none')}</option>{/each}
+      </select>
+    </label>
+    <p class="hint" role="status">{originNote || t('settings.originHint')}</p>
+    <h3>{t('settings.gestures')}</h3>
+    {#each TAPS as k (k)}
+      <label class="row">{t(`g.${k}`)}
+        <select bind:value={drawPrefs.gestures[k]}>
+          {#each GESTURE_ACTIONS as a (a)}<option value={a}>{t(`g.${a}`)}</option>{/each}
+        </select>
+      </label>
+    {/each}
+    <label class="row check"><input type="checkbox" bind:checked={drawPrefs.gestures.longPress} /> {t('g.longPress')}</label>
+    <div class="links">
+      <button type="button" class="btn" onclick={() => (shortcutDialog = import('../ui/common/ShortcutDialog.svelte'))}>{t('cmd.shortcuts')}…</button>
+      <a class="btn" href="#/tools">{t('where.title')}</a>
+    </div>
+  </section>
+  {#if shortcutDialog}
+    {#await shortcutDialog then m}<m.default onclose={() => (shortcutDialog = null)} />{/await}
+  {/if}
+
+  <section>
     <h2>{t('settings.theme')}</h2>
     <div class="choices">
       {#each themes as th (th)}
@@ -143,4 +185,10 @@
   .choice.ui small { color: var(--ink-soft); font-size: 0.82rem; }
   .layout { flex: none; width: 48px; height: 32px; color: var(--ink-soft); }
   .hint { margin: 10px 0 0; color: var(--ink-soft); font-size: 0.9rem; }
+  h3 { margin: 16px 0 6px; font-size: 0.92rem; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; flex-wrap: wrap; }
+  .row.check { justify-content: flex-start; gap: 8px; }
+  .row select { font: inherit; color: var(--ink); background: var(--surface-2); border: 2px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 8px; max-width: 100%; }
+  .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btn { font: inherit; font-weight: 600; color: var(--ink); background: var(--surface-2); border: 2px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; text-decoration: none; cursor: pointer; }
 </style>

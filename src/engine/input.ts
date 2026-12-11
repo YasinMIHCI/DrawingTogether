@@ -22,8 +22,10 @@ export interface InputHandlers {
   canPick(): boolean;
   /** Pipette temporaire au point écran (null = fin). */
   pick(p: Point | null): void;
-  /** Tape rapide à plusieurs doigts (2 = annuler, 3 = rétablir). */
+  /** Tape rapide à plusieurs doigts (par défaut 2 = annuler, 3 = rétablir). */
   multiTap(fingers: number): void;
+  /** Appui long du doigt = pipette ? (désactivable dans les préférences) */
+  longPressPick?(): boolean;
 }
 
 type Mode = 'idle' | 'stroke' | 'pan' | 'rotate' | 'gesture' | 'wait' | 'pick';
@@ -149,7 +151,7 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
       strokeId = e.pointerId;
       strokeType = e.pointerType;
       strokeStartTime = performance.now();
-      if (e.pointerType === 'touch' && h.canPick()) {
+      if (e.pointerType === 'touch' && h.canPick() && (h.longPressPick?.() ?? true)) {
         pressStart = p;
         const id = e.pointerId;
         longPress = setTimeout(() => {

@@ -3,9 +3,10 @@
   import { FILTERS } from '../../engine/tools/filters';
   import { t } from '../../lib/i18n/t.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
-  import { formatKeys, type Command } from './commands';
+  import type { Command } from './commands';
   import DSlider from './DSlider.svelte';
   import { modal } from '../../lib/modal';
+  import ShortcutEditor from '../common/ShortcutEditor.svelte';
 
   /** Fenêtres de l'interface bureau : filtre en cours, saisie de texte, aide des raccourcis. */
   let { editor, tick, commands, shortcuts = $bindable(false) }: {
@@ -14,7 +15,6 @@
   const filter = $derived((void tick, editor.filterSession));
   const textAt = $derived((void tick, editor.textRequest));
   let text = $state('');
-  const withKeys = $derived(Object.values(commands).filter((c) => c.keys));
 </script>
 
 {#if filter}
@@ -61,11 +61,7 @@
     <div class="d-dialog" role="dialog" aria-label={t('cmd.shortcuts')} use:modal={() => (shortcuts = false)}>
       <header>{t('cmd.shortcuts')}</header>
       <div class="body">
-        <dl class="keys">
-          {#each withKeys as c (c.id)}
-            <dt>{t(c.label)}</dt><dd>{c.keys!.map((k) => formatKeys(k)).join('  ·  ')}</dd>
-          {/each}
-        </dl>
+        <ShortcutEditor {commands} />
         <p class="d-note">{t('d.shortcutsHint')}</p>
       </div>
       <footer><button class="d-tbtn primary" onclick={() => (shortcuts = false)}>{t('d.close')}</button></footer>
@@ -75,10 +71,7 @@
 
 <style>
   .floating { position: fixed; right: 330px; top: 80px; z-index: 35; min-width: 300px; }
-  .d-dialog { min-width: 420px; }
+  .d-dialog { min-width: 420px; max-width: min(640px, calc(100vw - 32px)); }
   textarea { width: 100%; padding: 6px; resize: vertical; }
   .contents { display: contents; }
-  .keys { display: grid; grid-template-columns: 1fr auto; margin: 0; }
-  .keys dt, .keys dd { margin: 0; padding: 3px 6px; border-bottom: 1px solid var(--d-line); }
-  .keys dd { text-align: right; color: var(--d-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
 </style>

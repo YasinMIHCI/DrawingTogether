@@ -16,6 +16,8 @@
   import { TimelapseRecorder } from '../lib/timelapse';
   import { ask, tell } from '../lib/dialog.svelte';
   import { protectStorage } from '../lib/backup.svelte';
+  import { drawPrefs } from '../lib/drawPrefs.svelte';
+  import OriginPicker from '../ui/common/OriginPicker.svelte';
 
   const touch = screen.info.coarse;
   /** Dessin ouvert : #/draw/<id> ; sans id, le dernier dessin, sinon un nouveau. */
@@ -45,6 +47,8 @@
     const portrait = screen.info.height > screen.info.width;
     return makeEditor(portrait ? 1080 : 1920, portrait ? 1920 : 1080);
   }
+
+  let askOrigin = $state(!drawPrefs.asked);
 
   onMount(() => {
     loadDrawing(drawingId).then(async (data) => (editor = await restore(data)));
@@ -203,6 +207,10 @@
   {/if}
   {#if showNew}
     <NewDocDialog oncreate={newDocument} oncancel={() => (showNew = false)} />
+  {/if}
+  <!-- Premier passage : « Tu viens de quelle appli ? » (interface, raccourcis, gestes) -->
+  {#if editor && askOrigin}
+    <OriginPicker onclose={() => (askOrigin = false)} />
   {/if}
 </div>
 

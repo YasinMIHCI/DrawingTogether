@@ -9,6 +9,7 @@
   import Icon from '../common/Icon.svelte';
   import type { IconName } from '../common/icons';
   import { openDialog, studio, toggleReference } from '../studio/studio.svelte';
+  import { gestureHint } from '../../lib/drawPrefs.svelte';
 
   let { editor, files, tick, onclose }: { editor: Editor; files: FileActions; tick: number; onclose: () => void } = $props();
   const s = $derived((void tick, {
@@ -38,6 +39,7 @@
     ]),
     { icon: 'gear', label: 'menu.preferences', run: run(() => navigate('settings')) },
     { icon: 'monitor', label: 'm.studioMode', hint: 'm.studioModeHint', run: run(() => (settings.ui = 'krita')) },
+    { icon: 'compass', label: 'where.title', run: run(() => openDialog('where')) },
     { icon: 'help', label: 'help.title', run: run(() => openDialog('help')) },
   ]);
 </script>
@@ -80,7 +82,7 @@
     {/each}
   </div>
   <h3>{t('m.gestures')}</h3>
-  <p class="m-hint">{t('m.gesturesText')}</p>
+  <p class="m-hint">{gestureHint()}</p>
   <a class="m-pill-btn home" href={href('home')}><Icon name="home" size={18} /> {t('m.home')}</a>
 </div>
 

@@ -5,7 +5,7 @@ import { href, parseHash, router, type Route } from './router.svelte';
 const ORIGINS: Partial<Record<Route, Key>> = {
   home: 'nav.home', gallery: 'gallery.title', feed: 'nav.feed', post: 'nav.back', u: 'nav.back', c: 'nav.back',
   communities: 'nav.communities', messages: 'nav.messages', notifications: 'nav.notifications', friends: 'nav.friends',
-  games: 'home.games.title', bouille: 'bou.title',
+  games: 'home.games.title', bouille: 'bou.title', settings: 'nav.settings',
 };
 
 /** Où ramène le bouton « retour » de l'atelier : la page d'où l'on vient (ex. « Mes dessins »), sinon l'accueil. */

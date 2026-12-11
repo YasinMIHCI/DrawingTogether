@@ -18,7 +18,7 @@
   {#each tools as id (id)}
     {@const c = commands[`tool.${id}`]}
     <button class="d-ibtn tool" aria-pressed={pressed(id, tick)} onclick={c.run}
-      title="{t(c.label)} ({formatKeys(c.keys![0])})" aria-label={t(c.label)}>
+      title={c.keys ? `${t(c.label)} (${formatKeys(c.keys[0])})` : t(c.label)} aria-label={t(c.label)}>
       <Icon name={c.icon!} size={20} />
     </button>
   {/each}

@@ -85,7 +85,7 @@
   const VIEW_MENU: MenuEntry[] = [
     'view.fit', 'view.100', 'view.zoomIn', 'view.zoomOut', '-', 'view.rotateLeft', 'view.rotateRight', 'view.resetRotation', 'view.flip', '-',
     'view.symX', 'view.symY', 'view.grid', 'view.gridSize', '-', 'view.reference', 'image.scale', 'image.crop', 'image.canvasSize', '-', { head: 'menu.theme' }, 'view.theme.auto', 'view.theme.light', 'view.theme.dark',
-    { head: 'menu.interface' }, 'view.ui.auto', 'view.ui.krita', 'view.ui.paint', 'view.ui.mobile', '-', 'help.studio', 'help.shortcuts', 'help.settings',
+    { head: 'menu.interface' }, 'view.ui.auto', 'view.ui.krita', 'view.ui.paint', 'view.ui.mobile', '-', 'help.studio', 'help.where', 'help.shortcuts', 'help.settings',
   ];
   function setSelect(kind: SelectOptions['kind']) {
     editor.configure('selectOpts', { kind });

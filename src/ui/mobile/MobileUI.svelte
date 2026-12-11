@@ -19,6 +19,7 @@
   import FilePanel from './FilePanel.svelte';
   import FilterPanel from './FilterPanel.svelte';
   import TextPanel from './TextPanel.svelte';
+  import { studio } from '../studio/studio.svelte';
 
   let { editor, files, status, coverTop = 0 }: { editor: Editor; files: FileActions; status: string; coverTop?: number } = $props();
 
@@ -159,7 +160,11 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="m root" class:tablet class:layers-open={layersOpen}>
+<div class="m root" class:tablet class:layers-open={layersOpen} class:ui-hidden={studio.uiHidden}>
+  {#if studio.uiHidden}
+    <!-- Interface masquée (tape à 4 doigts) : un seul bouton pour la ramener -->
+    <button class="m-icon-btn round show-ui" onclick={() => (studio.uiHidden = false)} aria-label={t('m.showUi')} title={t('m.showUi')}><Icon name="sidebar" /></button>
+  {/if}
   <div class="top" bind:this={topEl}>
     <a class="m-icon-btn back" href={back.hash} aria-label={backTitle} title={backTitle}><Icon name="back" size={30} /></a>
     <div class="right">
@@ -239,6 +244,8 @@
 
 <style>
   .root { position: absolute; inset: 0; pointer-events: none; }
+  .ui-hidden .top, .ui-hidden .dock, .ui-hidden > :global(aside.layers), .ui-hidden .status { display: none; }
+  .show-ui { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 8px; opacity: 0.7; }
   .root > :global(*) { pointer-events: auto; }
   .top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; padding: max(6px, env(safe-area-inset-top)) 8px 6px; pointer-events: none; }
   .top > * { pointer-events: auto; }

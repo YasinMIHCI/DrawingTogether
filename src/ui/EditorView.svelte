@@ -12,6 +12,8 @@
   import RadialPalette from './studio/RadialPalette.svelte';
   import { studio } from './studio/studio.svelte';
   import { colorPrefs } from '../lib/colorPrefs.svelte';
+  import { drawPrefs } from '../lib/drawPrefs.svelte';
+  import { desktopPrefs } from '../lib/desktopPrefs.svelte';
 
   /**
    * Toile + interface choisie (Krita, Paint ou mobile). `insets` = zone libre pour la toile.
@@ -49,9 +51,23 @@
     editor.secondaryColor = colorPrefs.secondary;
   });
 
+  // Gestes réglés dans les préférences (tape à 2, 3, 4 doigts, appui long)
+  $effect(() => {
+    editor.gestures = { ...drawPrefs.gestures };
+  });
+  $effect(() => {
+    const style = ui;
+    editor.uiAction = () => {
+      if (style === 'mobile') studio.uiHidden = !studio.uiHidden;
+      else if (style === 'krita') desktopPrefs.hidden = !desktopPrefs.hidden;
+      else desktopPrefs.paintLayers = !desktopPrefs.paintLayers;
+    };
+  });
+
   // En quittant l'atelier, on referme les fenêtres des options
   $effect(() => () => {
     studio.dialog = null;
+    studio.uiHidden = false;
   });
 
   function attachEditor(node: HTMLCanvasElement, ed: Editor) {

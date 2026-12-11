@@ -20,7 +20,7 @@ export const KRITA_MENUS: MenuDef[] = [
       { head: 'menu.interface' }, 'view.ui.auto', 'view.ui.krita', 'view.ui.paint', 'view.ui.mobile',
     ],
   },
-  { label: 'menu.help', items: ['help.studio', 'help.shortcuts', '-', 'help.settings'] },
+  { label: 'menu.help', items: ['help.studio', 'help.where', 'help.shortcuts', '-', 'help.settings'] },
 ];
 
 export const effectCommands = () => filters('effect');

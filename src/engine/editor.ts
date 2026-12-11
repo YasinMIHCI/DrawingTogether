@@ -1,3 +1,5 @@
+import { DEFAULT_GESTURES, type GestureAction, type Gestures } from './gestures';
+export type { GestureAction, Gestures } from './gestures';
 import { History, type Command } from './history';
 import { DrawingDocument, type Layer, type LayerGroup, type LayerProps } from './layers';
 import { AddLayer, CompoundCommand, FlattenImage, groupSnapshot, MergeDown, MoveLayer, PixelPatch, RemoveLayer, SetGroups, SetLayerProps } from './commands';
@@ -23,6 +25,7 @@ import { LiquifyStroke } from './tools/liquifyStroke';
 import type { LiquifyOptions } from './tools/liquify';
 import { applyFilter as runFilter, defaultParams, type FilterKind } from './tools/filters';
 import { loadProject, type ProjectData } from './project';
+
 
 export type ToolId = 'brush' | 'eraser' | 'fill' | 'eyedropper' | 'shape' | 'text' | 'select' | 'transform' | 'liquify' | 'gradient';
 export type Notice = 'layerLocked' | 'layerHidden' | 'transformEmpty' | 'notYourLayer' | 'sharedLayers' | 'smartEmpty' | null;
@@ -108,6 +111,10 @@ export class Editor {
   readonly ownerId: string | null;
   /** Dessin supplémentaire par-dessus la toile (curseurs et traits des autres joueurs). */
   externalOverlay: ((ctx: CanvasRenderingContext2D, view: ViewTransform) => void) | null = null;
+  /** Gestes tactiles (réglables : « Tu viens de quelle appli ? », Préférences). */
+  gestures: Gestures = { ...DEFAULT_GESTURES };
+  /** Action de geste que l'interface traite elle-même (masquer l'interface). */
+  uiAction: ((a: 'hideUi') => void) | null = null;
 
   private stroke: StrokeRenderer;
   private live: LiveEdit;
@@ -340,7 +347,8 @@ export class Editor {
         if (p) this.pick(this.view.toDoc(p));
         this.requestRender();
       },
-      multiTap: (n) => (n === 2 ? this.undo() : n === 3 ? this.redo() : undefined),
+      multiTap: (n) => this.runGesture(n === 2 ? this.gestures.tap2 : n === 3 ? this.gestures.tap3 : n === 4 ? this.gestures.tap4 : 'none'),
+      longPressPick: () => this.gestures.longPress,
     });
 
     // Animation des « fourmis » autour de la sélection
@@ -660,6 +668,13 @@ export class Editor {
       this.drawPolygon(false);
     }
     this.requestRender();
+  }
+
+  /** Tape à plusieurs doigts : action choisie dans les préférences. */
+  runGesture(a: GestureAction): void {
+    if (a === 'undo') this.undo();
+    else if (a === 'redo') this.redo();
+    else if (a === 'hideUi') this.uiAction?.('hideUi');
   }
 
   private key(e: KeyboardEvent): boolean {

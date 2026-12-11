@@ -9,6 +9,8 @@ import type { IconName } from '../common/icons';
 import type { FileActions } from '../common/types';
 import { openDialog, studio, toggleReference } from '../studio/studio.svelte';
 import { activeBrushKind, defaultColors, swapColors, tweakActiveBrush } from '../brushActions';
+import { drawPrefs } from '../../lib/drawPrefs.svelte';
+import { resolveKeys } from '../../lib/origins';
 
 /** Une action de l'interface bureau : menus, ruban, raccourcis. */
 export interface Command {
@@ -16,7 +18,9 @@ export interface Command {
   label: Key;
   /** Raccourcis, ex. 'Mod+Shift+Z' (Mod = Ctrl, ou ⌘ sur Mac). */
   keys?: string[];
-  /** Raccourci déjà géré par le moteur : seulement affiché. */
+  /** Raccourcis d'origine, avant les réglages de l'utilisateur (keys les applique). */
+  defaultKeys?: string[];
+  /** Raccourci déjà géré par le moteur : seulement affiché, non modifiable. */
   displayOnly?: boolean;
   icon?: IconName;
   run: () => void;
@@ -141,12 +145,33 @@ export function createCommands(editor: Editor, files: FileActions, ui: UiHooks):
     { id: 'help.studio', label: 'help.title', icon: 'help', run: () => openDialog('help') },
     { id: 'help.settings', label: 'menu.preferences', icon: 'gear', run: () => navigate('settings') },
     { id: 'help.shortcuts', label: 'cmd.shortcuts', keys: ['Shift+?'], icon: 'keyboard', run: () => ui.showShortcuts() },
+    { id: 'help.where', label: 'where.title', icon: 'compass', run: () => openDialog('where') },
     // Filtres
     ...(Object.keys(FILTERS) as FilterKind[]).map((k): Command => ({
       id: `filter.${k}`, label: `filter.${k}` as Key, icon: FILTERS[k].group === 'effect' ? 'effect' : 'filters', run: () => e.beginFilter(k),
     })),
   ];
+  // Touches effectives : réglées à la main, sinon celles de l'appli d'origine, sinon les nôtres (suivi en direct)
+  for (const c of list) {
+    if (c.displayOnly) continue;
+    const defaults = c.keys;
+    c.defaultKeys = defaults;
+    Object.defineProperty(c, 'keys', {
+      get: () => {
+        const k = resolveKeys(c.id, defaults, drawPrefs.keys, drawPrefs.origin);
+        return k.length ? k : undefined;
+      },
+      enumerable: true,
+      configurable: true,
+    });
+  }
   return Object.fromEntries(list.map((c) => [c.id, c]));
+}
+
+/** Liste des commandes pour l'affichage et le réglage des raccourcis, sans atelier ouvert (rien n'est lancé). */
+export function commandCatalog(): Record<string, Command> {
+  const noop = () => {};
+  return createCommands(null as unknown as Editor, {} as FileActions, { togglePanels: noop, showShortcuts: noop });
 }
 
 /** Retourne / pivote d'un coup le calque (ou la sélection). */
@@ -190,10 +215,70 @@ export function matchKeys(e: KeyboardEvent, spec: string): boolean {
   const alt = parts.includes('Alt');
   if ((e.ctrlKey || e.metaKey) !== mod || e.altKey !== alt) return false;
   // Pour les symboles (« ? », « + »…), Maj fait partie de la touche : on ne la vérifie pas.
+  // Chiffres : la touche physique compte (sur un clavier AZERTY, « 1 » demande Maj)
+  if (/^[0-9]$/.test(key)) return e.code === `Digit${key}` || e.code === `Numpad${key}` || (e.key === key && e.shiftKey === shift);
   const symbol = key.length === 1 && !/[a-z0-9]/i.test(key);
   if (!symbol && e.shiftKey !== shift) return false;
-  if (key.length === 1) return e.key.toLowerCase() === key.toLowerCase();
+  if (key === 'Space') return e.code === 'Space';
+  if (key.length === 1) return e.key.toLowerCase() === key.toLowerCase() || (alt && e.code === `Key${key.toUpperCase()}`);
   return e.key === key;
+}
+
+const MODIFIERS = new Set(['Control', 'Meta', 'Shift', 'Alt', 'AltGraph', 'CapsLock', 'Fn', 'Dead', 'Unidentified', 'Process', 'OS']);
+
+/** Raccourci tapé au clavier, au format des commandes (« Mod+Shift+K »), ou null pour une touche seule de modification. */
+export function specFromEvent(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): string | null {
+  if (MODIFIERS.has(e.key)) return null;
+  let key = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  if (/^Digit[0-9]$/.test(e.code) || /^Numpad[0-9]$/.test(e.code)) key = e.code.slice(-1);
+  else if (e.altKey && /^Key[A-Z]$/.test(e.code)) key = e.code.slice(3); // ⌥+lettre donne un symbole sur Mac
+  const digit = /^[0-9]$/.test(key);
+  const symbol = key.length === 1 && !/[A-Z0-9]/.test(key);
+  const parts: string[] = [];
+  if (e.ctrlKey || e.metaKey) parts.push('Mod');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey && !symbol && !digit) parts.push('Shift');
+  parts.push(key);
+  return parts.join('+');
+}
+
+/** Raccourcis que le navigateur garde pour lui (nouvel onglet, fermer…) : impossibles à utiliser. */
+const BROWSER_KEYS = ['Mod+N', 'Mod+Shift+N', 'Mod+T', 'Mod+Shift+T', 'Mod+W', 'Mod+Shift+W', 'Mod+Q', 'Mod+Tab', 'Mod+Shift+Tab', 'F11', 'F12'];
+/** Touches déjà prises par la toile (déplacer, valider, annuler la transformation…). */
+const STUDIO_KEYS = ['Space', 'Enter', 'Escape', 'Tab', 'Backspace', 'Delete'];
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Ce raccourci peut-il être choisi ? 'browser' / 'studio' : non ; sinon la commande qui l'utilise déjà (ou null). */
+export function checkKey(commands: Record<string, Command>, id: string, spec: string): { reserved: 'browser' | 'studio' } | { taken: Command | null } {
+  if (BROWSER_KEYS.some((k) => same(k, spec))) return { reserved: 'browser' };
+  if (STUDIO_KEYS.some((k) => same(k, spec))) return { reserved: 'studio' };
+  for (const c of Object.values(commands)) {
+    if (c.id === id || !c.keys?.some((k) => same(k, spec))) continue;
+    if (c.displayOnly) return { reserved: 'studio' };
+    return { taken: c };
+  }
+  return { taken: null };
+}
+
+/** Donne ce raccourci à la commande (et le retire à celle qui l'avait). */
+export function assignKey(commands: Record<string, Command>, id: string, spec: string): void {
+  const check = checkKey(commands, id, spec);
+  if ('reserved' in check) return;
+  if (check.taken) drawPrefs.keys[check.taken.id] = (check.taken.keys ?? []).filter((k) => !same(k, spec));
+  drawPrefs.keys[id] = [spec];
+}
+
+export function clearKey(id: string): void {
+  drawPrefs.keys[id] = [];
+}
+
+export function resetKey(id: string): void {
+  delete drawPrefs.keys[id];
+}
+
+export function resetAllKeys(): void {
+  drawPrefs.keys = {};
 }
 
 function isTextField(t: EventTarget | null): boolean {
@@ -211,8 +296,9 @@ export function bindShortcuts(commands: Record<string, Command>): () => void {
     const active = document.activeElement;
     if (ev.key === 'Tab' && active && active !== document.body && active.tagName !== 'CANVAS') return;
     for (const c of Object.values(commands)) {
-      if (c.displayOnly || !c.keys) continue;
-      if (c.keys.some((k) => matchKeys(ev, k))) {
+      if (c.displayOnly) continue;
+      const keys = c.keys;
+      if (keys?.some((k) => matchKeys(ev, k))) {
         if (c.enabled && !c.enabled()) return;
         ev.preventDefault();
         c.run();

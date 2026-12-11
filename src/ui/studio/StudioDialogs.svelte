@@ -5,6 +5,8 @@
   import { studio } from './studio.svelte';
   import { modal } from '../../lib/modal';
   import { ask } from '../../lib/dialog.svelte';
+  import { gestureHint } from '../../lib/drawPrefs.svelte';
+  import WhereIsTool from '../common/WhereIsTool.svelte';
 
   /** Fenêtres des options « atelier » (communes aux trois interfaces). */
   let { editor, files }: { editor: Editor; files: FileActions } = $props();
@@ -223,7 +225,7 @@
       <div class="dialog" role="dialog" use:modal={() => !exporting && close()} aria-label={t('help.title')}>
         <h2>{t('help.title')}</h2>
         <dl>
-          <dt>{t('m.gestures')}</dt><dd>{t('m.gesturesText')}</dd>
+          <dt>{t('m.gestures')}</dt><dd>{gestureHint()}</dd>
           <dt>{t('select.smart')}</dt><dd>{t('select.smartHint')}</dd>
           <dt>{t('sym.title')}</dt><dd>{t('help.symmetry')}</dd>
           <dt>{t('tools.gradient')}</dt><dd>{t('help.gradient')}</dd>
@@ -235,6 +237,15 @@
           <dt>{t('radial.title')}</dt><dd>{t('radial.help')}</dd>
           <dt>{t('layers.group')}</dt><dd>{t('help.groups')}</dd>
         </dl>
+        <div class="actions">
+          <button class="left" onclick={() => (studio.dialog = 'where')}>{t('where.title')}</button>
+          <button class="primary" onclick={close}>{t('m.close')}</button>
+        </div>
+      </div>
+    {:else if studio.dialog === 'where'}
+      <div class="dialog wide" role="dialog" use:modal={close} aria-label={t('where.title')}>
+        <h2>{t('where.title')}</h2>
+        <WhereIsTool autofocus />
         <div class="actions"><button class="primary" onclick={close}>{t('m.close')}</button></div>
       </div>
     {/if}
@@ -243,6 +254,7 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.4); display: grid; place-items: center; padding: 16px; }
+  .dialog.wide { width: min(620px, 100%); }
   .dialog { width: min(420px, 100%); max-height: 100%; overflow-y: auto; background: var(--surface); color: var(--ink); border-radius: 14px; padding: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); display: grid; gap: 12px; }
   h2 { margin: 0; font-size: 1.1rem; }
   p { margin: 0; }
