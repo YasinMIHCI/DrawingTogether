@@ -1,21 +1,27 @@
 <script lang="ts">
-  import { t } from '../../lib/i18n/t.svelte';
+  import { num, t } from '../../lib/i18n/t.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
   import { modal } from '../../lib/modal';
+  import { canvasLimits, sizeAllowed } from '../../engine/limits';
 
-  const MAX_SIDE = 8192;
-  const MAX_PIXELS = 4096 * 4096;
+  // Taille maximale selon l'appareil (plus grand sur un ordinateur bien doté en mémoire)
+  const { maxSide: MAX_SIDE, maxPixels: MAX_PIXELS } = canvasLimits();
 
   let { oncreate, oncancel }: { oncreate: (w: number, h: number, bg: string | null) => void; oncancel: () => void } = $props();
 
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const presets: { id: Key; w: number; h: number }[] = [
+  const all: { id: Key; w: number; h: number }[] = [
     { id: 'newdoc.screen', w: Math.round(window.innerWidth * dpr), h: Math.round(window.innerHeight * dpr) },
     { id: 'newdoc.landscape', w: 1920, h: 1080 },
     { id: 'newdoc.portrait', w: 1080, h: 1920 },
     { id: 'newdoc.square', w: 2048, h: 2048 },
     { id: 'newdoc.a4', w: 2480, h: 3508 },
+    // Grandes toiles : seulement là où l'appareil les supporte
+    { id: 'newdoc.a3', w: 3508, h: 4961 },
+    { id: 'newdoc.uhd', w: 3840, h: 2160 },
+    { id: 'newdoc.big', w: 6000, h: 6000 },
   ];
+  const presets = all.filter((p) => sizeAllowed(p.w, p.h));
   let width = $state(presets[1].w);
   let height = $state(presets[1].h);
   let transparent = $state(false);
@@ -43,7 +49,7 @@
       <button aria-pressed={!transparent} onclick={() => (transparent = false)}>{t('layers.bgWhite')}</button>
       <button aria-pressed={transparent} onclick={() => (transparent = true)}>{t('layers.bgTransparent')}</button>
     </div>
-    {#if !valid}<p class="note warn">{t('newdoc.tooBig')}</p>{:else if large}<p class="note">{t('newdoc.memory')}</p>{/if}
+    {#if !valid}<p class="note warn">{t('newdoc.tooBig', { side: num(MAX_SIDE), mp: num(MAX_PIXELS / 1e6, 1) })}</p>{:else if large}<p class="note">{t('newdoc.memory')}</p>{/if}
     <p class="note">{t('newdoc.warn')}</p>
     <div class="actions">
       <button onclick={oncancel}>{t('newdoc.cancel')}</button>

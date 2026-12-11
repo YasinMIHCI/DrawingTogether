@@ -33,11 +33,11 @@ export const BRUSH_PRESETS: BrushPreset[] = [
   b('marker-fine', 'pen', { size: 6, pressureSize: false, hardness: 0.95 }),
   b('marker', 'pen', { size: 14, pressureSize: false, hardness: 0.9, opacity: 0.9 }),
   // Croquis
-  b('pencil', 'sketch', { size: 4, hardness: 0.7, grain: 0.55, grainScale: 0.7, pressureOpacity: true, minSize: 0.5, opacity: 0.95, spacing: 0.08 }),
+  b('pencil', 'sketch', { size: 4, hardness: 0.7, grain: 0.55, grainScale: 0.7, pressureOpacity: true, minSize: 0.5, opacity: 0.95, spacing: 0.08, tiltSize: 0.8, tiltOpacity: 0.6 }),
   b('mechanical-pencil', 'sketch', { size: 2, hardness: 0.9, grain: 0.3, grainScale: 0.5, pressureOpacity: true, minSize: 0.7, opacity: 0.9 }),
-  b('charcoal', 'sketch', { size: 14, tip: 'noise', grain: 0.7, grainScale: 1.4, pressureOpacity: true, flow: 0.8, angleMode: 'random', minSize: 0.4 }),
+  b('charcoal', 'sketch', { size: 14, tip: 'noise', grain: 0.7, grainScale: 1.4, pressureOpacity: true, flow: 0.8, angleMode: 'random', minSize: 0.4, tiltSize: 0.6, tiltOpacity: 0.4 }),
   b('oil-pastel', 'sketch', { size: 16, tip: 'noise', grain: 0.75, grainScale: 2, flow: 0.9, scatter: 0.04, angleMode: 'random', minSize: 0.6 }),
-  b('pastel', 'sketch', { size: 24, hardness: 0.4, grain: 0.8, grainScale: 1.2, flow: 0.35, opacity: 0.75, pressureOpacity: true, minSize: 0.7 }),
+  b('pastel', 'sketch', { size: 24, hardness: 0.4, grain: 0.8, grainScale: 1.2, flow: 0.35, opacity: 0.75, pressureOpacity: true, minSize: 0.7, tiltSize: 0.5, tiltOpacity: 0.3 }),
   b('chalk', 'sketch', { size: 20, hardness: 0.85, grain: 0.65, grainScale: 1.6, minSize: 0.6 }),
   // Pinceau
   b('watercolor-round', 'paint', { size: 30, tip: 'wet', flow: 0.25, opacity: 0.6, spacing: 0.08, grain: 0.2, grainScale: 2, minSize: 0.4 }),

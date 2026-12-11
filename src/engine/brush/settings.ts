@@ -6,7 +6,8 @@ export type TipKind =
 /** paint = peindre, erase = gommer, smudge = étaler les couleurs, blur = flouter. */
 export type BrushMode = 'paint' | 'erase' | 'smudge' | 'blur';
 
-export type AngleMode = 'fixed' | 'direction' | 'random';
+/** fixed = angle fixe, direction = suit le trait, random = au hasard, tilt = suit la direction où penche le stylet */
+export type AngleMode = 'fixed' | 'direction' | 'random' | 'tilt';
 
 export interface BrushSettings {
   tip: TipKind;
@@ -32,6 +33,9 @@ export interface BrushSettings {
   smoothing: number;
   pressureSize: boolean;
   pressureOpacity: boolean;
+  /** Stylet penché : trait plus large (0 à 1, jusqu'à ×3) et plus léger (0 à 1). Absent dans les anciens réglages. */
+  tiltSize?: number;
+  tiltOpacity?: number;
   /** Taille relative à pression nulle quand pressureSize est actif. */
   minSize: number;
   /** Dispersion autour du trait, en diamètres. */
@@ -69,6 +73,8 @@ export const BASE_BRUSH: BrushSettings = {
   smoothing: 0.3,
   pressureSize: true,
   pressureOpacity: false,
+  tiltSize: 0,
+  tiltOpacity: 0,
   minSize: 0.15,
   scatter: 0,
   sizeJitter: 0,

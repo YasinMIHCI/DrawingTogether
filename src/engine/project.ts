@@ -1,6 +1,7 @@
 import { DrawingDocument, Layer, BLEND_MODES, type BlendMode, type LayerGroup } from './layers';
 import { createSurface } from './canvas';
 import { renderComposite } from './renderer';
+import { canvasLimits, fitScale, type CanvasLimits } from './limits';
 
 export interface LayerData {
   name: string | null;
@@ -129,4 +130,25 @@ export async function projectFromFile(file: Blob): Promise<ProjectData> {
     version: 1, width: json.width, height: json.height, background: json.background, active: json.active ?? 0, layers,
     ...(Array.isArray(json.groups) ? { groups: json.groups } : {}),
   };
+}
+
+/**
+ * Projet trop grand pour cet appareil (ex. fait sur un ordinateur, ouvert sur un iPhone) :
+ * tous les calques sont réduits pour tenir dans la mémoire. Sinon, le projet tel quel.
+ */
+export async function fitProject(data: ProjectData, limits: CanvasLimits = canvasLimits()): Promise<ProjectData> {
+  const k = fitScale(data.width, data.height, limits);
+  if (k >= 1) return data;
+  const width = Math.max(16, Math.floor(data.width * k));
+  const height = Math.max(16, Math.floor(data.height * k));
+  const layers: LayerData[] = [];
+  for (const l of data.layers) {
+    const s = createSurface(width, height);
+    const bmp = await createImageBitmap(l.image);
+    s.ctx.imageSmoothingQuality = 'high';
+    s.ctx.drawImage(bmp, 0, 0, width, height);
+    bmp.close?.();
+    layers.push({ ...l, image: await toBlob(s.canvas) });
+  }
+  return { ...data, width, height, layers };
 }

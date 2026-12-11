@@ -1,18 +1,19 @@
 <script lang="ts">
   import type { Editor } from '../../engine/editor';
-  import { t } from '../../lib/i18n/t.svelte';
+  import { num, t } from '../../lib/i18n/t.svelte';
   import type { FileActions } from '../common/types';
   import { studio } from './studio.svelte';
   import { modal } from '../../lib/modal';
   import { ask } from '../../lib/dialog.svelte';
+  import { canvasLimits } from '../../engine/limits';
   import { gestureHint } from '../../lib/drawPrefs.svelte';
   import WhereIsTool from '../common/WhereIsTool.svelte';
 
   /** Fenêtres des options « atelier » (communes aux trois interfaces). */
   let { editor, files }: { editor: Editor; files: FileActions } = $props();
 
-  const MAX_SIDE = 8192;
-  const MAX_PIXELS = 4096 * 4096;
+  // Taille maximale selon l'appareil (plus grand sur un ordinateur bien doté en mémoire)
+  const { maxSide: MAX_SIDE, maxPixels: MAX_PIXELS } = canvasLimits();
   const close = () => (studio.dialog = null);
   // L'éditeur n'est pas réactif : on relit son état à chaque changement
   let tick = $state(0);
@@ -140,7 +141,7 @@
             {/each}
           </div>
         </div>
-        {#if !sizeValid}<p class="note warn">{t('newdoc.tooBig')}</p>{:else if shrinks}<p class="note warn">{t('cs.crop')}</p>{/if}
+        {#if !sizeValid}<p class="note warn">{t('newdoc.tooBig', { side: num(MAX_SIDE), mp: num(MAX_PIXELS / 1e6, 1) })}</p>{:else if shrinks}<p class="note warn">{t('cs.crop')}</p>{/if}
         <p class="note">{t('cs.history')}</p>
         <div class="actions">
           <button onclick={close}>{t('newdoc.cancel')}</button>
@@ -160,7 +161,7 @@
           <label>{t('newdoc.height')}<input type="number" min="16" max={MAX_SIDE} value={sh} oninput={(e) => setSH(+e.currentTarget.value)} /></label>
         </div>
         <label class="check"><input type="checkbox" bind:checked={scaleRatio} /> {t('cs.keepRatio')}</label>
-        {#if !scaleValid}<p class="note warn">{t('newdoc.tooBig')}</p>{/if}
+        {#if !scaleValid}<p class="note warn">{t('newdoc.tooBig', { side: num(MAX_SIDE), mp: num(MAX_PIXELS / 1e6, 1) })}</p>{/if}
         <p class="note">{t('cs.history')}</p>
         <div class="actions">
           <button onclick={close}>{t('newdoc.cancel')}</button>

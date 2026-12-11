@@ -72,7 +72,7 @@
   const pct = (v: number) => Math.round(v * 100);
   const tips = Object.keys(TIP_VARIANTS) as TipKind[];
   const modes: BrushMode[] = ['paint', 'erase', 'smudge', 'blur'];
-  const angleModes: AngleMode[] = ['fixed', 'direction', 'random'];
+  const angleModes: AngleMode[] = ['fixed', 'direction', 'random', 'tilt'];
 </script>
 
 {#if settingsOpen}

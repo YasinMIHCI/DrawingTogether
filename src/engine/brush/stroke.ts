@@ -20,6 +20,13 @@ interface Mark {
 }
 
 const DEG = Math.PI / 180;
+/** Taille des tuiles de la photo de départ du trait. */
+const TILE = 256;
+
+/** Distance max. touchée autour du centre d'une empreinte : une pointe carrée tournée va jusqu'à size·√2/2. */
+function reach(size: number): number {
+  return size * 0.75 + 2;
+}
 
 /**
  * Dessine un trait sur un calque.
@@ -47,6 +54,14 @@ export class StrokeRenderer {
   private smallTmp = new TempSurface();
   private clipTmp = new TempSurface();
   private selection: HTMLCanvasElement | null = null;
+  /**
+   * Photo du calque au début du trait, prise par tuiles au fur et à mesure que le trait avance :
+   * sur une grande toile, copier tout le calque à chaque trait ralentirait le premier contact.
+   */
+  private tiles: Uint8Array | null = null;
+  private tileCols = 0;
+  /** Zone du tampon de trait salie par le trait précédent (effacée au début du suivant ou de la fin affinée). */
+  private bufferDirty: Rect | null = null;
   /** Symétrie : chaque tampon est aussi dessiné en miroir (axe vertical `x`, horizontal `y`, au centre de la toile). */
   symmetry = { x: false, y: false };
 
@@ -90,10 +105,11 @@ export class StrokeRenderer {
     this.dabs = [];
     this.marks = [];
     this.carrier = null;
-    this.buffer.ctx.clearRect(0, 0, this.width, this.height);
-    const snap = this.snapshot.ctx;
-    snap.clearRect(0, 0, this.width, this.height);
-    snap.drawImage(layer.surface.canvas, 0, 0);
+    this.clearBuffer();
+    this.tileCols = Math.ceil(this.width / TILE);
+    const n = this.tileCols * Math.ceil(this.height / TILE);
+    if (!this.tiles || this.tiles.length !== n) this.tiles = new Uint8Array(n);
+    else this.tiles.fill(0);
     this.pending = null;
     this.total = null;
     this.addDabs(this.sampler.begin(p));
@@ -102,6 +118,48 @@ export class StrokeRenderer {
   add(points: InputPoint[]): void {
     if (!this.sampler) return;
     for (const p of points) this.addDabs(this.sampler.add(p));
+  }
+
+  private clearBuffer(): void {
+    const r = this.bufferDirty ? clampRect(this.bufferDirty, this.width, this.height) : null;
+    if (r) this.buffer.ctx.clearRect(r.x, r.y, r.w, r.h);
+    this.bufferDirty = null;
+  }
+
+  /**
+   * Copie dans la photo de départ les tuiles de `r` pas encore copiées.
+   * À appeler avant de modifier ces pixels du calque, et avant de lire la photo.
+   */
+  private ensureSnapshot(r: Rect): void {
+    const tiles = this.tiles;
+    if (!tiles || !this.layer) return;
+    const c = clampRect(r, this.width, this.height);
+    if (!c) return;
+    const snap = this.snapshot.ctx;
+    const src = this.layer.surface.canvas;
+    const cols = this.tileCols;
+    const tx0 = Math.floor(c.x / TILE);
+    const tx1 = Math.floor((c.x + c.w - 1) / TILE);
+    const ty0 = Math.floor(c.y / TILE);
+    const ty1 = Math.floor((c.y + c.h - 1) / TILE);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      let tx = tx0;
+      while (tx <= tx1) {
+        if (tiles[ty * cols + tx]) {
+          tx++;
+          continue;
+        }
+        // Suite de tuiles à copier sur la ligne : une seule copie
+        const start = tx;
+        while (tx <= tx1 && !tiles[ty * cols + tx]) tiles[ty * cols + tx++] = 1;
+        const x = start * TILE;
+        const y = ty * TILE;
+        const w = Math.min(tx * TILE, this.width) - x;
+        const h = Math.min(TILE, this.height - y);
+        snap.clearRect(x, y, w, h);
+        snap.drawImage(src, x, y, w, h, x, y, w, h);
+      }
+    }
   }
 
   /** Applique au calque les zones modifiées depuis le dernier appel. */
@@ -113,6 +171,7 @@ export class StrokeRenderer {
       this.lockAlpha(r);
       return r;
     }
+    this.ensureSnapshot(r);
     const ctx = this.layer.surface.ctx;
     ctx.save();
     ctx.clearRect(r.x, r.y, r.w, r.h);
@@ -164,6 +223,8 @@ export class StrokeRenderer {
     this.flush();
     const layer = this.layer;
     const r = this.total;
+    // Tuiles du rectangle jamais touchées par le trait : le calque n'y a pas changé
+    if (r) this.ensureSnapshot(r);
     this.reset();
     if (!r) return null;
     const before = this.snapshot.ctx.getImageData(r.x, r.y, r.w, r.h);
@@ -175,6 +236,7 @@ export class StrokeRenderer {
   cancel(): void {
     const r = this.total;
     const layer = this.layer;
+    if (r) this.ensureSnapshot(r);
     this.reset();
     if (!r || !layer) return;
     const ctx = layer.surface.ctx;
@@ -183,6 +245,7 @@ export class StrokeRenderer {
   }
 
   private reset(): void {
+    this.bufferDirty = unionRect(this.bufferDirty, this.total);
     this.layer = null;
     this.sampler = null;
     this.pending = null;
@@ -199,7 +262,7 @@ export class StrokeRenderer {
   }
 
   private touch(x: number, y: number, size: number): void {
-    const half = size / 2 + 2;
+    const half = reach(size);
     const r = clampRect({ x: x - half, y: y - half, w: half * 2, h: half * 2 }, this.width, this.height);
     this.pending = unionRect(this.pending, r);
     this.total = unionRect(this.total, r);
@@ -229,6 +292,7 @@ export class StrokeRenderer {
       let angle = s.angle * DEG;
       if (s.angleMode === 'direction') angle += d.dir;
       else if (s.angleMode === 'random') angle += r() * Math.PI * 2;
+      else if (s.angleMode === 'tilt') angle += d.azimuth;
       if (s.angleJitter) angle += (r() - 0.5) * s.angleJitter * DEG;
       out.push({
         ox,
@@ -288,7 +352,8 @@ export class StrokeRenderer {
       if (from >= len) break;
       d.size *= Math.max(0.08, Math.sqrt(from / len));
     }
-    this.buffer.ctx.clearRect(0, 0, this.width, this.height);
+    this.bufferDirty = unionRect(this.bufferDirty, this.total);
+    this.clearBuffer();
     this.dabs.forEach((d, i) => this.drawMarks(d, this.marks[i]));
     this.pending = this.total;
   }
@@ -300,12 +365,15 @@ export class StrokeRenderer {
     const s = this.s!;
     const ctx = this.layer!.surface.ctx;
     const tip = getTipMask(s.tip, s.hardness, d.size);
-    const angle = (s.angleMode === 'direction' ? d.dir : 0) + s.angle * DEG;
+    const angle = (s.angleMode === 'direction' ? d.dir : s.angleMode === 'tilt' ? d.azimuth : 0) + s.angle * DEG;
     const masked = this.maskTmp.get(S, S);
     masked.ctx.drawImage(src.canvas, 0, 0, S, S, 0, 0, S, S);
     masked.ctx.globalCompositeOperation = 'destination-in';
     drawTip(masked.ctx, tip, d.x - rx, d.y - ry, d.size, angle, s.roundness);
     masked.ctx.globalCompositeOperation = 'source-over';
+    // Photo de départ prise avant de modifier ces pixels (annulation, sélection)
+    const h = reach(d.size);
+    this.ensureSnapshot({ x: d.x - h, y: d.y - h, w: h * 2, h: h * 2 });
     // calque = calque × (1 − a·masque) + source·a·masque
     ctx.save();
     ctx.globalAlpha = a;

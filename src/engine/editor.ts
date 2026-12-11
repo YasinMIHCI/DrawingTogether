@@ -174,6 +174,12 @@ export class Editor {
     for (const fn of this.listeners) fn();
   }
 
+  /** La vue a bougé (défilement, zoom, rotation) : le dessin n'a pas changé, le cache des calques reste bon. */
+  private viewChanged(): void {
+    this.requestRender();
+    for (const fn of this.listeners) fn();
+  }
+
   // ---------- Cache des calques (performances) ----------
 
   private renderVersion = 0;
@@ -193,8 +199,40 @@ export class Editor {
     if (doc.layers[ai].clip || doc.layers[ai + 1]?.clip) return null;
     const c = this.cache;
     if (c && c.version === this.renderVersion && c.activeIndex === ai && c.w === doc.width && c.h === doc.height) {
-      return { below: c.below?.canvas ?? null, above: c.above?.canvas ?? null, activeIndex: ai };
+      return c.below || c.above ? { below: c.below?.canvas ?? null, above: c.above?.canvas ?? null, activeIndex: ai } : null;
     }
+    // Cache périmé hors d'un trait (curseur d'opacité, mode de fusion, outil de transformation…) :
+    // on dessine les calques un par un à la taille de l'écran, et on refait le cache au calme.
+    // Assembler toute la toile à chaque image coûterait bien plus cher sur une grande toile.
+    if (!this.stroke.active) {
+      this.scheduleCache();
+      return null;
+    }
+    this.buildCache(ai, nBelow, nAbove);
+    const b = this.cache!;
+    return b.below || b.above ? { below: b.below?.canvas ?? null, above: b.above?.canvas ?? null, activeIndex: ai } : null;
+  }
+
+  private cacheTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private scheduleCache(): void {
+    if (this.cacheTimer) clearTimeout(this.cacheTimer);
+    this.cacheTimer = setTimeout(() => {
+      this.cacheTimer = null;
+      if (!this.ctx) return;
+      const doc = this.doc;
+      const ai = doc.indexOf(doc.activeId);
+      if (doc.layers.length < 3 || ai < 0 || doc.layers[ai].clip || doc.layers[ai + 1]?.clip) return;
+      const c = this.cache;
+      if (c && c.version === this.renderVersion && c.activeIndex === ai && c.w === doc.width && c.h === doc.height) return;
+      this.buildCache(ai, ai, doc.layers.length - ai - 1);
+    }, 250);
+  }
+
+  /** Assemble les calques sous le calque actif (et au-dessus s'ils sont tous en mode normal). */
+  private buildCache(ai: number, nBelow: number, nAbove: number): void {
+    const doc = this.doc;
+    const c = this.cache;
     const reuse = (s: Surface | null | undefined) =>
       s && s.canvas.width === doc.width && s.canvas.height === doc.height ? s : createSurface(doc.width, doc.height);
     let below: Surface | null = null;
@@ -211,7 +249,6 @@ export class Editor {
       renderComposite(above.ctx, doc, false, ai + 1);
     }
     this.cache = { version: this.renderVersion, activeIndex: ai, below, above, w: doc.width, h: doc.height };
-    return below || above ? { below: below?.canvas ?? null, above: above?.canvas ?? null, activeIndex: ai } : null;
   }
 
   /** Pixels d'un calque modifiés par une action terminée (trait, remplissage, annulation…). */
@@ -324,7 +361,7 @@ export class Editor {
         // Garde le centre de la vue au même endroit (rotation d'écran, barre d'adresse mobile…)
         this.view.panBy((r.width - prev.w) / 2, (r.height - prev.h) / 2);
       }
-      this.changed();
+      this.viewChanged();
     };
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
@@ -332,7 +369,7 @@ export class Editor {
 
     const detachInput = attachInput(canvas, {
       view: this.view,
-      viewChanged: () => this.changed(),
+      viewChanged: () => this.viewChanged(),
       strokeStart: (p, type) => this.pointerDown(p, type),
       strokeMove: (ps) => this.pointerMove(ps),
       strokeEnd: () => this.pointerUp(),
@@ -358,6 +395,8 @@ export class Editor {
 
     return () => {
       clearInterval(ants);
+      if (this.cacheTimer) clearTimeout(this.cacheTimer);
+      this.cacheTimer = null;
       ro.disconnect();
       detachInput();
       cancelAnimationFrame(this.raf);
@@ -403,7 +442,7 @@ export class Editor {
       this.view.fit(this.doc.width, this.doc.height, w, h);
       this.view.panBy(left, top);
     }
-    this.changed();
+    this.viewChanged();
   }
 
   /** Taille de la zone d'affichage (px CSS). */
@@ -414,7 +453,7 @@ export class Editor {
   /** Centre la vue sur un point du document (navigateur). */
   centerOn(p: Point): void {
     this.view.anchor(p, { x: this.viewW / 2, y: this.viewH / 2 });
-    this.changed();
+    this.viewChanged();
   }
 
   /** Position du pointeur dans le document (barre d'état), ou null hors de la toile. */
@@ -431,12 +470,12 @@ export class Editor {
 
   setZoom(zoom: number): void {
     this.view.setZoomAt(zoom, { x: this.viewW / 2, y: this.viewH / 2 });
-    this.changed();
+    this.viewChanged();
   }
 
   setRotation(radians: number): void {
     this.view.setRotationAt(radians, { x: this.viewW / 2, y: this.viewH / 2 });
-    this.changed();
+    this.viewChanged();
   }
 
   // ---------- Outils ----------
@@ -703,7 +742,14 @@ export class Editor {
   }
 
   private toDocPoint(p: InputPoint): InputPoint {
-    return { ...this.view.toDoc(p), pressure: p.pressure, shift: p.shift };
+    const d: InputPoint = { ...this.view.toDoc(p), pressure: p.pressure, shift: p.shift };
+    if (p.tilt !== undefined) {
+      // Direction du stylet ramenée dans le repère du document (vue pivotée ou retournée)
+      const a = (p.azimuth ?? 0) - this.view.rotation;
+      d.tilt = p.tilt;
+      d.azimuth = this.view.flipped ? Math.PI - a : a;
+    }
+    return d;
   }
 
   private pushCommand(cmd: Command | null): void {
@@ -1567,7 +1613,7 @@ export class Editor {
 
   flipView(): void {
     this.view.flipAt({ x: this.viewW / 2, y: this.viewH / 2 });
-    this.changed();
+    this.viewChanged();
   }
 
   /**

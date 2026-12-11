@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Editor } from '../engine/editor';
-  import { exportImage, PROJECT_EXTENSION, projectFromFile, projectToFile, saveProject, type ProjectData } from '../engine/project';
+  import { exportImage, fitProject, PROJECT_EXTENSION, projectFromFile, projectToFile, saveProject, type ProjectData } from '../engine/project';
   import { screen } from '../lib/screen.svelte';
   import { addProject, lastDrawing, loadDrawing, newDrawingId, saveDrawing } from '../lib/gallery';
   import { href, router } from '../lib/router.svelte';
@@ -31,13 +31,20 @@
   let status = $state('');
 
   function makeEditor(width: number, height: number): Editor {
-    return new Editor({ width, height, historyBytes: (touch ? 96 : 384) * 2 ** 20 });
+    // Historique : au moins deux calques entiers sur ordinateur (grandes toiles), sans dépasser 1 Go
+    const layerBytes = width * height * 4;
+    const historyBytes = touch ? 96 * 2 ** 20 : Math.min(2 ** 30, Math.max(384 * 2 ** 20, 2 * layerBytes));
+    return new Editor({ width, height, historyBytes });
   }
 
   async function restore(data: ProjectData | undefined): Promise<Editor> {
     if (data?.width && data.layers?.length) {
-      const e = makeEditor(data.width, data.height);
       try {
+        // Fait sur un appareil plus puissant : réduit pour tenir ici
+        const full = { w: data.width, h: data.height };
+        data = await fitProject(data);
+        if (data.width !== full.w) setTimeout(() => flash(t('draw.scaledDown', { w: String(full.w), h: String(full.h), W: String(data!.width), H: String(data!.height) })), 600);
+        const e = makeEditor(data.width, data.height);
         await e.loadProject(data);
         return e;
       } catch {

@@ -22,6 +22,8 @@ export const BRUSH_SLIDERS: BrushSlider[] = [
   { key: 'spacing', label: 'brush.spacing', min: 0.02, max: 2, step: 0.01, pct: true },
   { key: 'smoothing', label: 'brush.smoothing', min: 0, max: 0.95, step: 0.01, pct: true },
   { key: 'minSize', label: 'brush.minSize', min: 0, max: 1, step: 0.01, pct: true },
+  { key: 'tiltSize', label: 'brush.tiltSize', min: 0, max: 1, step: 0.01, pct: true },
+  { key: 'tiltOpacity', label: 'brush.tiltOpacity', min: 0, max: 1, step: 0.01, pct: true },
   { key: 'roundness', label: 'brush.roundness', min: 0.05, max: 1, step: 0.01, pct: true },
   { key: 'angle', label: 'brush.angle', min: 0, max: 180, step: 1 },
   { key: 'angleJitter', label: 'brush.angleJitter', min: 0, max: 360, step: 1 },

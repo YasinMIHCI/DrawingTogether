@@ -53,6 +53,25 @@ function pressureOf(e: PointerEvent): number {
   return 1;
 }
 
+/**
+ * Inclinaison du stylet : 0 = droit, 1 = couché, et direction où il penche (radians, repère de l'écran).
+ * altitudeAngle / azimuthAngle (Safari, Chrome récents) sinon tiltX / tiltY (degrés). Souris, doigt : rien.
+ */
+export function tiltOf(e: Pick<PointerEvent, 'pointerType' | 'tiltX' | 'tiltY'> & { altitudeAngle?: number; azimuthAngle?: number }): { tilt: number; azimuth: number } | null {
+  if (e.pointerType !== 'pen') return null;
+  if (typeof e.altitudeAngle === 'number' && typeof e.azimuthAngle === 'number' && e.altitudeAngle < Math.PI / 2 - 1e-3) {
+    return { tilt: Math.max(0, Math.min(1, 1 - e.altitudeAngle / (Math.PI / 2))), azimuth: e.azimuthAngle };
+  }
+  const tx = e.tiltX ?? 0;
+  const ty = e.tiltY ?? 0;
+  if (!tx && !ty) return null;
+  // tiltX/tiltY : angle (degrés) du stylet dans les plans X-Z et Y-Z
+  const ax = Math.tan((tx * Math.PI) / 180);
+  const ay = Math.tan((ty * Math.PI) / 180);
+  const altitude = Math.atan(1 / Math.hypot(ax, ay));
+  return { tilt: Math.max(0, Math.min(1, 1 - altitude / (Math.PI / 2))), azimuth: Math.atan2(ay, ax) };
+}
+
 const NON_TEXT_INPUTS = new Set(['range', 'color', 'checkbox', 'radio', 'button', 'submit', 'reset']);
 
 /** Champ où le clavier sert à écrire : les raccourcis ne doivent pas s'y déclencher. */
@@ -146,7 +165,7 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
       h.pick(p);
       return;
     }
-    if (h.strokeStart({ ...p, pressure: pressureOf(e), shift: e.shiftKey, alt: e.altKey, erase: penEraser }, e.pointerType)) {
+    if (h.strokeStart({ ...p, pressure: pressureOf(e), shift: e.shiftKey, alt: e.altKey, erase: penEraser, ...tiltOf(e) }, e.pointerType)) {
       mode = 'stroke';
       strokeId = e.pointerId;
       strokeType = e.pointerType;
@@ -181,7 +200,7 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
     } else if (mode === 'stroke' && e.pointerId === strokeId) {
       const events = e.getCoalescedEvents?.() ?? [];
       const list = events.length ? events : [e];
-      h.strokeMove(list.map((ev) => ({ ...local(ev), pressure: pressureOf(ev), shift: e.shiftKey, alt: e.altKey })));
+      h.strokeMove(list.map((ev) => ({ ...local(ev), pressure: pressureOf(ev), shift: e.shiftKey, alt: e.altKey, ...tiltOf(ev) })));
     } else if (mode === 'pan') {
       h.view.panBy(p.x - last.x, p.y - last.y);
       last = p;
