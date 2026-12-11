@@ -1,4 +1,7 @@
-/** Défis de la semaine : un thème par semaine (lundi → dimanche), le même pour tout le monde, sans rien à gérer côté serveur. */
+/**
+ * Défis : un thème par semaine (lundi → dimanche) et un petit sujet par jour (croquis rapide), les mêmes pour tout
+ * le monde, sans rien à gérer côté serveur. Clé d'un défi : « 2026-W48 » (semaine) ou « 2026-11-24 » (jour).
+ */
 
 export interface Theme {
   icon: string;
@@ -61,6 +64,87 @@ export const THEMES: Theme[] = [
   { icon: '🎁', fr: 'Une surprise', en: 'A surprise' },
 ];
 
+/** Sujets du jour : courts, faisables en un quart d'heure. */
+export const DAILY: Theme[] = [
+  { icon: '☂️', fr: 'Un parapluie', en: 'An umbrella' },
+  { icon: '🥾', fr: 'Ta chaussure', en: 'Your shoe' },
+  { icon: '🍌', fr: 'Une banane', en: 'A banana' },
+  { icon: '🐌', fr: 'Un escargot', en: 'A snail' },
+  { icon: '🔑', fr: 'Une clé', en: 'A key' },
+  { icon: '☁️', fr: 'Un nuage avec un visage', en: 'A cloud with a face' },
+  { icon: '🪴', fr: 'Une plante en pot', en: 'A potted plant' },
+  { icon: '🧦', fr: 'Une chaussette perdue', en: 'A lost sock' },
+  { icon: '🐟', fr: 'Un poisson', en: 'A fish' },
+  { icon: '🕯️', fr: 'Une bougie', en: 'A candle' },
+  { icon: '🎈', fr: 'Un ballon qui s\'envole', en: 'A balloon floating away' },
+  { icon: '🍩', fr: 'Un beignet', en: 'A doughnut' },
+  { icon: '🐞', fr: 'Une coccinelle', en: 'A ladybird' },
+  { icon: '✋', fr: 'Ta main', en: 'Your hand' },
+  { icon: '🧁', fr: 'Un petit gâteau', en: 'A cupcake' },
+  { icon: '🪑', fr: 'Une chaise', en: 'A chair' },
+  { icon: '🌙', fr: 'La Lune', en: 'The Moon' },
+  { icon: '🦔', fr: 'Un hérisson', en: 'A hedgehog' },
+  { icon: '🎒', fr: 'Ton sac', en: 'Your bag' },
+  { icon: '🍋', fr: 'Un citron', en: 'A lemon' },
+  { icon: '🪁', fr: 'Un cerf-volant', en: 'A kite' },
+  { icon: '🐭', fr: 'Une souris', en: 'A mouse' },
+  { icon: '🧢', fr: 'Une casquette', en: 'A cap' },
+  { icon: '🌵', fr: 'Un cactus', en: 'A cactus' },
+  { icon: '🫖', fr: 'Une théière', en: 'A teapot' },
+  { icon: '🐻', fr: 'Un ours', en: 'A bear' },
+  { icon: '🚗', fr: 'Une petite voiture', en: 'A little car' },
+  { icon: '🍉', fr: 'Une pastèque', en: 'A watermelon' },
+  { icon: '🔦', fr: 'Une lampe de poche', en: 'A torch' },
+  { icon: '🐳', fr: 'Une baleine', en: 'A whale' },
+  { icon: '👓', fr: 'Des lunettes', en: 'Glasses' },
+  { icon: '🌂', fr: 'Une flaque d\'eau', en: 'A puddle' },
+  { icon: '🦒', fr: 'Une girafe', en: 'A giraffe' },
+  { icon: '🍞', fr: 'Une tartine', en: 'A slice of toast' },
+  { icon: '⏰', fr: 'Un réveil', en: 'An alarm clock' },
+  { icon: '🐿️', fr: 'Un écureuil', en: 'A squirrel' },
+  { icon: '🎩', fr: 'Un chapeau magique', en: 'A magic hat' },
+  { icon: '🍁', fr: 'Une feuille', en: 'A leaf' },
+  { icon: '🐦', fr: 'Un oiseau sur un fil', en: 'A bird on a wire' },
+  { icon: '🛁', fr: 'Une baignoire', en: 'A bathtub' },
+  { icon: '🍒', fr: 'Des cerises', en: 'Cherries' },
+  { icon: '🐕', fr: 'Un chien qui dort', en: 'A sleeping dog' },
+  { icon: '🔔', fr: 'Une cloche', en: 'A bell' },
+  { icon: '🌋', fr: 'Une montagne', en: 'A mountain' },
+  { icon: '🥕', fr: 'Une carotte', en: 'A carrot' },
+  { icon: '🐢', fr: 'Une tortue', en: 'A turtle' },
+  { icon: '✏️', fr: 'Ton crayon', en: 'Your pencil' },
+  { icon: '🧃', fr: 'Une brique de jus', en: 'A juice box' },
+  { icon: '🌞', fr: 'Le soleil qui se lève', en: 'The sunrise' },
+  { icon: '🦆', fr: 'Un canard', en: 'A duck' },
+  { icon: '🪞', fr: 'Ton reflet', en: 'Your reflection' },
+  { icon: '🍄', fr: 'Un champignon', en: 'A mushroom' },
+  { icon: '🚪', fr: 'Une porte mystérieuse', en: 'A mysterious door' },
+  { icon: '🐝', fr: 'Une abeille', en: 'A bee' },
+  { icon: '🧤', fr: 'Des gants', en: 'Gloves' },
+  { icon: '🎻', fr: 'Un instrument de musique', en: 'A musical instrument' },
+  { icon: '🍪', fr: 'Un biscuit', en: 'A biscuit' },
+  { icon: '🐈', fr: 'Un chat qui s\'étire', en: 'A cat stretching' },
+  { icon: '⭐', fr: 'Une étoile filante', en: 'A shooting star' },
+];
+
+/** Jour (local) d'une date : « 2026-11-24 ». */
+export function dayKey(date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export const isDayKey = (key: string) => /^\d{4}-\d{2}-\d{2}$/.test(key);
+
+/** Heures restantes avant minuit (défi du jour). */
+export function hoursLeft(now = new Date()): number {
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return Math.max(1, Math.ceil((end.getTime() - now.getTime()) / 3600000));
+}
+
+/** Les derniers jours (le plus récent d'abord). */
+export function recentDays(count: number, now = new Date()): string[] {
+  return Array.from({ length: count }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)));
+}
+
 /** Semaine ISO d'une date (« 2026-W48 »). */
 export function weekKey(date = new Date()): string {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -80,8 +164,13 @@ export function mondayOf(date = new Date()): Date {
 
 const EPOCH = Date.UTC(2024, 0, 1); // un lundi
 
-/** Thème d'une semaine (rotation fixe sur la liste). */
+/** Thème d'un défi, semaine ou jour (rotation fixe sur la liste). */
 export function themeOf(key: string): Theme {
+  if (isDayKey(key)) {
+    const [y, m, d] = key.split('-').map(Number);
+    const n = Math.round((Date.UTC(y, m - 1, d) - EPOCH) / 86400000);
+    return DAILY[((n % DAILY.length) + DAILY.length) % DAILY.length];
+  }
   const [y, w] = key.split('-W').map(Number);
   // Lundi de la semaine ISO « y-Www »
   const jan4 = new Date(Date.UTC(y, 0, 4));

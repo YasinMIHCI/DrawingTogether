@@ -50,6 +50,7 @@ Les comptes sont **facultatifs** (pseudo + mot de passe, sans e-mail ; question 
 | [`social-9.sql`](supabase/social-9.sql) | « Dessine ta version » (réponses en dessin), time-lapse GIF publié, abonnements Web Push, sauvegarde de la galerie dans le compte (stockage privé `gallery`) |
 | [`social-10.sql`](supabase/social-10.sql) | sécurité de la messagerie : un membre ne peut plus se nommer propriétaire d'un groupe ni bloquer la discussion privée de deux autres personnes, on ne peut joindre à un message qu'une publication qu'on a le droit de voir, blocages plus longs après des réponses fausses à la question secrète (voir [docs/SECURITE-MESSAGERIE.md](docs/SECURITE-MESSAGERIE.md)) |
 | [`social-11.sql`](supabase/social-11.sql) | publier une image ou une vidéo faite dans une autre appli (vidéos MP4 / MOV / WebM jusqu'à 50 Mo) ; une publication ne peut plus désigner les fichiers d'un autre compte (une image réservée aux amis restait lisible par ce biais) |
+| [`social-12.sql`](supabase/social-12.sql) | défi du jour (un petit sujet par jour, en plus du défi de la semaine) |
 
 Pour nommer un modérateur (page « Modération » dans la barre de gauche) :
 

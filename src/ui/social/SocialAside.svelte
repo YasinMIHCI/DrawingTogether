@@ -1,7 +1,7 @@
 <script lang="ts">
   import { friendState, profilesWithBouille, type ProfileWithBouille } from '../../social/api';
   import { auth } from '../../social/auth.svelte';
-  import { daysLeft, themeName, themeOf, weekKey } from '../../social/challenges';
+  import { dayKey, daysLeft, hoursLeft, themeName, themeOf, weekKey } from '../../social/challenges';
   import { settings } from '../../lib/settings.svelte';
   import { href } from '../../lib/router.svelte';
   import { t } from '../../lib/i18n/t.svelte';
@@ -12,6 +12,7 @@
    * Masquée sous 1100 px (le contenu principal garde toute la largeur).
    */
   const theme = themeOf(weekKey());
+  const daily = themeOf(dayKey());
   let friends = $state<ProfileWithBouille[] | null>(null);
   $effect(() => {
     if (!auth.userId) return;
@@ -33,6 +34,11 @@
     <b>{theme.icon} {themeName(theme, settings.locale)}</b>
     <span class="muted">{t('ch.left', { n: String(daysLeft()) })}</span>
     <span class="go">{t('ch.participate')} →</span>
+  </a>
+  <a class="card challenge day" href="#/c/defis">
+    <small>⚡ {t('ch.today')}</small>
+    <b>{daily.icon} {themeName(daily, settings.locale)}</b>
+    <span class="muted">{t('ch.todayHint', { n: String(hoursLeft()) })}</span>
   </a>
 
   {#if auth.userId}
@@ -73,6 +79,8 @@
   .challenge small { font-weight: 700; }
   .challenge b { font-size: 1.1rem; }
   .challenge .muted { color: #7a5a10; }
+  .challenge.day { background: #e3f1ff; border-color: #a9cdf5; color: #1d3f6b; }
+  .challenge.day .muted { color: #2e5480; }
   .go { font-weight: 800; }
   .friends { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   .friends a { display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: 10px; color: inherit; text-decoration: none; font-weight: 700; }

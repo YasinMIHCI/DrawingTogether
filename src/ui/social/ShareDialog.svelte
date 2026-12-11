@@ -8,7 +8,7 @@
   import { settings } from '../../lib/settings.svelte';
   import { parseBouille } from '../../bouille/model';
   import { EXPRESSIONS, renderBouille, type Expression } from '../../bouille/render';
-  import { themeName, themeOf, weekKey } from '../../social/challenges';
+  import { dayKey, isDayKey, themeName, themeOf, weekKey } from '../../social/challenges';
   import { timelapseFrames, timelapseGif } from '../../lib/timelapse';
   import { dbDelete, dbGet, dbSet } from '../../lib/db';
   import type { Key } from '../../lib/i18n/i18n.svelte';
@@ -41,11 +41,13 @@
   const fixed = $derived(!!drawingId || !!snapshot || !!reply);
   let mood = $state<Expression>('neutral');
   const myB = $derived(parseBouille(settings.bouille));
-  // Défi de la semaine : imposé (depuis le salon Défis) ou à cocher en publiant
+  // Défi du jour ou de la semaine : imposé (depuis le salon Défis) ou à cocher en publiant
   const week = weekKey();
   const weekTheme = themeOf(week);
-  let joinChallenge = $state(false);
-  const theChallenge = $derived(challenge ?? (joinChallenge ? week : null));
+  const today = dayKey();
+  const dayTheme = themeOf(today);
+  let joinChallenge = $state<string | null>(null);
+  const theChallenge = $derived(challenge ?? joinChallenge);
   const theme = $derived(challenge ? themeOf(challenge) : null);
   // Time-lapse du dessin de la galerie, publié en GIF avec lui
   let hasTimelapse = $state(false);
@@ -281,7 +283,7 @@
     {#if restored}
       <p class="draft">📝 {t('feed.draft.restored')} <button type="button" class="link" onclick={discardDraft}>{t('feed.draft.discard')}</button></p>
     {/if}
-    {#if theme}<p class="challenge">🏆 {t('ch.thisWeek')} : <b>{theme.icon} {themeName(theme, settings.locale)}</b></p>{/if}
+    {#if theme}<p class="challenge">{challenge && isDayKey(challenge) ? `⚡ ${t('ch.today')}` : `🏆 ${t('ch.thisWeek')}`} : <b>{theme.icon} {themeName(theme, settings.locale)}</b></p>{/if}
     {#if !fixed}
       <div class="modes" role="tablist">
         {#each [['text', 'feed.mode.text'], ['draw', 'feed.mode.draw'], ['gallery', 'feed.mode.gallery'], ['file', 'feed.mode.file']] as const as [m, label] (m)}
@@ -350,9 +352,11 @@
     <textarea bind:value={body} maxlength="1000" rows={mode === 'text' ? 5 : 2} placeholder={mode === 'text' ? t('feed.textPlaceholder') : t('feed.caption')} aria-label={t('feed.textPlaceholder')}></textarea>
 
     {#if !conversation && !challenge}
-      <label class="opt challenge-opt"><input type="checkbox" bind:checked={joinChallenge}
-        onchange={() => { if (joinChallenge && communities.some((c) => c.id === 'defis') && !room) room = 'defis'; else if (!joinChallenge && room === 'defis') room = ''; }} />
-        🏆 {t('feed.challenge.join', { theme: `${weekTheme.icon} ${themeName(weekTheme, settings.locale)}` })}</label>
+      {#each [[today, '⚡', dayTheme, 'feed.challenge.joinDay'], [week, '🏆', weekTheme, 'feed.challenge.join']] as const as [key, mark, th, label] (key)}
+        <label class="opt challenge-opt"><input type="checkbox" checked={joinChallenge === key}
+          onchange={(e) => { joinChallenge = e.currentTarget.checked ? key : null; if (joinChallenge && communities.some((c) => c.id === 'defis') && !room) room = 'defis'; else if (!joinChallenge && room === 'defis') room = ''; }} />
+          {mark} {t(label, { theme: `${th.icon} ${themeName(th, settings.locale)}` })}</label>
+      {/each}
     {/if}
     {#if !conversation}
       <fieldset class="audience">

@@ -442,6 +442,11 @@ export async function createPost(png: Blob | null, width: number, height: number
     await client.storage.from('posts').remove([path!, video]);
     throw new Error('video-unsupported');
   }
+  // Défi du jour refusé par une base sans social-12.sql : publié sans le défi plutôt que pas du tout
+  if (r.error && row.challenge && /posts_challenge_format/i.test(r.error.message)) {
+    delete row.challenge;
+    r = await client.from('posts').insert(row);
+  }
   for (let i = 0; r.error && i < optional.length; i++) {
     const msg = r.error.message;
     const cols = optional.find((g) => g.some((c) => c in row && new RegExp(c, 'i').test(msg)))

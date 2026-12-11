@@ -12,7 +12,7 @@
   import { parseBouille } from '../../bouille/model';
   import { renderBouille } from '../../bouille/render';
 
-  import { themeName, themeOf } from '../../social/challenges';
+  import { isDayKey, themeName, themeOf } from '../../social/challenges';
   import type { Expression } from '../../bouille/render';
   import { ask, tell } from '../../lib/dialog.svelte';
 
@@ -107,7 +107,7 @@
       {#if community || hidden || theme}
         <p class="tags">
           {#if community}<a class="com" href="#/c/{community.id}">{community.icon} {settings.locale === 'fr' ? community.name_fr : community.name_en}</a>{/if}
-          {#if theme}<a class="ch" href="#/c/defis">🏆 {theme.icon} {themeName(theme, settings.locale)}</a>{/if}
+          {#if theme}<a class="ch" href="#/c/defis">{isDayKey(post.challenge ?? '') ? '⚡' : '🏆'} {theme.icon} {themeName(theme, settings.locale)}</a>{/if}
           {#if hidden}<span class="hid">{t('mod.hidden')}</span>{/if}
         </p>
       {/if}

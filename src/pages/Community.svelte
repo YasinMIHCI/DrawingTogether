@@ -9,7 +9,7 @@
   import PostCard from '../ui/social/PostCard.svelte';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
-  import { daysLeft, recentWeeks, themeName, themeOf, weekKey } from '../social/challenges';
+  import { dayKey, daysLeft, hoursLeft, recentWeeks, themeName, themeOf, weekKey } from '../social/challenges';
 
   /** Un salon : ses publications (visibles par tous les comptes) et le bouton Publier. */
   const PAGE = 20;
@@ -17,8 +17,11 @@
   let posts = $state<Post[] | null>(null);
   let more = $state(false);
   let sharing = $state(false);
-  // Salon « Défis » : semaine affichée (null = toutes les publications)
+  // Salon « Défis » : défi affiché, jour ou semaine (null = toutes les publications)
   const weeks = recentWeeks(6);
+  const today = dayKey();
+  /** Défi auquel on participe en publiant (jour ou semaine) */
+  let joining = $state<string | null>(null);
   const isChallenge = $derived(router.param === 'defis');
   let week = $state<string | null>(weekKey());
   const filter = () => (isChallenge && week ? { challenge: week } : {});
@@ -73,16 +76,29 @@
       </header>
       {#if isChallenge}
         {@const th = themeOf(weeks[0])}
-        <section class="challenge panel">
-          <span class="big" aria-hidden="true">{th.icon}</span>
-          <div class="ctxt">
-            <span class="kicker">🏆 {t('ch.thisWeek')}</span>
-            <b>{themeName(th, settings.locale)}</b>
-            <span class="muted">{t('ch.left', { n: String(daysLeft()) })}</span>
-          </div>
-          <button class="btn primary" onclick={() => (sharing = true)}>{t('ch.participate')}</button>
-        </section>
+        {@const td = themeOf(today)}
+        <div class="duo">
+          <section class="challenge panel day">
+            <span class="big" aria-hidden="true">{td.icon}</span>
+            <div class="ctxt">
+              <span class="kicker">⚡ {t('ch.today')}</span>
+              <b>{themeName(td, settings.locale)}</b>
+              <span class="muted">{t('ch.todayHint', { n: String(hoursLeft()) })}</span>
+            </div>
+            <button class="btn primary" onclick={() => { joining = today; sharing = true; }}>{t('ch.participate')}</button>
+          </section>
+          <section class="challenge panel">
+            <span class="big" aria-hidden="true">{th.icon}</span>
+            <div class="ctxt">
+              <span class="kicker">🏆 {t('ch.thisWeek')}</span>
+              <b>{themeName(th, settings.locale)}</b>
+              <span class="muted">{t('ch.left', { n: String(daysLeft()) })}</span>
+            </div>
+            <button class="btn primary" onclick={() => { joining = weeks[0]; sharing = true; }}>{t('ch.participate')}</button>
+          </section>
+        </div>
         <div class="weeks" role="tablist" aria-label={t('ch.past')}>
+          <button role="tab" aria-selected={week === today} onclick={() => { week = today; load(); }}>{td.icon} {t('ch.today')}</button>
           {#each weeks as w, i (w)}
             {@const wt = themeOf(w)}
             <button role="tab" aria-selected={week === w} onclick={() => { week = w; load(); }}>{wt.icon} {i === 0 ? t('ch.thisWeek') : themeName(wt, settings.locale)}</button>
@@ -105,7 +121,7 @@
     {t('feed.publish')}
   </button>
 {/if}
-{#if sharing && c}<ShareDialog community={c.id} challenge={isChallenge ? weeks[0] : null} onclose={() => (sharing = false)} ondone={() => { week = isChallenge ? weeks[0] : null; load(); }} />{/if}
+{#if sharing && c}<ShareDialog community={c.id} challenge={isChallenge ? (joining ?? weeks[0]) : null} onclose={() => { sharing = false; joining = null; }} ondone={() => { week = isChallenge ? (joining ?? weeks[0]) : null; joining = null; load(); }} />{/if}
 
 <style>
   .head { display: flex; gap: 16px; align-items: center; padding: 14px 16px; flex-wrap: wrap; }
@@ -115,6 +131,9 @@
   .fav { font: inherit; font-weight: 800; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); cursor: pointer; }
   .fav.on { background: #fff4cc; color: #9a6a00; border-color: #f2c94c; }
   .challenge { display: flex; align-items: center; gap: 14px; padding: 14px 16px; flex-wrap: wrap; background: linear-gradient(120deg, #fff4cc, var(--surface) 70%); }
+  .duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .challenge.day { background: linear-gradient(120deg, #e3f1ff, var(--surface) 70%); }
+  .challenge.day .kicker { color: #1d4f8f; }
   .big { font-size: 2.6rem; }
   .ctxt { flex: 1; min-width: 160px; display: grid; }
   .ctxt b { font-size: 1.3rem; }

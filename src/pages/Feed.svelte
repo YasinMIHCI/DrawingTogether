@@ -9,11 +9,12 @@
   import ShareDialog, { type ShareMode } from '../ui/social/ShareDialog.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import PlayerAvatar from '../components/PlayerAvatar.svelte';
-  import { themeName, themeOf, weekKey } from '../social/challenges';
+  import { dayKey, themeName, themeOf, weekKey } from '../social/challenges';
   import { settings } from '../lib/settings.svelte';
   import { hasIncoming, takeIncoming, type Incoming } from '../lib/shareTarget';
   import { tell } from '../lib/dialog.svelte';
   const theme = themeOf(weekKey());
+  const daily = themeOf(dayKey());
 
   const PAGE = 20;
   type Tab = 'global' | 'friends';
@@ -94,7 +95,7 @@
 <div class="withside">
 <main class="soc">
   <h1 class="band">{t('feed.title')}</h1>
-  <a class="challenge narrow-only" href="#/c/defis">🏆 {t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
+  <a class="challenge narrow-only" href="#/c/defis">⚡ {t('ch.feedBannerDay', { theme: `${daily.icon} ${themeName(daily, settings.locale)}` })} · 🏆 {theme.icon} {themeName(theme, settings.locale)} <span>→ {t('ch.participate')}</span></a>
   <RequireAccount topic="feed">
     <div class="tabs" role="tablist" aria-label={t('feed.tabs')}>
       <button role="tab" id="tab-global" aria-selected={tab === 'global'} aria-controls="feed-list" onclick={() => setTab('global')}>
