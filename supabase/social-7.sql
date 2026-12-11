@@ -13,6 +13,7 @@ drop policy if exists "messages send" on public.messages;
 create policy "messages send" on public.messages for insert to authenticated with check (
   sender_id = auth.uid() and public.can_send(conversation_id) and not deleted and edited_at is null
   and (image_path is null or image_path like conversation_id::text || '/' || auth.uid()::text || '/%')
+  and (post_id is null or public.can_view_post(post_id)) -- seulement une publication qu'on peut voir (social-10)
 );
 
 -- ===================== Modifier / supprimer =====================

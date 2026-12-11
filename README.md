@@ -48,6 +48,7 @@ Les comptes sont **facultatifs** (pseudo + mot de passe, sans e-mail ; question 
 | [`social-7.sql`](supabase/social-7.sql) | messages : modifier, supprimer, réactions, photos (stockage privé `messages`) |
 | [`social-8.sql`](supabase/social-8.sql) | fil « Global » : publications visibles par tout le monde (les anciennes restent réservées aux amis) |
 | [`social-9.sql`](supabase/social-9.sql) | « Dessine ta version » (réponses en dessin), time-lapse GIF publié, abonnements Web Push, sauvegarde de la galerie dans le compte (stockage privé `gallery`) |
+| [`social-10.sql`](supabase/social-10.sql) | sécurité de la messagerie : un membre ne peut plus se nommer propriétaire d'un groupe ni bloquer la discussion privée de deux autres personnes, on ne peut joindre à un message qu'une publication qu'on a le droit de voir, blocages plus longs après des réponses fausses à la question secrète (voir [docs/SECURITE-MESSAGERIE.md](docs/SECURITE-MESSAGERIE.md)) |
 
 Pour nommer un modérateur (page « Modération » dans la barre de gauche) :
 
