@@ -18,6 +18,7 @@
   import type { FileActions } from '../ui/common/types';
   import { Editor } from '../engine/editor';
   import { exportImage, projectToFile, saveProject } from '../engine/project';
+  import { savePsd } from '../lib/psdFile';
   import { SharedSession } from '../net/sharedSession';
   import { supabaseCanvasStore } from '../net/canvasStore';
   import { appChrome } from '../lib/appChrome.svelte';
@@ -228,7 +229,9 @@
       }
     },
     async exportImage(type) {
-      if (editor) await saveFile(await exportImage(editor.doc, type), timestampedName('toile', type === 'png' ? '.png' : '.jpg'));
+      if (!editor) return;
+      if (type === 'psd') return void (await savePsd(editor, 'toile'));
+      await saveFile(await exportImage(editor.doc, type), timestampedName('toile', type === 'png' ? '.png' : '.jpg'));
     },
     // Publier la toile telle qu'elle est maintenant (image) dans le fil, un salon ou une discussion
     async share() {

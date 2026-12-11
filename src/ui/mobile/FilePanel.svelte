@@ -16,6 +16,7 @@
     { icon: 'import', label: 'file.import', run: () => files.importImage(), off: off('importImage') },
     { icon: 'export', label: 'file.exportPng', run: () => files.exportImage('png') },
     { icon: 'export', label: 'file.exportJpg', run: () => files.exportImage('jpeg') },
+    { icon: 'layers', label: 'file.exportPsd', run: () => files.exportImage('psd') },
     { icon: 'image', label: 'file.gallery', run: () => navigate('gallery') },
   ]);
 </script>

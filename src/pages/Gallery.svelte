@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { projectFromFile, PROJECT_EXTENSION } from '../engine/project';
   import {
-    addProject, deleteDrawing, duplicateDrawing, listDrawings, loadThumb, newDrawingId, renameDrawing, type DrawingInfo,
+    addProject, addProjectWithThumb, deleteDrawing, duplicateDrawing, listDrawings, loadThumb, newDrawingId, renameDrawing, type DrawingInfo,
   } from '../lib/gallery';
   import { pickFile } from '../lib/download';
   import { href } from '../lib/router.svelte';
@@ -17,6 +17,7 @@
   import Icon from '../ui/common/Icon.svelte';
   import { galleryZip, importGalleryZip, markExported, protectStorage, reminder, snoozeReminder } from '../lib/backup.svelte';
   import { saveFile } from '../lib/platform';
+  import { isPsd } from '../lib/psdFile';
 
   let sharing = $state<string | null>(null);
   let shared = $state(false);
@@ -61,11 +62,19 @@
     sharing = id;
   }
 
-  /** Importer : projet .dtproj (ouvert), sauvegarde .zip de la galerie (tout est ajouté). */
+  /** Importer : projet .dtproj ou fichier Photoshop .psd (ouvert), sauvegarde .zip de la galerie (tout est ajouté). */
   async function importFile() {
-    const f = await pickFile(`${PROJECT_EXTENSION},.zip,application/json,application/zip`);
+    const f = await pickFile(`${PROJECT_EXTENSION},.psd,.zip,application/json,application/zip,image/vnd.adobe.photoshop`);
     if (!f) return;
     try {
+      if (isPsd(f)) {
+        const { psdToProject } = await import('../engine/psd');
+        const r = await psdToProject(f);
+        if (r.scaledFrom) await tell(t('psd.scaled', { w: String(r.scaledFrom.width), h: String(r.scaledFrom.height), W: String(r.data.width), H: String(r.data.height) }));
+        const id = await addProjectWithThumb(r.data, f.name.replace(/\.[^.]+$/, ''));
+        location.hash = `${href('draw')}/${id}`;
+        return;
+      }
       if (/\.zip$/i.test(f.name) || f.type === 'application/zip') {
         const n = await importGalleryZip(f);
         if (!n) throw new Error('empty');
@@ -76,7 +85,7 @@
       const id = await addProject(await projectFromFile(f), f.name.replace(/\.[^.]+$/, ''));
       location.hash = `${href('draw')}/${id}`;
     } catch {
-      await tell(t('file.openError'));
+      await tell(t(isPsd(f) ? 'psd.openError' : 'file.openError'));
     }
   }
 

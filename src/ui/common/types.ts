@@ -4,7 +4,8 @@ export interface FileActions {
   open(): void;
   save(): void;
   importImage(): void;
-  exportImage(type: 'png' | 'jpeg'): void;
+  /** PNG, JPG, ou PSD (calques séparés, pour Photoshop, Procreate, Krita, Clip Studio…) */
+  exportImage(type: 'png' | 'jpeg' | 'psd'): void;
   /** Publier le dessin dans le fil / un salon / une discussion (dessin libre seulement). */
   share?(): void;
   /** Time-lapse du dessin (seulement pour les dessins de la galerie). */

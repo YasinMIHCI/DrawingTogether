@@ -18,6 +18,7 @@
   import { protectStorage } from '../lib/backup.svelte';
   import { drawPrefs } from '../lib/drawPrefs.svelte';
   import OriginPicker from '../ui/common/OriginPicker.svelte';
+  import { isPsd, savePsd } from '../lib/psdFile';
 
   const touch = screen.info.coarse;
   /** Dessin ouvert : #/draw/<id> ; sans id, le dernier dessin, sinon un nouveau. */
@@ -114,13 +115,23 @@
     location.hash = `${href('draw')}/${id}`;
   }
 
+  /** Projet .dtproj ou fichier Photoshop .psd (calques séparés) : ajouté à la galerie puis ouvert. */
   async function openProjectFile(file: File) {
+    const psd = isPsd(file);
     try {
-      const data = await projectFromFile(file);
+      let data: ProjectData;
+      if (psd) {
+        const { psdToProject } = await import('../engine/psd');
+        const r = await psdToProject(file);
+        data = r.data;
+        if (r.scaledFrom) await tell(t('psd.scaled', { w: String(r.scaledFrom.width), h: String(r.scaledFrom.height), W: String(data.width), H: String(data.height) }));
+      } else {
+        data = await projectFromFile(file);
+      }
       const id = await addProject(data, file.name.replace(/\.[^.]+$/, ''));
       location.hash = `${href('draw')}/${id}`;
     } catch {
-      await tell(t('file.openError'));
+      await tell(t(psd ? 'psd.openError' : 'file.openError'));
     }
   }
 
@@ -137,7 +148,7 @@
   const files: FileActions = {
     newDoc: () => (showNew = true),
     async open() {
-      const f = await pickFile(`${PROJECT_EXTENSION},application/json`);
+      const f = await pickFile(`${PROJECT_EXTENSION},.psd,application/json,image/vnd.adobe.photoshop`);
       if (f) await openProjectFile(f);
     },
     async save() {
@@ -150,6 +161,7 @@
     },
     async exportImage(type) {
       if (!editor) return;
+      if (type === 'psd') return void (await savePsd(editor, 'dessin'));
       await saveFile(await exportImage(editor.doc, type), timestampedName('dessin', type === 'png' ? '.png' : '.jpg'));
     },
     timelapse: {
@@ -187,7 +199,7 @@
     e.preventDefault();
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
-    if (file.name.endsWith(PROJECT_EXTENSION)) openProjectFile(file);
+    if (file.name.endsWith(PROJECT_EXTENSION) || isPsd(file)) openProjectFile(file);
     else if (file.type.startsWith('image/')) importImageFile(file);
   }
 
