@@ -1,8 +1,8 @@
 /** Routage par hash (#/draw…) : compatible GitHub Pages sans configuration serveur. */
 export type Route = 'home' | 'draw' | 'shared' | 'games' | 'settings' | 'gallery' | 'pen-test'
-  | 'account' | 'friends' | 'messages' | 'feed' | 'u' | 'bouille' | 'notifications' | 'post' | 'communities' | 'c' | 'moderation' | 'tools';
+  | 'account' | 'friends' | 'messages' | 'feed' | 'u' | 'bouille' | 'notifications' | 'post' | 'communities' | 'c' | 'moderation' | 'tools' | 'class';
 
-const ROUTES: Route[] = ['home', 'draw', 'shared', 'games', 'settings', 'gallery', 'pen-test', 'account', 'friends', 'messages', 'feed', 'u', 'bouille', 'notifications', 'post', 'communities', 'c', 'moderation', 'tools'];
+const ROUTES: Route[] = ['home', 'draw', 'shared', 'games', 'settings', 'gallery', 'pen-test', 'account', 'friends', 'messages', 'feed', 'u', 'bouille', 'notifications', 'post', 'communities', 'c', 'moderation', 'tools', 'class'];
 
 export function parseHash(hash: string): Route {
   const name = hash.replace(/^#\/?/, '').split(/[/?]/)[0];

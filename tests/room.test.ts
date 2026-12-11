@@ -95,4 +95,35 @@ describe('Room', () => {
     expect(host.isHost).toBe(true);
     expect(a.state.hostId).toBe(host.me.id);
   });
+
+  it('class rooms: more players, the host never changes, and the host can come back after a reload', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const bus = new MemoryBus();
+    const cls = { ...settings, maxPlayers: 31, fixedHost: true };
+    const teacher = await Room.create(bus.factory(), 'CLASS1', peer('prof'), cls);
+    const kids: Room[] = [];
+    for (let i = 0; i < 30; i++) kids.push(await Room.join(bus.factory(), 'CLASS1', peer(`k${i}`), null));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(teacher.peers.length).toBe(31);
+    const late = reason(Room.join(bus.factory(), 'CLASS1', peer('late'), null));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await late).toBe('full');
+    // Le prof recharge la page : aucun élève ne prend sa place
+    const saved = teacher.state;
+    const me = teacher.me;
+    teacher.leave();
+    await vi.advanceTimersByTimeAsync(HOST_GRACE_MS * 3);
+    expect(kids.every((k) => !k.isHost && k.state.hostId === me.id)).toBe(true);
+    const back = await Room.resume(bus.factory(), 'CLASS1', me, saved);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(back.isHost).toBe(true);
+    expect(kids[0].state.hostId).toBe(me.id);
+    // Il admet de nouveau les élèves qui reviennent
+    kids[5].leave();
+    await vi.advanceTimersByTimeAsync(0);
+    const again = reason(Room.join(bus.factory(), 'CLASS1', kids[5].me, null));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await again).toBe('ok');
+    vi.useRealTimers();
+  });
 });

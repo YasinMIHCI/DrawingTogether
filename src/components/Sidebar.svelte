@@ -16,7 +16,7 @@
 
   /** Barre de navigation à gauche (ordinateur, tablette et téléphone). */
   const items: { route: Route; label: Key; icon: string; badge?: () => number; also?: Route[] }[] = [
-    { route: 'home', label: 'nav.home', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', also: ['draw', 'shared', 'games'] },
+    { route: 'home', label: 'nav.home', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', also: ['draw', 'shared', 'games', 'class'] },
     { route: 'feed', label: 'nav.feed', icon: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8.5 10.5a1 1 0 1 0 0-.01M15.5 10.5a1 1 0 1 0 0-.01M8 14.5c2 2 6 2 8 0' },
     { route: 'communities', label: 'nav.communities', icon: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 13a3 3 0 1 0 0-.01M3 19c0-2.5 2.2-4 5-4M21 19c0-2.5-2.2-4-5-4M7 21c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5', also: ['c'] },
     { route: 'friends', label: 'nav.friends', icon: 'M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.5 3-5.5 6.5-5.5S15 16.5 15 20M16 4.5a3.2 3.2 0 0 1 0 6.3M17.5 14.6c2.6.5 4.5 2.4 4.5 5.4', badge: () => social.requests, },

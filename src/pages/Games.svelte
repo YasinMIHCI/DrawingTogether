@@ -120,6 +120,7 @@
         <button class="btn primary" onclick={create}>{t('games.create')}</button>
       </div>
     </div>
+    <a class="classlink" href="#/class">{t('class.fromGames')}</a>
   {/if}
 </main>
 
@@ -141,5 +142,6 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
   /* Désactivé : gris neutre (pas un vert pâle qu'on prend pour un bouton actif) */
   .btn:disabled, .btn.primary:disabled { opacity: 1; background: var(--surface-2); border-color: var(--line); color: var(--ink-soft); cursor: default; }
+  .classlink { justify-self: center; color: var(--ink-soft); font-weight: 600; }
   .codehint { color: var(--ink-soft); font-size: 0.8rem; }
 </style>

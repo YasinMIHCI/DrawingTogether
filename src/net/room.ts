@@ -14,6 +14,10 @@ export interface RoomSettings {
   locked: boolean;
   /** Empreinte du mot de passe (null = pas de mot de passe) */
   passwordHash: string | null;
+  /** Nombre de joueurs maximum, hôte compris (par défaut MAX_PLAYERS ; mode classe : 41) */
+  maxPlayers?: number;
+  /** L'hôte ne change jamais (mode classe : un élève ne devient pas le prof si le prof se déconnecte) */
+  fixedHost?: boolean;
 }
 
 /** État de la salle, tenu par l'hôte et copié chez tous les joueurs. */
@@ -107,6 +111,20 @@ export class Room {
     const t = factory(code, me.id);
     await t.connect();
     const room = new Room(code, me, t, { hostId: me.id, settings, members: [me.id], banned: [], version: 1 });
+    await t.track(me);
+    return room;
+  }
+
+  /**
+   * Reprend une salle dont on était l'hôte (rechargement de la page) : l'état gardé est renvoyé à tous,
+   * avec une version plus récente que celle des joueurs restés connectés.
+   */
+  static async resume(factory: TransportFactory, code: string, me: PeerInfo, saved: RoomState): Promise<Room> {
+    const t = factory(code, me.id);
+    await t.connect();
+    const state: RoomState = { ...saved, hostId: me.id, members: [...new Set([...saved.members, me.id])], version: saved.version + 1000 };
+    const room = new Room(code, me, t, state);
+    t.send('room:state', state);
     await t.track(me);
     return room;
   }
@@ -254,7 +272,7 @@ export class Room {
     if (s.settings.locked) return reply('locked');
     if (s.settings.passwordHash && pass !== s.settings.passwordHash) return reply('password');
     this.prunePending();
-    if (this.peers.length >= MAX_PLAYERS) return reply('full');
+    if (this.peers.length >= (s.settings.maxPlayers ?? MAX_PLAYERS)) return reply('full');
     this.pending.set(peer.id, { peer, at: Date.now() });
     this.updateState({ members: [...s.members, peer.id] });
     this.mergePeers();
@@ -286,7 +304,7 @@ export class Room {
 
   /** L'hôte est parti : le joueur arrivé le plus tôt prend le relais. */
   private elect(): void {
-    if (this.present.some((p) => p.id === this.state.hostId)) return;
+    if (this.state.settings.fixedHost || this.present.some((p) => p.id === this.state.hostId)) return;
     const next = electHost(this.present);
     if (next?.id !== this.me.id) return;
     this.state = { ...this.state, hostId: this.me.id, version: this.state.version + 1 };

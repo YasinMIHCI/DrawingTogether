@@ -46,6 +46,7 @@
     c: () => import('./pages/Community.svelte'),
     moderation: () => import('./pages/Moderation.svelte'),
     tools: () => import('./pages/Tools.svelte'),
+    class: () => import('./pages/Classroom.svelte'),
   } as const;
   // Téléphone : glisser de côté pour passer d'un onglet du bas à l'autre (Accueil, Fil, Messages, Moi)
   const swipeTabs = {
@@ -70,7 +71,7 @@
     draw: 'home.draw.title', shared: 'home.shared.title', games: 'home.games.title', gallery: 'home.gallery.title', settings: 'nav.settings',
     account: 'nav.account', friends: 'nav.friends', messages: 'nav.messages', feed: 'nav.feed', post: 'post.title', bouille: 'bou.title',
     notifications: 'nav.notifications', communities: 'nav.communities', c: 'nav.communities', moderation: 'nav.moderation',
-    'pen-test': 'pen.title', tools: 'where.title',
+    'pen-test': 'pen.title', tools: 'where.title', class: 'class.title',
   };
   $effect(() => {
     const key = TITLES[router.route];
