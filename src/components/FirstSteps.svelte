@@ -2,12 +2,12 @@
   import { onMount } from 'svelte';
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
+  import { firstSteps, finishFirstSteps } from '../lib/firstSteps.svelte';
 
   /**
    * Premiers pas : 3 petites bulles (dessiner, publier, ajouter des amis) posées sur les liens du menu,
    * montrées une seule fois. Si le lien n'est pas visible (menu « Plus » sur téléphone), la bulle se met en bas.
    */
-  const SEEN = 'dt.firstSteps';
   const STEPS: { tip: string; title: Key; text: Key }[] = [
     { tip: 'draw', title: 'tips.draw.title', text: 'tips.draw.text' },
     { tip: 'publish', title: 'tips.publish.title', text: 'tips.publish.text' },
@@ -17,11 +17,7 @@
   let pos = $state<{ x: number; y: number; below: boolean; side: boolean } | null>(null);
 
   onMount(() => {
-    try {
-      if (localStorage.getItem(SEEN)) return;
-    } catch {
-      return;
-    }
+    if (!firstSteps.pending) return;
     // Laisse la page s'afficher avant la première bulle
     const timer = setTimeout(() => go(0), 700);
     const onResize = () => place();
@@ -53,11 +49,7 @@
   }
   function done() {
     step = -1;
-    try {
-      localStorage.setItem(SEEN, '1');
-    } catch {
-      /* rien */
-    }
+    finishFirstSteps();
   }
 </script>
 

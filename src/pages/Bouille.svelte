@@ -316,10 +316,11 @@
       <button aria-pressed={view === 'bust'} onclick={() => (view = 'bust')}>{t('bou.bust')}</button>
       <button aria-pressed={view === 'full'} onclick={() => (view = 'full')}>{t('bou.full')}</button>
     </div>
-    <button class="tool wide" onclick={share} title={t('bou.share')} aria-label={t('bou.share')}>🔗 <span class="lbl">{copied ? t('bou.shareCopied') : t('bou.share')}</span></button>
     <span class="grow"></span>
     <!-- Une seule action principale ; la sortie sans enregistrer reste discrète (confirmée s'il y a des changements) -->
+    <!-- « Partager » avec Annuler / Enregistrer : sur téléphone, la barre d'outils tient sur une ligne -->
     <div class="finish">
+      <button class="tool wide share" onclick={share} title={t('bou.share')} aria-label={t('bou.share')}>🔗 <span class="lbl">{copied ? t('bou.shareCopied') : t('bou.share')}</span></button>
       <button class="cancel" onclick={quit}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>
         <span>{t('bou.cancel')}</span>
@@ -631,6 +632,15 @@
     .seg button { padding: 8px 8px; font-size: 0.85rem; }
     .finish { width: 100%; }
     .finish .done { flex: 1; }
+    .finish .share { height: 40px; min-width: 40px; padding: 0 8px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); }
+  }
+  /* Petits téléphones : les deux sélecteurs restent sur la même ligne que les boutons */
+  @media (max-width: 400px) {
+    .bar { gap: 4px; padding-left: 6px; padding-right: 6px; }
+    .tool { min-width: 36px; height: 38px; border-radius: 12px; }
+    .tool.wide { padding: 0 6px; }
+    .seg { padding: 3px; gap: 2px; border-radius: 12px; }
+    .seg button { padding: 7px 5px; font-size: 0.75rem; border-radius: 9px; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
   }
 </style>

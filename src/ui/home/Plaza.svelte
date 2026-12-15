@@ -12,6 +12,7 @@
   import { reducedMotion } from '../../lib/motion.svelte';
   import { href, type Route } from '../../lib/router.svelte';
   import { t } from '../../lib/i18n/t.svelte';
+  import { firstSteps } from '../../lib/firstSteps.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
 
   /** Accueil « place publique » : grandes tuiles des modes, Bouilles qui se baladent, bulles des amis. */
@@ -73,7 +74,48 @@
   const pos = $derived(narrow ? NARROW : WIDE);
 
   const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-  const spot = () => (narrow ? { x: rand(6, 94), y: rand(18, 96) } : { x: rand(4, 96), y: rand(34, 97) });
+  const anywhere = () => (narrow ? { x: rand(6, 94), y: rand(18, 96) } : { x: rand(4, 96), y: rand(34, 97) });
+
+  /** Zones des tuiles et de leur nom (en px dans la place, mesurées) : les Bouilles ne s'y arrêtent pas et n'y passent pas. */
+  function tileZones() {
+    if (!el) return [];
+    const box = el.getBoundingClientRect();
+    // Marge : les tuiles flottent un peu de haut en bas
+    const m = 8;
+    return [...el.querySelectorAll<HTMLElement>('.tile .glass, .tile .label')].map((n) => {
+      const r = n.getBoundingClientRect();
+      return { l: r.left - box.left - m, r: r.right - box.left + m, t: r.top - box.top - m, b: r.bottom - box.top + m };
+    });
+  }
+  /** Une Bouille dont les pieds sont en (x, y) % touche-t-elle une tuile ? (sa silhouette, pas la marge de l'image) */
+  function onTile(x: number, y: number, zones: ReturnType<typeof tileZones>) {
+    const W = el?.clientWidth ?? 800;
+    const H = el?.clientHeight ?? 600;
+    const k = 0.55 + y / 220;
+    const half = (narrow ? 70 : 96) * k * 0.38;
+    const tall = (narrow ? 92 : 126) * k * 0.85;
+    const px = (x / 100) * W;
+    const py = (y / 100) * H;
+    return zones.some((z) => px + half > z.l && px - half < z.r && py > z.t && py - tall < z.b);
+  }
+  /** Prochain arrêt : hors des tuiles, et sans passer dessus en chemin (sinon elle reste où elle est). */
+  function spot(from?: { x: number; y: number }) {
+    const zones = tileZones();
+    let fallback: { x: number; y: number } | null = null;
+    const startOnTile = !!from && onTile(from.x, from.y, zones);
+    for (let i = 0; i < 60; i++) {
+      const s = anywhere();
+      if (onTile(s.x, s.y, zones)) continue;
+      fallback ??= s;
+      // Déjà sur une tuile (après un changement de taille) : elle en sort par le plus court
+      if (!from || startOnTile) return s;
+      let clear = true;
+      for (let f = 0.1; f < 1 && clear; f += 0.1) clear = !onTile(from.x + (s.x - from.x) * f, from.y + (s.y - from.y) * f, zones);
+      if (clear) return s;
+    }
+    if (from) return { x: from.x, y: from.y };
+    return fallback ?? anywhere();
+  }
 
   function walker(key: string, b: BouilleData, name: string, extra: Partial<Walker> = {}): Walker {
     const s = spot();
@@ -109,7 +151,7 @@
       }
     }
     // Passants (toujours les mêmes)
-    const total = narrow ? 9 : 15;
+    const total = narrow ? 7 : 15;
     for (let i = 0; list.length < total; i++) list.push(walker(`v${i}`, randomBouille(seeded(1000 + i)), ''));
     walkers = list;
     posts = friendPosts;
@@ -130,7 +172,12 @@
         setTimeout(() => (w.emo = 'neutral'), 2200);
       }
       if (now < w.next || w.gesture) continue;
-      const s = spot();
+      const s = spot(w);
+      // Pas de chemin libre pour l'instant : elle attend un peu
+      if (s.x === w.x && s.y === w.y) {
+        w.next = now + rand(2000, 5000);
+        continue;
+      }
       const dist = Math.hypot(s.x - w.x, (s.y - w.y) * 0.7);
       w.dur = Math.max(1.5, dist / 6);
       if (Math.abs(s.x - w.x) > 1) w.dir = s.x > w.x ? 1 : -1;
@@ -332,7 +379,8 @@
       </ul>
     </nav>
   {/if}
-  {#if hint && !peek && !reducedMotion()}
+  <!-- Attend la fin du tutoriel de l'accueil : jamais deux bulles l'une sur l'autre -->
+  {#if hint && !peek && !firstSteps.pending && !reducedMotion()}
     <div class="hint" role="note">
       <span class="hand" aria-hidden="true">👆</span>
       <span>{hintStep === 1 ? t('plaza.hint.tap') : t('plaza.hint.hold')}</span>
@@ -400,7 +448,8 @@
   .body.pressing { transform: translateY(6.5%) scale(1.18); transition: transform 0.48s ease-in; }
   /* Pseudo : garde une taille lisible quelle que soit la profondeur (la Bouille rapetisse au loin) */
   .name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%) scale(calc(1 / var(--k))); transform-origin: 50% 100%; margin-bottom: 3px; font-size: 0.82rem; font-weight: 800; background: #5d6268; color: #fff; padding: 1px 8px; border-radius: 8px; white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
-  .dim { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 7000; display: grid; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+  /* En bas à droite, hors des tuiles (au milieu, il cachait le nom d'une tuile sur téléphone) */
+  .dim { position: absolute; right: 12px; bottom: 14px; z-index: 7000; display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
   .dim button { font: inherit; font-weight: 800; font-size: 0.85rem; min-width: 44px; min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--ink-soft); cursor: pointer; }
   .dim button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
   .me .name { background: var(--accent); }
@@ -436,6 +485,7 @@
   .hint .hand { font-size: 1.3rem; animation: tap 1.6s ease-in-out infinite; }
   .hint button { font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 6px 12px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
   @keyframes hint-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+  @keyframes hint-in-left { from { opacity: 0; transform: translateY(10px); } }
   @keyframes tap { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(4px) scale(0.92); } }
 
   :global(:root[data-theme='dark']) .plaza { background: radial-gradient(ellipse at 50% 30%, #3a403b 0%, #2a2f2b 50%, #1e221f 100%); }
@@ -443,6 +493,8 @@
   :global(:root[data-theme='dark']) .floor { filter: invert(1); }
   @media (max-width: 600px) {
     .plaza { border-radius: 18px; }
+    /* L'astuce se range à gauche du choix 2D / 3D */
+    .hint { left: 12px; right: 118px; width: auto; max-width: none; transform: none; animation-name: hint-in-left; }
     .walker { width: 70px; height: 92px; }
   }
 </style>
