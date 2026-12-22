@@ -199,6 +199,12 @@ Ordre : T9.1–T9.2 → T10.1–T10.3 → T10.5, T9.4, T9.6 → T10.4 → T9.3 �
 - ✅ **T12.5** Grandeur et Carrure en 3D (`BouilleV2.bodyShape`) : mêmes crans que le dessin 2D ; le corps s'allonge sous les épaules, mains et chaussures gardent leur taille, la carrure élargit le torse et écarte bras et jambes. La peinture et les calques du corps suivent ; les guides de dessin restent calés sur le corps d'origine.
 - ✅ **T12.6** Chaque réglage du créateur a un effet (contrôle automatique de tous les modèles, couleurs et réglages, en 2D et en 3D) : 10 nez en 3D (`NOSES` dans `v2.ts`), 10ᵉ nez 2D, position (hauteur, écart) de tous les détails, détails près des yeux visibles en 3D, masque 2D valide ; l'éditeur cache les réglages sans effet (partie absente, bouche sans lèvres, yeux fermés). Tests : SVG valides, chaque réglage change le dessin.
 
+### Phase 13 — Identité dessinée
+- ✅ **T13.1** Corps 3D refait (`tools/bouille/corps.py` → `public/models/bouille3/corps.glb`) : pull à col et poignets, mains avec doigts, jean à revers, baskets ; ombres portées, reflet des cheveux et contre-jour dans `v2.ts`.
+- ✅ **T13.2** Dessin 2D décalqué des pièces 3D (`tools/bouille/rendus.cjs` puis `decalque.py` → `src/bouille/decalque.json`) : la Bouille 2D et la Bouille 3D sont le même personnage. Marche et gestes du dessin en CSS (`BouilleWalk.svelte`).
+- ✅ **T13.3** Accueil illustré (`src/ui/home/decor.ts`) : village, pavés en perspective, fontaine-crayon, de jour et de nuit ; un autocollant par mode (`src/ui/common/stickers.ts`).
+- ✅ **T13.4** Même trait d'encre partout : icônes du menu, 8 modes de jeu, 6 avatars-animaux, bandeaux, boutons, fond de papier à gribouillis, titres en Bricolage Grotesque, nouveau logo (site, Android, iOS).
+
 ### Ordre conseillé
 `Phase 0 → Phase 1 (T1.1–T1.6) → Phase 3 (mobile) et Phase 2 (desktop) en parallèle → Phase 4 → Phase 5 → Phase 6 → reste de la Phase 1 → Phase 7`.
 Ainsi tu as très vite une appli de dessin utilisable sur téléphone, puis la toile partagée, puis les jeux.

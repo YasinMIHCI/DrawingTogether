@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Sticker from '../ui/common/Sticker.svelte';
   import { onMount } from 'svelte';
   import { projectFromFile, PROJECT_EXTENSION } from '../engine/project';
   import {
@@ -69,7 +70,7 @@
 </script>
 
 <main>
-  <h1 class="band">{t('gallery.title')}</h1>
+  <h1 class="band">{t('gallery.title')}<Sticker name="gallery" size={66} /></h1>
   <header>
     <div>
       <p class="muted">{t('gallery.intro')}</p>
@@ -156,7 +157,7 @@
   .small { font-size: 0.82rem; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .btn { font: inherit; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; display: grid; gap: 6px; box-shadow: var(--shadow); }
   .thumb { display: grid; place-items: center; aspect-ratio: 4 / 3; background: repeating-conic-gradient(#e7e2d8 0% 25%, #f6f2ea 0% 50%) 0 0 / 16px 16px; border-radius: 10px; overflow: hidden; }

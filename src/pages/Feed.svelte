@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Sticker from '../ui/common/Sticker.svelte';
   import { feed, friendState, type Post } from '../social/api';
   import { auth } from '../social/auth.svelte';
   import { t } from '../lib/i18n/t.svelte';
@@ -72,8 +73,8 @@
 
 <div class="withside">
 <main class="soc">
-  <h1 class="band">{t('feed.title')}</h1>
-  <a class="challenge narrow-only" href="#/c/defis">🏆 {t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
+  <h1 class="band">{t('feed.title')}<Sticker name="feed" size={66} /></h1>
+  <a class="challenge narrow-only" href="#/c/defis"><Sticker name="trophy" size={30} />{t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
   <RequireAccount topic="feed">
     <div class="tabs" role="tablist" aria-label={t('feed.tabs')}>
       <button role="tab" id="tab-global" aria-selected={tab === 'global'} aria-controls="feed-list" onclick={() => setTab('global')}>
@@ -92,9 +93,9 @@
         <button class="field" onclick={() => (sharing = 'text')}>{t('feed.textPlaceholder')}</button>
       </div>
       <div class="quick">
-        <button onclick={() => (sharing = 'draw')}><span aria-hidden="true">✏️</span>{t('feed.quick.draw')}</button>
-        <button onclick={() => (sharing = 'gallery')}><span aria-hidden="true">🖼️</span>{t('feed.quick.gallery')}</button>
-        <a href={href('draw')}><span aria-hidden="true">🎨</span>{t('feed.quick.studio')}</a>
+        <button onclick={() => (sharing = 'draw')}><Sticker name="draw" size={28} border={false} />{t('feed.quick.draw')}</button>
+        <button onclick={() => (sharing = 'gallery')}><Sticker name="gallery" size={28} border={false} />{t('feed.quick.gallery')}</button>
+        <a href={href('draw')}><Sticker name="shared" size={28} border={false} />{t('feed.quick.studio')}</a>
         <button class="go" onclick={() => (sharing = 'text')}>{t('feed.publish')}</button>
       </div>
     </section>
@@ -136,7 +137,7 @@
 {#if sharing}<ShareDialog mode={sharing} onclose={() => (sharing = null)} ondone={refresh} />{/if}
 
 <style>
-  .challenge { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: #fff4cc; color: #6b4a00; font-weight: 700; text-decoration: none; border: 1px solid #f2d27a; }
+  .challenge { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: #fff4cc; color: #6b4a00; font-weight: 700; text-decoration: none; border: 1px solid #f2d27a; }
   .challenge span { font-weight: 800; }
   /* Onglets Global / Amis : toujours visibles en haut, on passe de l'un à l'autre en un clic */
   .tabs {

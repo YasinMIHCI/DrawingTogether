@@ -246,7 +246,7 @@
   p { margin: 0; }
   button { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--surface-2); border-radius: 10px; min-height: 40px; padding: 0 12px; cursor: pointer; }
   button:disabled { opacity: 0.4; cursor: default; }
-  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   .size { display: flex; align-items: end; gap: 8px; }
   .size label { display: grid; gap: 4px; flex: 1; font-size: 0.85rem; color: var(--ink-soft); }
   input[type='number'] { font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-width: 0; }

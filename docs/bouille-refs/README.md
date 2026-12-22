@@ -63,3 +63,10 @@ python tools/meshy/extraire.py <dossier des .zip> --etapes tetes,cheveux,lunette
 
 Limites connues : verres clairs presque absents de certaines montures (la planche les rend transparents), verre du
 masque (lunettes 12) un peu bosselé, lisières des coiffures estimées (cuir chevelu assombri sous les mèches).
+
+## Corps 3D et dessin 2D (`tools/bouille`)
+- **Corps** : `python tools/bouille/corps.py` sculpte le pull, les mains, le jean et les baskets (volumes fusionnés puis
+  maillés) et écrit `public/models/bouille3/corps.glb`.
+- **Dessin 2D** : décalqué des pièces 3D, pour que les deux personnages se ressemblent. Avec le site lancé
+  (`npm run dev`), `rendus.cjs` photographie chaque coiffure, barbe et moustache (contour, ombre, lumière, mèches),
+  puis `decalque.py` vectorise ces images dans `src/bouille/decalque.json` (lu par `hair2d.ts`). À refaire si une pièce 3D change.

@@ -194,7 +194,7 @@
   .q { margin: 0; }
   .btn { font: inherit; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
   a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   .btn.ghost { background: none; }
   .btn.danger { color: var(--danger); justify-self: start; }
   .btn:disabled { opacity: 0.5; }

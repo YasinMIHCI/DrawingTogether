@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { parseBouille, randomBouille, seeded, type BouilleData } from '../../bouille/model';
-  import type { Expression } from '../../bouille/render';
+  import { renderBouille, type Expression } from '../../bouille/render';
+  import Sticker from '../common/Sticker.svelte';
+  import type { StickerName } from '../common/stickers';
+  import Decor from './Decor.svelte';
   import BouilleWalk from '../../components/BouilleWalk.svelte';
   import DrawnWalker from '../../components/DrawnWalker.svelte';
   import ProfilePeek from './ProfilePeek.svelte';
@@ -15,16 +18,18 @@
   import { firstSteps } from '../../lib/firstSteps.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
 
-  /** Accueil « place publique » : grandes tuiles des modes, Bouilles qui se baladent, bulles des amis. */
-  type Tile = { route: Route | 'bouille'; label: Key; icon: string; c1: string; c2: string };
+  /** Accueil « place publique » : une illustration par mode, Bouilles qui se baladent, bulles des amis (décor : Decor.svelte). */
+  type Tile = { route: Route | 'bouille'; label: Key; art: StickerName };
   const tiles: Tile[] = [
-    { route: 'draw', label: 'home.draw.title', icon: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', c1: '#7fd85a', c2: '#2d9a2a' },
-    { route: 'shared', label: 'home.shared.title', icon: 'M3 5h18v12H3zM8 21h8M7 13c2-3 4-1 6-4s3 1 4 0', c1: '#5fd6c6', c2: '#1d978a' },
-    { route: 'games', label: 'home.games.title', icon: 'M4 6h16v10H8l-4 4zM9 11h.01M12 11h.01M15 11h.01', c1: '#ffd866', c2: '#e9a21b' },
-    { route: 'gallery', label: 'home.gallery.title', icon: 'M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z', c1: '#c8b6ff', c2: '#7d62d8' },
-    { route: 'feed', label: 'nav.feed', icon: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8.5 10.5h.01M15.5 10.5h.01M8 14.5c2 2 6 2 8 0', c1: '#8fd0ff', c2: '#2f86d0' },
-    { route: 'bouille', label: 'bou.title', icon: 'M12 3a7 7 0 0 1 7 7c0 4-3 7-7 7s-7-3-7-7a7 7 0 0 1 7-7zM9 9.5h.01M15 9.5h.01M9 13q3 2.5 6 0M7 21c1-2 3-3 5-3s4 1 5 3', c1: '#ffb0cf', c2: '#e0568f' },
+    { route: 'draw', label: 'home.draw.title', art: 'draw' },
+    { route: 'shared', label: 'home.shared.title', art: 'shared' },
+    { route: 'games', label: 'home.games.title', art: 'games' },
+    { route: 'gallery', label: 'home.gallery.title', art: 'gallery' },
+    { route: 'feed', label: 'nav.feed', art: 'feed' },
+    { route: 'bouille', label: 'bou.title', art: 'bouille' },
   ];
+  /** Tête dans le miroir de « Ma Bouille » : la sienne, sinon un passant */
+  const face = $derived(renderBouille(parseBouille(settings.bouille) ?? randomBouille(seeded(1005)), { view: 'head', expr: 'happy' }));
   // Positions (centre, en %) : large et étroit
   const WIDE = [[14, 22], [38, 13], [62, 13], [86, 22], [30, 60], [70, 60]];
   const NARROW = [[27, 11], [73, 11], [27, 40], [73, 40], [27, 69], [73, 69]];
@@ -74,21 +79,28 @@
   const pos = $derived(narrow ? NARROW : WIDE);
 
   const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-  const anywhere = () => (narrow ? { x: rand(6, 94), y: rand(18, 96) } : { x: rand(4, 96), y: rand(34, 97) });
+  const anywhere = () => (narrow ? { x: rand(6, 94), y: rand(33, 96) } : { x: rand(11, 89), y: rand(36, 97) });
 
-  /** Zones des tuiles et de leur nom (en px dans la place, mesurées) : les Bouilles ne s'y arrêtent pas et n'y passent pas. */
-  function tileZones() {
+  type Zone = { l: number; r: number; t: number; b: number; /** Pied d'un objet du décor : seuls les pieds de la Bouille comptent */ base?: boolean };
+  /** Zones des tuiles, de leur nom et des objets posés (en px dans la place, mesurées) : les Bouilles ne s'y arrêtent pas et n'y passent pas. */
+  function tileZones(): Zone[] {
     if (!el) return [];
     const box = el.getBoundingClientRect();
+    const solids = [...el.querySelectorAll('.prop.solid')].map((n) => {
+      const r = n.getBoundingClientRect();
+      const side = r.width * 0.06;
+      return { l: r.left - box.left + side, r: r.right - box.left - side, t: r.bottom - box.top - r.width * 0.36, b: r.bottom - box.top + 6, base: true };
+    });
     // Marge : les tuiles flottent un peu de haut en bas
     const m = 8;
-    return [...el.querySelectorAll<HTMLElement>('.tile .glass, .tile .label')].map((n) => {
+    const labels = [...el.querySelectorAll<HTMLElement>('.tile .art, .tile .label')].map((n) => {
       const r = n.getBoundingClientRect();
       return { l: r.left - box.left - m, r: r.right - box.left + m, t: r.top - box.top - m, b: r.bottom - box.top + m };
     });
+    return [...labels, ...solids];
   }
   /** Une Bouille dont les pieds sont en (x, y) % touche-t-elle une tuile ? (sa silhouette, pas la marge de l'image) */
-  function onTile(x: number, y: number, zones: ReturnType<typeof tileZones>) {
+  function onTile(x: number, y: number, zones: Zone[]) {
     const W = el?.clientWidth ?? 800;
     const H = el?.clientHeight ?? 600;
     const k = 0.55 + y / 220;
@@ -96,7 +108,7 @@
     const tall = (narrow ? 92 : 126) * k * 0.85;
     const px = (x / 100) * W;
     const py = (y / 100) * H;
-    return zones.some((z) => px + half > z.l && px - half < z.r && py > z.t && py - tall < z.b);
+    return zones.some((z) => px + half > z.l && px - half < z.r && py > z.t && (z.base ? py : py - tall) < z.b);
   }
   /** Prochain arrêt : hors des tuiles, et sans passer dessus en chemin (sinon elle reste où elle est). */
   function spot(from?: { x: number; y: number }) {
@@ -336,14 +348,11 @@
 </script>
 
 <section class="plaza" bind:this={el} aria-label={t('app.tagline')}>
-  <div class="floor" aria-hidden="true"></div>
+  <Decor {narrow} />
   <!-- Les tuiles passent devant les Bouilles : une Bouille cliquable ne doit jamais cacher un mode -->
   {#each tiles as tile, i (tile.route)}
-    <a class="tile" href={tileHref(tile.route)} style:left="{pos[i][0]}%" style:top="{pos[i][1]}%" style:z-index={2000 + Math.round(pos[i][1] * 10)}
-      style:--c1={tile.c1} style:--c2={tile.c2} style:animation-delay="{i * -0.7}s">
-      <span class="glass">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tile.icon} fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      </span>
+    <a class="tile" href={tileHref(tile.route)} style:left="{pos[i][0]}%" style:top="{pos[i][1]}%" style:z-index={2000 + Math.round(pos[i][1] * 10)} style:animation-delay="{i * -0.7}s">
+      <span class="art"><Sticker name={tile.art} size="100%" face={tile.art === 'bouille' ? face : ''} /></span>
       <span class="label">{t(tile.label)}</span>
     </a>
   {/each}
@@ -401,35 +410,18 @@
 <style>
   .plaza {
     position: relative; height: max(520px, calc(100dvh - 40px - var(--tab-h))); overflow: hidden; border-radius: 26px;
-    background: radial-gradient(ellipse at 50% 30%, #ffffff 0%, #f1f3f1 45%, #dde2de 100%);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+    border: 2px solid var(--outline); box-shadow: var(--shadow);
     user-select: none;
     /* Les z-index des tuiles et des Bouilles restent dans la place (pas au-dessus des menus) */
     isolation: isolate;
-  }
-  .floor {
-    position: absolute; left: -50%; right: -50%; top: 30%; bottom: -40%;
-    background:
-      linear-gradient(rgba(0, 0, 0, 0.05) 2px, transparent 2px) 0 0 / 80px 80px,
-      linear-gradient(90deg, rgba(0, 0, 0, 0.05) 2px, transparent 2px) 0 0 / 80px 80px;
-    transform: perspective(500px) rotateX(58deg); transform-origin: 50% 0;
-    mask-image: linear-gradient(transparent, #000 30%);
   }
   .tile {
     position: absolute; --s: clamp(80px, 13vw, 138px); width: var(--s); transform: translate(-50%, -50%);
     display: grid; justify-items: center; gap: 6px; text-decoration: none; animation: float 5s ease-in-out infinite;
   }
-  .glass {
-    width: var(--s); height: var(--s); border-radius: 28%; display: grid; place-items: center; position: relative; overflow: hidden;
-    background: linear-gradient(160deg, var(--c1), var(--c2));
-    border: 4px solid rgba(255, 255, 255, 0.95);
-    box-shadow: 0 10px 18px rgba(0, 0, 0, 0.18), 0 2px 0 rgba(0, 0, 0, 0.12), inset 0 -6px 12px rgba(0, 0, 0, 0.12);
-    transition: transform 0.15s;
-  }
-  .glass::after { content: ''; position: absolute; left: -10%; right: -10%; top: -40%; height: 75%; border-radius: 50%; background: linear-gradient(rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.05)); }
-  .glass svg { width: 52%; height: 52%; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.2)); }
-  .tile:hover .glass { transform: scale(1.06); }
-  .label { justify-self: center; background: rgba(255, 255, 255, 0.92); color: #2f3438; font-weight: 800; font-size: 0.82rem; padding: 3px 10px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); white-space: nowrap; }
+  .art { width: var(--s); height: var(--s); transition: transform 0.18s cubic-bezier(0.3, 1.8, 0.5, 1); filter: drop-shadow(0 7px 5px rgba(40, 30, 10, 0.22)); }
+  .tile:hover .art, .tile:focus-visible .art { transform: rotate(-4deg) scale(1.08); }
+  .label { justify-self: center; background: #fffdf7; color: #2a1a14; font: 700 0.95rem/1.2 var(--font-title); padding: 4px 12px 5px; border: 2px solid #2a1a14; border-radius: 12px 10px 13px 9px; box-shadow: 0 2px 0 #2a1a14; white-space: nowrap; }
   @keyframes float { 50% { margin-top: -6px; } }
 
   .walker {
@@ -488,9 +480,6 @@
   @keyframes hint-in-left { from { opacity: 0; transform: translateY(10px); } }
   @keyframes tap { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(4px) scale(0.92); } }
 
-  :global(:root[data-theme='dark']) .plaza { background: radial-gradient(ellipse at 50% 30%, #3a403b 0%, #2a2f2b 50%, #1e221f 100%); }
-  @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .plaza { background: radial-gradient(ellipse at 50% 30%, #3a403b 0%, #2a2f2b 50%, #1e221f 100%); } }
-  :global(:root[data-theme='dark']) .floor { filter: invert(1); }
   @media (max-width: 600px) {
     .plaza { border-radius: 18px; }
     /* L'astuce se range à gauche du choix 2D / 3D */

@@ -1,5 +1,5 @@
 /**
- * Icônes et écrans de démarrage des applis Android / iOS, dessinés à partir du logo (public/favicon.svg).
+ * Icônes du site installé, icônes et écrans de démarrage des applis Android / iOS, dessinés à partir du logo (public/favicon.svg).
  * Usage : node tools/app-icons/generate.cjs   (Playwright + Chromium nécessaires)
  */
 const { chromium } = require('playwright');
@@ -8,23 +8,23 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-const ORANGE = '#ff6b4a';
-const CREAM = '#fbf6ee';
-// Trait et soleil du logo, dans un carré 64×64
-const MARK = '<path d="M16 46c8-2 10-14 18-16s10 8 16 4" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="48" cy="18" r="6" fill="#ffc94a"/>';
+const GREEN = '#4aae34';
+const CREAM = '#f7f0e2';
+// Dessin du logo (une tête qui sourit, et le crayon qui dessine son sourire) : le contenu de favicon.svg sans son fond
+const MARK = fs.readFileSync(path.join(ROOT, 'public/favicon.svg'), 'utf8').match(/<rect[^>]*>([\s\S]*)<\/svg>/)[1];
 
 /** Dessin du logo : fond (carré, arrondi, rond ou rien) et échelle du dessin autour du centre. */
 function svg({ bg = 'square', scale = 1, page = null, size = 64 }) {
-  const shape = bg === 'square' ? `<rect width="64" height="64" fill="${ORANGE}"/>`
-    : bg === 'rounded' ? `<rect width="64" height="64" rx="14" fill="${ORANGE}"/>`
-    : bg === 'circle' ? `<circle cx="32" cy="32" r="32" fill="${ORANGE}"/>` : '';
+  const shape = bg === 'square' ? `<rect width="64" height="64" fill="${GREEN}"/>`
+    : bg === 'rounded' ? `<rect width="64" height="64" rx="14" fill="${GREEN}"/>`
+    : bg === 'circle' ? `<circle cx="32" cy="32" r="32" fill="${GREEN}"/>` : '';
   const inner = `${shape}<g transform="translate(32 32) scale(${scale}) translate(-32 -32)">${MARK}</g>`;
   if (!page) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}">${inner}</svg>`;
   // Écran de démarrage : fond crème, logo arrondi au centre
   const [w, h] = page;
   const s = Math.min(w, h) * 0.22;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${CREAM}"/>` +
-    `<svg x="${(w - s) / 2}" y="${(h - s) / 2}" width="${s}" height="${s}" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${ORANGE}"/>${MARK}</svg></svg>`;
+    `<svg x="${(w - s) / 2}" y="${(h - s) / 2}" width="${s}" height="${s}" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${GREEN}"/>${MARK}</svg></svg>`;
 }
 
 const sizeOf = (file) => {
@@ -42,13 +42,19 @@ const sizeOf = (file) => {
     await page.screenshot({ path: file, omitBackground: !opaque, clip: { x: 0, y: 0, width: w, height: h } });
   }
 
+  // ---------- Site installé ----------
+  const web = path.join(ROOT, 'public/icons');
+  for (const n of [192, 512]) await render(svg({ bg: 'rounded', size: n }), n, n, `${web}/icon-${n}.png`, false);
+  await render(svg({ bg: 'square', scale: 0.8, size: 512 }), 512, 512, `${web}/maskable-512.png`);
+  await render(svg({ bg: 'square', scale: 0.92, size: 180 }), 180, 180, `${web}/apple-touch-icon.png`);
+
   // ---------- Android ----------
   const res = path.join(ROOT, 'android/app/src/main/res');
   const dens = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
   for (const [d, k] of Object.entries(dens)) {
     const n = Math.round(48 * k);
     await render(svg({ bg: 'rounded', size: n }), n, n, `${res}/mipmap-${d}/ic_launcher.png`, false);
-    await render(svg({ bg: 'circle', scale: 0.85, size: n }), n, n, `${res}/mipmap-${d}/ic_launcher_round.png`, false);
+    await render(svg({ bg: 'circle', scale: 0.8, size: n }), n, n, `${res}/mipmap-${d}/ic_launcher_round.png`, false);
     // Icône adaptative : premier plan seul, dans la zone sûre (66/108 du carré)
     const f = Math.round(108 * k);
     await render(svg({ bg: 'none', scale: 0.62, size: f }), f, f, `${res}/mipmap-${d}/ic_launcher_foreground.png`, false);
@@ -62,7 +68,7 @@ const sizeOf = (file) => {
 
   // ---------- iOS ----------
   const assets = path.join(ROOT, 'ios/App/App/Assets.xcassets');
-  await render(svg({ bg: 'square', size: 1024 }), 1024, 1024, `${assets}/AppIcon.appiconset/AppIcon-512@2x.png`);
+  await render(svg({ bg: 'square', scale: 0.92, size: 1024 }), 1024, 1024, `${assets}/AppIcon.appiconset/AppIcon-512@2x.png`);
   for (const f of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) {
     await render(svg({ page: [2732, 2732] }), 2732, 2732, `${assets}/Splash.imageset/${f}`);
   }

@@ -1,15 +1,23 @@
+@font-face {
+  /* Titres : Bricolage Grotesque (licence OFL, voir src/assets/fonts) */
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('./assets/fonts/bricolage-grotesque-latin-wght-normal.woff2') format('woff2');
+}
 :root {
-  --bg: #f1f1ee;
-  --surface: #ffffff;
-  --surface-2: #f3f4f1;
-  --ink: #2f3438;
-  --ink-soft: #62686e;
-  --line: #dcded8;
+  --bg: #f7f0e2;
+  --surface: #fffdf8;
+  --surface-2: #f7f0e3;
+  --ink: #2f2620;
+  --ink-soft: #695d52;
+  --line: #e4d9c3;
   /* Vert du site : #2d821f = contraste 4,9:1 avec du texte blanc ; --green-bright pour les bandeaux et les surbrillances */
   --accent: #2d821f;
   --accent-ink: #ffffff;
   --green-bright: #5cc43a;
-  --green-soft: #e6f6dc;
+  --green-soft: #e3f2d1;
   /* Textes colorés lisibles (contraste ≥ 4,5:1) */
   --accent-text: #236b17;
   --blue-text: #145f8f;
@@ -18,9 +26,14 @@
   --blue-deep: #156fa6;
   --teal: #2bb3a3;
   --sun: #ffc94a;
+  /* Trait d'encre des illustrations : contour des éléments forts (bandeaux, boutons principaux, place) */
+  --outline: #2a1a14;
+  --band: #2d821f;
+  --band-blue: #156fa6;
+  --font-title: 'Bricolage Grotesque', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
   --radius: 18px;
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.06), 0 4px 14px rgba(0, 0, 0, 0.07);
-  --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect x='5' y='5' width='54' height='54' rx='14' fill='%23000' fill-opacity='.028'/%3E%3C/svg%3E");
+  --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' fill='none' stroke='%235a3d20' stroke-opacity='.075' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M28 62l6-16 26-26 10 10-26 26zM54 26l10 10M34 46l10 10'/%3E%3Cpath d='M118 34q8-16 16 0t16 0 16 0 16 0'/%3E%3Cpath d='M222 26l5 11 12 1-9 8 3 12-11-6-10 6 2-12-9-8 12-1z'/%3E%3Cpath d='M46 124c-14-9-17-16-14-22s11-5 14 2c3-7 11-8 14-2s0 13-14 22z'/%3E%3Cpath d='M128 112a4 4 0 0 1 8 0c0 8-16 8-16-2 0-14 26-14 26 4 0 20-36 20-36-4'/%3E%3Cpath d='M206 118h24v24h-24zM206 134l8-8 8 8 4-4 4 4'/%3E%3Ccircle cx='56' cy='202' r='17'/%3E%3Cpath d='M50 198v.01M62 198v.01M48 207q8 7 16 0'/%3E%3Cpath d='M124 190l14 14M138 190l-14 14'/%3E%3Cpath d='M186 206q0-10 10-10 3-12 14-10t11 12q12 0 12 9t-9 9h-28q-10 0-10-10z'/%3E%3Cpath d='M96 236q6-10 12 0t12 0'/%3E%3C/svg%3E");
   --side-w: 104px;
   /* Hauteur de la barre d'onglets du téléphone (0 ailleurs) */
   --tab-h: 0px;
@@ -29,44 +42,50 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #191c1a;
-    --surface: #242825;
-    --surface-2: #2d322e;
-    --ink: #eef1ec;
-    --ink-soft: #a6ada6;
-    --line: #3a403b;
+    --bg: #1c1917;
+    --surface: #292522;
+    --surface-2: #342f2b;
+    --ink: #f5efe5;
+    --ink-soft: #b8ad9f;
+    --line: #48413a;
     --accent: #6fd04a;
     --accent-ink: #10240a;
     --green-bright: #4aa52c;
-    --green-soft: #22351c;
+    --green-soft: #2a3b1f;
     --accent-text: #8be067;
     --blue-text: #8fcff5;
     --danger: #ff8f80;
     --blue: #2a8cc4;
     --blue-deep: #1d6c9b;
     --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.3);
-    --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect x='5' y='5' width='54' height='54' rx='14' fill='%23fff' fill-opacity='.03'/%3E%3C/svg%3E");
+    --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' fill='none' stroke='%23fff' stroke-opacity='.045' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M28 62l6-16 26-26 10 10-26 26zM54 26l10 10M34 46l10 10'/%3E%3Cpath d='M118 34q8-16 16 0t16 0 16 0 16 0'/%3E%3Cpath d='M222 26l5 11 12 1-9 8 3 12-11-6-10 6 2-12-9-8 12-1z'/%3E%3Cpath d='M46 124c-14-9-17-16-14-22s11-5 14 2c3-7 11-8 14-2s0 13-14 22z'/%3E%3Cpath d='M128 112a4 4 0 0 1 8 0c0 8-16 8-16-2 0-14 26-14 26 4 0 20-36 20-36-4'/%3E%3Cpath d='M206 118h24v24h-24zM206 134l8-8 8 8 4-4 4 4'/%3E%3Ccircle cx='56' cy='202' r='17'/%3E%3Cpath d='M50 198v.01M62 198v.01M48 207q8 7 16 0'/%3E%3Cpath d='M124 190l14 14M138 190l-14 14'/%3E%3Cpath d='M186 206q0-10 10-10 3-12 14-10t11 12q12 0 12 9t-9 9h-28q-10 0-10-10z'/%3E%3Cpath d='M96 236q6-10 12 0t12 0'/%3E%3C/svg%3E");
+    --outline: #0d0a09;
+    --band: #2a6b1f;
+    --band-blue: #1d5f8a;
     color-scheme: dark;
   }
 }
 :root[data-theme='dark'] {
-    --bg: #191c1a;
-    --surface: #242825;
-    --surface-2: #2d322e;
-    --ink: #eef1ec;
-    --ink-soft: #a6ada6;
-    --line: #3a403b;
+    --bg: #1c1917;
+    --surface: #292522;
+    --surface-2: #342f2b;
+    --ink: #f5efe5;
+    --ink-soft: #b8ad9f;
+    --line: #48413a;
     --accent: #6fd04a;
     --accent-ink: #10240a;
     --green-bright: #4aa52c;
-    --green-soft: #22351c;
+    --green-soft: #2a3b1f;
     --accent-text: #8be067;
     --blue-text: #8fcff5;
     --danger: #ff8f80;
     --blue: #2a8cc4;
     --blue-deep: #1d6c9b;
     --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.3);
-    --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect x='5' y='5' width='54' height='54' rx='14' fill='%23fff' fill-opacity='.03'/%3E%3C/svg%3E");
+    --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' fill='none' stroke='%23fff' stroke-opacity='.045' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M28 62l6-16 26-26 10 10-26 26zM54 26l10 10M34 46l10 10'/%3E%3Cpath d='M118 34q8-16 16 0t16 0 16 0 16 0'/%3E%3Cpath d='M222 26l5 11 12 1-9 8 3 12-11-6-10 6 2-12-9-8 12-1z'/%3E%3Cpath d='M46 124c-14-9-17-16-14-22s11-5 14 2c3-7 11-8 14-2s0 13-14 22z'/%3E%3Cpath d='M128 112a4 4 0 0 1 8 0c0 8-16 8-16-2 0-14 26-14 26 4 0 20-36 20-36-4'/%3E%3Cpath d='M206 118h24v24h-24zM206 134l8-8 8 8 4-4 4 4'/%3E%3Ccircle cx='56' cy='202' r='17'/%3E%3Cpath d='M50 198v.01M62 198v.01M48 207q8 7 16 0'/%3E%3Cpath d='M124 190l14 14M138 190l-14 14'/%3E%3Cpath d='M186 206q0-10 10-10 3-12 14-10t11 12q12 0 12 9t-9 9h-28q-10 0-10-10z'/%3E%3Cpath d='M96 236q6-10 12 0t12 0'/%3E%3C/svg%3E");
+    --outline: #0d0a09;
+    --band: #2a6b1f;
+    --band-blue: #1d5f8a;
     color-scheme: dark;
 }
 :root[data-theme='light'] { color-scheme: light; }
@@ -78,6 +97,7 @@ body {
   font: 16px/1.45 ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
+h1, h2, h3 { font-family: var(--font-title); letter-spacing: -0.01em; }
 a { color: inherit; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
@@ -99,6 +119,10 @@ button, input, select { font: inherit; color: inherit; }
   scroll-behavior: auto !important;
 }
 
+/* Bouton principal : cerné d'encre, il s'enfonce quand on appuie */
+:root .btn.primary:active, :root .actions .primary:active { transform: translateY(2px); box-shadow: none; }
+:root .btn.primary:disabled, :root .actions .primary:disabled { transform: none; box-shadow: none; }
+
 /* Pages du réseau social (amis, messages, fil, profil) */
 .soc { max-width: 760px; margin: 0 auto; padding: 8px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .soc > * { min-width: 0; }
@@ -114,7 +138,8 @@ button, input, select { font: inherit; color: inherit; }
 .soc .card { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); display: grid; gap: 10px; }
 .soc input[type='text'], .soc input[type='search'], .soc textarea, .soc select { font: inherit; color: var(--ink); padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
 .soc .btn { font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; cursor: pointer; }
-.soc .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.soc .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
+
 .soc .btn.small { min-height: 32px; padding: 0 10px; font-size: 0.85rem; }
 .soc .btn.danger { color: var(--danger); }
 .soc .btn:disabled { opacity: 0.5; cursor: default; }
@@ -129,22 +154,21 @@ button, input, select { font: inherit; color: inherit; }
 .soc .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 0.75rem; font-weight: 700; display: inline-grid; place-items: center; }
 
 /* ===== Style « place publique » (phase 9) ===== */
-.tiled-bg { background: var(--tile) 0 0 / 64px 64px, var(--bg); }
-/* Bandeau de titre : dégradé + damier discret */
+.tiled-bg { background: var(--tile) 0 0 / 260px 260px, var(--bg); }
+/* Bandeau de titre : aplat cerné d'encre, coins inégaux comme tracés à la main, gribouillis dans le coin */
 .band {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 0 0 8px; padding: 10px 18px; min-height: 48px; border-radius: 14px;
-  color: #fff; font-weight: 800; font-size: 1.2rem; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+  margin: 0 0 10px; padding: 9px 18px 10px; min-height: 52px;
+  border: 2.5px solid var(--outline); border-radius: 18px 13px 20px 12px / 13px 19px 12px 17px;
+  color: #fff; font: 800 1.45rem/1.15 var(--font-title); letter-spacing: -0.015em;
   background:
-    repeating-conic-gradient(rgba(255, 255, 255, 0.09) 0 25%, transparent 0 50%) 0 0 / 28px 28px,
-    linear-gradient(90deg, #3c9a25, var(--accent) 60%, #276f1a);
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12), var(--shadow);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='60' fill='none' stroke='%23fff' stroke-opacity='.2' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 46C22 4 40 4 38 30S58 50 68 22s28-14 22 8 22 18 30-6 28-10 22 8 14 16 36-10'/%3E%3C/svg%3E") right 12px center / auto 78% no-repeat,
+    var(--band);
+  box-shadow: 0 3px 0 var(--outline);
 }
-.band.blue {
-  background:
-    repeating-conic-gradient(rgba(255, 255, 255, 0.09) 0 25%, transparent 0 50%) 0 0 / 28px 28px,
-    linear-gradient(90deg, var(--blue-deep), var(--blue));
-}
+.band.blue { background-color: var(--band-blue); font-size: 1.2rem; min-height: 46px; }
+/* Illustration de la page : dépasse un peu du bandeau */
+.band .sticker { margin: -16px 0 -14px auto; }
 .band small { font-size: 0.8rem; font-weight: 600; opacity: 0.9; }
 /* Carte blanche très arrondie */
 .panel { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); }

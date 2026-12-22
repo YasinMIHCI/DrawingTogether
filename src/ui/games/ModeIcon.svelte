@@ -1,49 +1,54 @@
 <script lang="ts">
   import type { ModeId } from '../../games/modes';
-  /** Petites illustrations des modes (dessinées pour le projet). */
+  import { STICKER_INK as INK } from '../common/stickers';
+  /** Illustrations des modes de jeu, dans le style des autocollants (trait d'encre, aplat, une ombre). Grille 64 × 64. */
   let { mode, size = 64 }: { mode: ModeId; size?: number } = $props();
 </script>
 
-<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#1f2430" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+{#snippet pencil(x: number, y: number, r: number, c: string, dark: string)}
+  <g transform="translate({x} {y}) rotate({r})">
+    <path d="M-4.6 -8.4L0 0L4.6 -8.4Z" fill="#f6d9ab" /><path d="M-1.6 -2.9L0 0L1.6 -2.9Z" fill={INK} />
+    <path d="M-4.6 -25H4.6V-8.4H-4.6Z" fill={c} /><path d="M1.6 -24H3.6V-9.4H1.6Z" fill={dark} stroke="none" />
+    <path d="M-4.6 -25V-28Q-4.6 -30.6 0 -30.6T4.6 -28V-25Z" fill="#ff93a4" />
+  </g>
+{/snippet}
+
+<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke={INK} stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
   {#if mode === 'classic'}
-    <path d="M8 12h30a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H22l-8 7v-7h-6a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6z" fill="#fff" />
-    <path d="M12 22h22M12 28h14" />
-    <path d="M40 54l16-16 5 5-16 16h-5z" fill="#ffc94a" />
-    <path d="M52 42l5 5" />
+    <path d="M9 9H40Q46 9 46 15V29Q46 35 40 35H23L14 43V35H9Q3 35 3 29V15Q3 9 9 9Z" fill="#fffdf7" />
+    <path d="M4.3 26Q5 33.6 9 33.7H40Q44.8 33.6 44.7 27Q42 30.6 38 30.6H11Q6 30.6 4.3 26Z" fill="#e6ddcb" stroke="none" />
+    <path d="M12 18H36M12 25H27" stroke="#8a6df0" stroke-width="3.4" />
+    {@render pencil(33, 58, 42, '#ffc94a', '#e39d21')}
   {:else if mode === 'story'}
-    <path d="M6 14c8-3 18-3 26 2v38c-8-5-18-5-26-2z" fill="#fff" />
-    <path d="M58 14c-8-3-18-3-26 2v38c8-5 18-5 26-2z" fill="#ffe7a8" />
-    <path d="M12 24h14M12 31h14M12 38h10M38 24h14M38 31h14M38 38h10" />
+    <path d="M4 14L32 18L60 14V54L32 59L4 54Z" fill="#ff7a59" /><path d="M8 11Q22 7 32 15V54Q22 46 8 50Z" fill="#fffdf7" /><path d="M56 11Q42 7 32 15V54Q42 46 56 50Z" fill="#fff1d2" />
+    <path d="M32 17V52Q38 46.6 45 46.6V10.6Q37 11 32 17Z" fill="#ead9b4" stroke="none" />
+    <path d="M13 20Q20 18 27 22M13 27Q20 25 27 29M13 34Q18 32.6 22 34.4" stroke="#8b7d72" stroke-width="2.6" />
+    <path d="M47 20L49 25L54 25.6L50.4 29L51.4 34L47 31.4L42.6 34L43.6 29L40 25.6L45 25Z" fill="#ffd257" stroke-width="2" />
   {:else if mode === 'flipbook'}
-    <rect x="14" y="8" width="38" height="44" rx="4" fill="#dfe7ff" />
-    <rect x="10" y="12" width="38" height="44" rx="4" fill="#fff" />
-    <circle cx="30" cy="30" r="7" fill="#ff6b4a" />
-    <path d="M17 30h4M18 24l3 2M18 36l3-2" stroke="#ff6b4a" />
+    <path d="M17 13L55 8L58 45L20 50Z" fill="#c9d4ff" /><path d="M12 16L51 12L54 49L14 53Z" fill="#e8edff" /><path d="M7 18H47V56H7Z" fill="#fffdf7" /><path d="M8.3 50H45.7V54.7H8.3Z" fill="#e6ddcb" stroke="none" />
+    <path d="M12 26V26.1M12 34V34.1M12 42V42.1M12 50V50.1" stroke-width="3.6" />
+    <circle cx="32" cy="33" r="8" fill="#ff7a59" /><path d="M39.4 34A7 7 0 0 1 27 38.4Q34 40 39.4 34Z" fill="#dd5438" stroke="none" />
+    <path d="M18 28H21M17 34H20M18 40H21" stroke="#ff7a59" />
   {:else if mode === 'corpse'}
-    <rect x="16" y="6" width="32" height="16" rx="3" fill="#fff" />
-    <rect x="16" y="24" width="32" height="16" rx="3" fill="#ffe7a8" />
-    <rect x="16" y="42" width="32" height="16" rx="3" fill="#d9f2ee" />
-    <circle cx="32" cy="15" r="5" fill="#fff" />
-    <path d="M24 32h16M32 26v12M28 46l-2 8M36 46l2 8" />
+    <path d="M14 4H50V22L46 21L42 23L38 21L34 23L30 21L26 23L22 21L18 23L14 22Z" fill="#fffdf7" /><path d="M14 25L18 26L22 24L26 26L30 24L34 26L38 24L42 26L46 24L50 25V41L46 40L42 42L38 40L34 42L30 40L26 42L22 40L18 42L14 41Z" fill="#ffe08a" /><path d="M14 44L18 45L22 43L26 45L30 43L34 45L38 43L42 45L46 43L50 44V60H14Z" fill="#a9e3da" />
+    <path d="M24 22Q22 9 32 9T40 22" fill="#ffb48f" /><path d="M29 15V15.1M35 15V15.1" stroke-width="3" />
+    <path d="M25 25V41M39 25V41M25 30L18 35M39 30L46 35" stroke="#8a6df0" stroke-width="3.4" /><path d="M27 45V52Q21 52 21 56H28M37 45V52Q43 52 43 56H36" stroke="#1d8b7c" stroke-width="3.2" />
   {:else if mode === 'scribble'}
-    <rect x="6" y="8" width="52" height="48" rx="6" fill="#fff" />
-    <path d="M14 40c6-18 12 6 18-8s10 10 18-6" stroke="#7a8cff" stroke-width="3.5" />
-    <path d="M46 16l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#ffc94a" />
+    <path d="M5 9H55V55H5Z" fill="#fffdf7" /><path d="M6.3 49H53.7V53.7H6.3Z" fill="#e6ddcb" stroke="none" />
+    <path d="M12 40C18 20 26 20 24 32S34 46 38 30S50 20 48 34" stroke="#8a6df0" stroke-width="5" />
+    <path d="M52 2L54.6 8.6L61.4 9.4L56.4 14L57.6 20.8L52 17.4L46.4 20.8L47.6 14L42.6 9.4L49.4 8.6Z" fill="#ffd257" />
   {:else if mode === 'atelier'}
-    <path d="M14 58L24 10M50 58L40 10M32 52v8" />
-    <rect x="12" y="14" width="40" height="30" rx="2" fill="#fff" />
-    <path d="M18 38l8-10 6 6 5-4 9 8" stroke="#2bb3a3" />
-    <circle cx="40" cy="22" r="3" fill="#ffc94a" />
+    <path d="M22 44L13 60M42 44L51 60M32 44V56" stroke-width="6.4" /><path d="M22 44L13 60M42 44L51 60M32 44V56" stroke="#c98d55" stroke-width="2.4" />
+    <path d="M7 8H57V42H7Z" fill="#fffdf7" /><path d="M11 12H53V38H11Z" fill="#a9dcf5" stroke-width="1.8" /><circle cx="43" cy="19" r="3.8" fill="#ffd257" stroke="none" />
+    <path d="M12 31L23 21L32 29L38 25L52 33V37H12Z" fill="#5ac3b4" stroke="none" /><path d="M12 35Q30 28 52 35V37H12Z" fill="#2f9c8d" stroke="none" />
+    <path d="M5 42H59V48H5Z" fill="#dba56c" />
   {:else if mode === 'fusion'}
-    <circle cx="22" cy="24" r="14" fill="#ffe7a8" />
-    <circle cx="42" cy="24" r="14" fill="#d9f2ee" fill-opacity="0.85" />
-    <circle cx="17" cy="22" r="1.5" fill="#1f2430" /><circle cx="47" cy="22" r="1.5" fill="#1f2430" />
-    <path d="M18 30c2 2 4 2 6 0M40 30c2 2 4 2 6 0" />
-    <path d="M26 48l12 8M38 48l-12 8" stroke="#ff6b4a" stroke-width="3.5" />
+    <circle cx="22" cy="25" r="17" fill="#ffd257" /><path d="M42 8A17 17 0 1 1 42 42A17 17 0 0 1 32 38.8A17 17 0 0 0 32 11.2A17 17 0 0 1 42 8Z" fill="#7fd8ea" /><path d="M32 11.2A17 17 0 0 1 32 38.8A17 17 0 0 1 32 11.2Z" fill="#8fd36f" />
+    <path d="M16 22V22.1M48 22V22.1" stroke-width="4.4" /><path d="M14 30Q18 34 22 31M50 30Q46 34 42 31" />
+    <path d="M29 43H35V50H40L32 60L24 50H29Z" fill="#ff7a59" />
   {:else}
-    <rect x="6" y="10" width="52" height="40" rx="4" fill="#fff" />
-    <path d="M12 40c6-10 12-10 18-4" stroke="#ff6b4a" stroke-width="3.5" />
-    <path d="M30 36c6-12 14-14 22-6" stroke="#2bb3a3" stroke-width="3.5" />
-    <path d="M44 56l12-12 4 4-12 12h-4z" fill="#ffc94a" />
+    <path d="M5 8H59V48H5Z" fill="#fffdf7" /><path d="M6.3 42.4H57.7V46.7H6.3Z" fill="#e6ddcb" stroke="none" />
+    <path d="M11 34Q19 12 29 28" stroke="#ff7a59" stroke-width="5" /><path d="M29 28Q37 42 45 18" stroke="#3fa7e0" stroke-width="5" />
+    {@render pencil(20, 60, -34, '#ff7a59', '#dd5438')}{@render pencil(45, 60, 30, '#3fa7e0', '#2479b0')}
   {/if}
 </svg>

@@ -58,7 +58,7 @@
   button { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--surface-2); border-radius: 10px; min-height: 40px; padding: 0 12px; cursor: pointer; }
   button[aria-pressed='true'] { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
   button:disabled { opacity: 0.4; cursor: default; }
-  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); box-shadow: 0 2px 0 var(--outline); }
   .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
   .presets button { display: grid; padding: 6px; }
   small { color: var(--ink-soft); font-size: 0.75rem; }

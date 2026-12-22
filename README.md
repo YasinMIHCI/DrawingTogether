@@ -111,7 +111,7 @@ pointent vers le site public (`PUBLIC_URL` dans `src/lib/platform.ts`).
 npm run app:sync   # construit le site et le copie dans android/ et ios/
 npm run android    # ouvre Android Studio
 npm run ios        # ouvre Xcode (Mac uniquement)
-npm run app:icons  # régénère icônes et écrans de démarrage depuis le logo
+npm run app:icons  # régénère les icônes (site, Android, iOS) et les écrans de démarrage depuis public/favicon.svg
 ```
 
 Le workflow `.github/workflows/apps.yml` construit l'APK (et vérifie que l'appli iOS compile) à chaque pull request,

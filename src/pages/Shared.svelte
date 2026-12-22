@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Sticker from '../ui/common/Sticker.svelte';
   import { presenceBouille } from '../bouille/model';
   import { onDestroy, onMount } from 'svelte';
   import { generateCode, isValidCode, JoinError, normalizeCode, Room, type RejectReason, type RoomSettings } from '../net/room';
@@ -271,7 +272,7 @@
   </div>
 {:else}
 <main>
-  <h1 class="band">{t('shared.title')}</h1>
+  <h1 class="band">{t('shared.title')}<Sticker name="shared" size={66} /></h1>
 
   {#if !network.online}<p class="error" role="status">{t('offline.notice')}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -357,7 +358,7 @@
   .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .muted { color: var(--ink-soft); font-size: 0.85rem; }
   .btn { font: inherit; min-height: 44px; border-radius: 12px; border: 2px solid var(--line); cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   /* Désactivé : gris neutre (pas un vert pâle qu'on prend pour un bouton actif) */
   .btn:disabled, .btn.primary:disabled { opacity: 1; background: var(--surface-2); border-color: var(--line); color: var(--ink-soft); cursor: default; }
   .codehint { color: var(--ink-soft); font-size: 0.8rem; }

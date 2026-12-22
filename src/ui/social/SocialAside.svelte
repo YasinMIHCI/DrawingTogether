@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Sticker from '../common/Sticker.svelte';
   import { friendState, profilesWithBouille, type ProfileWithBouille } from '../../social/api';
   import { auth } from '../../social/auth.svelte';
   import { daysLeft, themeName, themeOf, weekKey } from '../../social/challenges';
@@ -21,14 +22,15 @@
       .catch(() => (friends = []));
   });
   const shortcuts = [
-    { href: href('draw'), label: 'home.draw.title', icon: '✏️' },
-    { href: href('shared'), label: 'home.shared.title', icon: '🖼️' },
-    { href: href('games'), label: 'home.games.title', icon: '🎲' },
+    { href: href('draw'), label: 'home.draw.title', icon: 'draw' },
+    { href: href('shared'), label: 'home.shared.title', icon: 'shared' },
+    { href: href('games'), label: 'home.games.title', icon: 'games' },
   ] as const;
 </script>
 
 <aside class="aside" aria-label={t('aside.label')}>
   <a class="card challenge" href="#/c/defis">
+    <span class="cup"><Sticker name="trophy" size={58} /></span>
     <small>{t('ch.thisWeek')}</small>
     <b>{theme.icon} {themeName(theme, settings.locale)}</b>
     <span class="muted">{t('ch.left', { n: String(daysLeft()) })}</span>
@@ -56,7 +58,7 @@
   <section class="card">
     <h2>{t('aside.draw')}</h2>
     <div class="shortcuts">
-      {#each shortcuts as s (s.href)}<a href={s.href}><span aria-hidden="true">{s.icon}</span>{t(s.label)}</a>{/each}
+      {#each shortcuts as s (s.href)}<a href={s.href}><Sticker name={s.icon} size={34} border={false} />{t(s.label)}</a>{/each}
     </div>
   </section>
 </aside>
@@ -69,6 +71,8 @@
   .card { display: grid; gap: 6px; padding: 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); color: inherit; text-decoration: none; }
   h2 { margin: 0 0 4px; font-size: 1rem; }
   .muted { margin: 0; color: var(--ink-soft); font-size: 0.85rem; }
+  .challenge { position: relative; padding-right: 84px; }
+  .cup { position: absolute; right: 14px; top: 14px; transform: rotate(8deg); }
   .challenge { background: #fff4cc; border-color: #f2d27a; color: #6b4a00; }
   .challenge small { font-weight: 700; }
   .challenge b { font-size: 1.1rem; }
