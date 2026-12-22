@@ -89,7 +89,7 @@
   const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 
   type Zone = { l: number; r: number; t: number; b: number; /** Pied d'un objet du décor : seuls les pieds de la Bouille comptent */ base?: boolean };
-  /** Zones des tuiles, de leur nom et des objets posés (en px dans la place, mesurées) : les Bouilles ne s'y arrêtent pas et n'y passent pas. */
+  /** Zones des tuiles, de leur nom, du choix 2D / 3D et des objets posés (en px dans la place, mesurées) : les Bouilles ne s'y arrêtent pas et n'y passent pas. */
   function tileZones(): Zone[] {
     if (!el) return [];
     const box = el.getBoundingClientRect();
@@ -106,7 +106,7 @@
     });
     // Marge : les tuiles flottent un peu de haut en bas
     const m = 8;
-    const labels = [...el.querySelectorAll<HTMLElement>('.tile .art, .tile .label')].map((n) => {
+    const labels = [...el.querySelectorAll<HTMLElement>('.tile .art, .tile .label, .dim')].map((n) => {
       const r = n.getBoundingClientRect();
       return { l: r.left - box.left - m, r: r.right - box.left + m, t: r.top - box.top - m, b: r.bottom - box.top + m };
     });

@@ -30,6 +30,9 @@ tableau de bord Supabase du projet → **SQL Editor** → **New query** → coll
 
 ## Comptes et réseau social (Supabase)
 
+> **« Le serveur des comptes ne répond pas »** : un projet Supabase gratuit est mis en pause après environ une semaine
+> sans activité. Tableau de bord Supabase → le projet → **Resume project**. Les données reviennent telles quelles.
+
 Les comptes sont **facultatifs** (pseudo + mot de passe, sans e-mail ; question secrète pour réinitialiser).
 À faire une seule fois dans Supabase :
 

@@ -1,6 +1,8 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase } from '../net/supabase';
 import { PAINT_SHEETS } from '../bouille/model';
 import { settings } from '../lib/settings.svelte';
+import { mapError, type AuthError } from './authErrors';
 import { accountEmail, isValidUsername, MIN_PASSWORD, normalizeUsername } from './username';
 
 export interface Profile {
@@ -13,18 +15,17 @@ export interface Profile {
   bouille?: unknown;
 }
 
-export type AuthError =
-  | 'invalidUsername' | 'weakPassword' | 'taken' | 'badLogin' | 'confirmEmail' | 'noQuestion'
-  | 'wrongAnswer' | 'locked' | 'unknownUser' | 'setupMissing' | 'network';
-
 export class AuthFailure extends Error {
   constructor(readonly code: AuthError) {
     super(code);
   }
 }
 
-/** Compte connecté (null = visiteur). */
-export const auth = $state({ ready: false, userId: null as string | null, profile: null as Profile | null });
+/**
+ * Compte connecté (null = visiteur).
+ * `down` : un compte est enregistré sur l'appareil, mais le serveur des comptes ne répond pas.
+ */
+export const auth = $state({ ready: false, down: false, userId: null as string | null, profile: null as Profile | null });
 
 let started = false;
 
@@ -59,10 +60,27 @@ async function attach(): Promise<void> {
       else auth.profile = null;
     }
   });
-  const { data } = await sb.auth.getSession();
-  auth.userId = data.session?.user.id ?? null;
-  if (auth.userId) await loadProfile();
+  await restore(sb);
+}
+
+/** Au-delà, on n'attend plus le serveur pour afficher la page (Supabase réessaie seul pendant près de 30 s). */
+const PATIENCE = 6000;
+
+async function restore(sb: SupabaseClient): Promise<void> {
+  const session = sb.auth.getSession().then(async ({ data, error }) => {
+    auth.userId = data.session?.user.id ?? null;
+    if (auth.userId) await loadProfile();
+    else auth.down = !!error && ['server', 'network'].includes(mapError(error.message));
+  });
+  const late = Symbol();
+  const first = await Promise.race([session, new Promise((r) => setTimeout(r, PATIENCE, late))]);
+  if (first === late && !auth.profile) auth.down = true;
   auth.ready = true;
+}
+
+/** Nouvel essai demandé par la personne quand le serveur ne répondait pas. */
+export async function retryAuth(): Promise<void> {
+  await restore(await getSupabase());
 }
 
 export async function loadProfile(): Promise<void> {
@@ -74,24 +92,14 @@ export async function loadProfile(): Promise<void> {
   if (error) ({ data, error } = await sb.from('profiles').select(cols).eq('id', auth.userId).single());
   if (data) {
     auth.profile = data as Profile;
+    auth.down = false;
     const remote = (data as Profile).bouille;
     if (remote) settings.bouille = JSON.stringify(remote);
     else if (settings.bouille && 'bouille' in data) void saveBouilleJson(settings.bouille);
     // Le pseudo et l'avatar du compte servent aussi dans les salles et les jeux
     settings.nickname = (data.display_name || data.username).slice(0, 20);
     settings.avatarUrl = data.avatar_url;
-  }
-}
-
-function mapError(message: string | undefined): AuthError {
-  const m = (message ?? '').toLowerCase();
-  if (m.includes('invalid login')) return 'badLogin';
-  if (m.includes('already registered') || m.includes('already exists')) return 'taken';
-  if (m.includes('email not confirmed')) return 'confirmEmail';
-  if (m.includes('password')) return 'weakPassword';
-  if (m.includes('function') || m.includes('relation') || m.includes('schema')) return 'setupMissing';
-  if (m.includes('database error')) return 'setupMissing';
-  return 'network';
+  } else if (error && !auth.profile) auth.down = ['server', 'network'].includes(mapError(error.message));
 }
 
 export async function signUp(rawUsername: string, password: string, question: string, answer: string): Promise<void> {
@@ -132,6 +140,7 @@ export async function signIn(rawUsername: string, password: string): Promise<voi
 export async function signOut(): Promise<void> {
   const sb = await getSupabase();
   await sb.auth.signOut();
+  auth.down = false;
   auth.userId = null;
   auth.profile = null;
   settings.avatarUrl = null;
