@@ -15,6 +15,8 @@ export const en: Dict = {
   'home.shared.title': 'Shared canvas',
   'home.shared.desc': 'Host a room or join one, and draw together — up to 8 players.',
   'home.games.title': 'Games',
+  'home.feed.desc': "Everyone's drawings: like, comment, reply with a drawing.",
+  'home.bouille.desc': "Your character: face, hair, outfit, and even face paint.",
   'home.games.desc': 'Sentences, drawings and misunderstandings: party games.',
   'settings.title': 'Settings',
   'settings.language': 'Language',

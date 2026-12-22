@@ -13,6 +13,8 @@ export const fr = {
   'home.shared.title': 'Toile partagée',
   'home.shared.desc': "Héberge une salle ou rejoins-en une, et dessinez ensemble jusqu'à 8.",
   'home.games.title': 'Jeux',
+  'home.feed.desc': "Les dessins des autres : aime, commente, réponds en dessin.",
+  'home.bouille.desc': "Ton personnage : visage, coiffure, tenue, et même de la peinture.",
   'home.games.desc': 'Phrases, dessins et malentendus : des parties à plusieurs.',
   'settings.title': 'Réglages',
   'settings.language': 'Langue',

@@ -1,38 +1,53 @@
 <script lang="ts">
-  import { cloud, horizon, paving, PROPS_NARROW, PROPS_WIDE, tuft } from './decor';
+  import { seeded } from '../../bouille/model';
+  import { butterfly, cloud, garland, horizon, paving, PROPS_NARROW, PROPS_WIDE, tuft } from './decor';
   /**
    * Décor de la place : ciel, village, sol pavé, puis objets posés (triés avec les Bouilles par leur hauteur : z-index).
    * Rendu sans conteneur : tout est placé directement dans la place.
    */
-  let { narrow }: { narrow: boolean } = $props();
+  let { narrow, u = 1 }: { narrow: boolean; u?: number } = $props();
   const objects = $derived(narrow ? PROPS_NARROW : PROPS_WIDE);
   const floor = $derived(narrow ? paving(118, 1.7, 14) : paving(262, 1.06, 10));
   const far = horizon();
   const TUFTS: [number, number, string?][] = [[8, 36, '#ff93bd'], [24, 33], [71, 33.4], [93, 57, '#ffd257'], [4, 63], [96, 92, '#fffdf7'], [7, 73, '#fffdf7'], [88, 97, '#ff93bd']];
+  const flags = garland();
+  // La nuit : étoiles et lucioles ; le jour : papillons
+  const rnd = seeded(77);
+  const STARS = Array.from({ length: 34 }, () => [rnd() * 100, rnd() * 62, 1.5 + rnd() * 2, rnd() * 5]);
+  const FLIES = Array.from({ length: 12 }, (_, i) => [i % 2 ? 76 + rnd() * 22 : 2 + rnd() * 22, 40 + rnd() * 55, rnd() * 8]);
+  const WINGS: [number, number, string][] = [[17, 50, '#ffd257'], [84, 66, '#ff93bd'], [10, 76, '#9ad4f2']];
   const CLOUDS = [[6, 3, 1], [30, 9, 0.72], [56, 1.5, 0.9], [82, 7, 0.8]];
 </script>
 
 <div class="sky" aria-hidden="true">
+  {#each STARS as [x, y, r, d], i (i)}<i class="star" style:left="{x}%" style:top="{y}%" style:width="{r}px" style:height="{r}px" style:animation-delay="{-d}s"></i>{/each}
   <i class="sun" class:narrow></i>
   {#each CLOUDS as [x, y, k], i (i)}
-    <svg class="cloud" viewBox="0 0 112 66" style:left="{x}%" style:top="{y}%" style:width="{(narrow ? 78 : 120) * k}px" style:animation-delay="{i * -9}s">{@html cloud}</svg>
+    <svg class="cloud" viewBox="0 0 112 66" style:left="{x}%" style:top="{y}%" style:width="{(narrow ? 78 : 120) * k * u}px" style:animation-delay="{i * -9}s">{@html cloud}</svg>
   {/each}
 </div>
 <svg class="far" class:narrow viewBox="0 0 1600 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true">{@html far}</svg>
 <div class="grass" class:narrow aria-hidden="true"><svg viewBox="0 0 1000 1000" preserveAspectRatio="none">{@html floor}</svg></div>
 {#if !narrow}
   {#each TUFTS as [x, y, c], i (i)}
-    <svg class="tuft" viewBox="-4 -4 32 28" style:left="{x}%" style:top="{y}%" style:width="{16 + y * 0.2}px" aria-hidden="true">{@html tuft(c)}</svg>
+    <svg class="tuft" viewBox="-4 -4 32 28" style:left="{x}%" style:top="{y}%" style:width="{(16 + y * 0.2) * u}px" aria-hidden="true">{@html tuft(c)}</svg>
   {/each}
 {/if}
+{#if !narrow}
+  <svg class="garland" viewBox="0 0 600 70" preserveAspectRatio="none" style:height="{70 * u}px" style:margin-top="{-160 * u}px" aria-hidden="true">{@html flags}</svg>
+  {#each WINGS as [x, y, c], i (i)}
+    <span class="butterfly" style:left="{x}%" style:top="{y}%" style:animation-delay="{i * -5}s" aria-hidden="true"><svg viewBox="-1 -3 22 24" width={30 * u} height={33 * u}>{@html butterfly(c)}</svg></span>
+  {/each}
+{/if}
+{#each FLIES as [x, y, d], i (i)}<i class="firefly" style:left="{x}%" style:top="{y}%" style:animation-delay="{-d}s" aria-hidden="true"></i>{/each}
 {#each objects as p, i (i)}
-  <svg class="prop" class:solid={p.solid} viewBox={p.vb} style:left="{p.x}%" style:top="{p.y}%" style:width="{p.w}px" style:z-index={Math.round(p.y * 10)} aria-hidden="true">{@html p.svg}</svg>
+  <svg class="prop" class:solid={p.solid} viewBox={p.vb} style:left="{p.x}%" style:top="{p.y}%" style:width="{p.w * u}px" style:z-index={Math.round(p.y * 10)} aria-hidden="true">{@html p.svg}</svg>
 {/each}
 
 <style>
   .sky { position: absolute; inset: 0 0 auto; height: 40%; background: linear-gradient(var(--p-sky1), var(--p-sky2) 72%); overflow: hidden; }
-  .sun { position: absolute; left: 74%; top: 9%; width: 74px; height: 74px; border-radius: 50%; background: var(--p-sun); box-shadow: 0 0 0 12px var(--p-halo), 0 0 0 28px var(--p-halo); }
-  .sun.narrow { left: 42%; width: 50px; height: 50px; }
+  .sun { position: absolute; left: 74%; top: 9%; width: calc(74px * var(--u)); height: calc(74px * var(--u)); border-radius: 50%; background: var(--p-sun); box-shadow: 0 0 0 12px var(--p-halo), 0 0 0 28px var(--p-halo); }
+  .sun.narrow { left: 42%; width: calc(50px * var(--u)); height: calc(50px * var(--u)); }
   .cloud { position: absolute; animation: drift 38s ease-in-out infinite alternate; }
   @keyframes drift { from { transform: translateX(-16px); } to { transform: translateX(34px); } }
   .far { position: absolute; left: 0; right: 0; bottom: 72%; width: 100%; height: 24%; }
@@ -42,9 +57,31 @@
   .far.narrow { bottom: 76%; height: 16%; }
   .grass.narrow { top: 23.8%; }
   .tuft { position: absolute; transform: translate(-50%, -100%); overflow: visible; }
+  /* La place vit : eau, fumée, drapeau, papillons (transformations légères, arrêtées si l'on préfère moins d'animations) */
+  .prop :global(.jet) { animation: jet 0.9s linear infinite; }
+  @keyframes jet { to { stroke-dashoffset: -30; } }
+  .prop :global(.rings ellipse) { transform-box: fill-box; transform-origin: center; animation: ring 1.8s ease-out infinite; }
+  @keyframes ring { from { transform: scale(0.45); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+  .far :global(.smoke circle) { opacity: 0; animation: smoke 6s ease-out infinite; }
+  .far :global(.smoke circle + circle) { animation-delay: -3s; }
+  @keyframes smoke { 0% { opacity: 0; transform: none; } 15% { opacity: 0.85; } 100% { opacity: 0; transform: translate(14px, -34px); } }
+  .far :global(.flag) { transform-box: fill-box; transform-origin: 0 50%; animation: flag 1.6s ease-in-out infinite alternate; }
+  @keyframes flag { from { transform: scaleX(1); } to { transform: scaleX(0.78) skewY(7deg); } }
+  .garland { position: absolute; left: 20.5%; width: 59%; top: 45%; overflow: visible; pointer-events: none; }
+  .garland :global(path) { vector-effect: non-scaling-stroke; }
+  .garland :global(.bulb) { display: var(--p-night); fill: #ffe9a3; stroke: none; animation: twinkle 3.4s ease-in-out infinite; }
+  .butterfly { display: var(--p-day); position: absolute; z-index: 1500; pointer-events: none; will-change: transform; animation: flutter 16s ease-in-out infinite; }
+  .butterfly :global(.wing) { transform-origin: 10px 10px; animation: flap 0.32s ease-in-out infinite alternate; }
+  @keyframes flap { to { transform: scaleX(0.35); } }
+  @keyframes flutter { 0%, 100% { transform: none; } 20% { transform: translate(46px, -34px) rotate(14deg); } 45% { transform: translate(88px, 8px) rotate(-8deg); } 70% { transform: translate(30px, 38px) rotate(10deg); } }
+  .star { display: var(--p-night); position: absolute; border-radius: 50%; background: #fff; animation: twinkle 4.5s ease-in-out infinite; }
+  @keyframes twinkle { 50% { opacity: 0.35; } }
+  .firefly { display: var(--p-night); position: absolute; z-index: 1500; width: 5px; height: 5px; border-radius: 50%; background: #fff3a8; box-shadow: 0 0 8px 3px rgba(255, 236, 130, 0.55); pointer-events: none; animation: firefly 8s ease-in-out infinite; }
+  @keyframes firefly { 0%, 100% { opacity: 0; transform: none; } 30% { opacity: 1; } 50% { opacity: 0.2; transform: translate(26px, -22px); } 75% { opacity: 1; transform: translate(-8px, -34px); } }
   .prop { position: absolute; transform: translate(-50%, -96%); pointer-events: none; overflow: visible; }
 
   :global(.plaza) {
+    --p-day: block; --p-night: none;
     --p-ink: #4a3527; --p-ink-far: #6f7f74; --p-shade: rgba(42, 52, 30, 0.2);
     --p-sky1: #8fd3f4; --p-sky2: #e4f6fb; --p-sun: #ffd968; --p-halo: rgba(255, 232, 150, 0.32);
     --p-cloud: #fff; --p-cloud-shade: #dceff7; --p-cloud-ink: #9cc3d6;
@@ -57,6 +94,7 @@
     --p-lamp: #fff4c9; --p-glow: transparent; --p-basin: #ddd3c6; --p-basin-shade: #b9aa9b; --p-basin-top: #efe7dc;
   }
   :global(:root[data-theme='dark'] .plaza) {
+    --p-day: none; --p-night: block;
     --p-ink: #14110f; --p-ink-far: #24384a; --p-shade: rgba(0, 0, 0, 0.32);
     --p-sky1: #142642; --p-sky2: #35557a; --p-sun: #f6f0d8; --p-halo: rgba(246, 240, 216, 0.08);
     --p-cloud: #48648a; --p-cloud-shade: #3a5478; --p-cloud-ink: #2c4364;
@@ -70,6 +108,7 @@
   }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme='light']) .plaza) {
+    --p-day: none; --p-night: block;
     --p-ink: #14110f; --p-ink-far: #24384a; --p-shade: rgba(0, 0, 0, 0.32);
       --p-sky1: #142642; --p-sky2: #35557a; --p-sun: #f6f0d8; --p-halo: rgba(246, 240, 216, 0.08);
       --p-cloud: #48648a; --p-cloud-shade: #3a5478; --p-cloud-ink: #2c4364;

@@ -88,4 +88,8 @@ export const mirror = (face: string) =>
   line('M22 27Q27 19 35 16', '#fff', 3);
 STICKERS.bouille = mirror('');
 
+/** « Mes dessins » : le dernier dessin dans le cadre doré (`url` : miniature de la galerie). */
+export const framed = (url: string) =>
+  STICKERS.gallery.replace(/<\/g>$/, `<rect x="16" y="41" width="42" height="37" fill="#fff" stroke="none"/><image href="${url}" x="16" y="41" width="42" height="37" preserveAspectRatio="xMidYMid slice"/><path d="M16 41H58V78H16Z" fill="none" stroke-width="2"/></g>`);
+
 export type StickerName = keyof typeof STICKERS;

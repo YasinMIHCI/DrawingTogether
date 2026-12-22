@@ -206,6 +206,7 @@ Ordre : T9.1–T9.2 → T10.1–T10.3 → T10.5, T9.4, T9.6 → T10.4 → T9.3 �
 - ✅ **T13.4** Même trait d'encre partout : icônes du menu, 8 modes de jeu, 6 avatars-animaux, bandeaux, boutons, fond de papier à gribouillis, titres en Bricolage Grotesque, nouveau logo (site, Android, iOS).
 
 ### Phase 14 — Ergonomie
+- [x] Place : la scène suit la taille de l'écran (`src/ui/home/crowd.ts`), les Bouilles gardent leurs distances et restent sur l'allée, eau, fanions, papillons, étoiles et lucioles, dernier dessin dans le cadre, rôle de chaque mode au survol
 - [x] Dernier trait enregistré même en quittant l'éditeur aussitôt
 - [x] Menu : Toile partagée et Jeux en accès direct, mêmes noms que les pages, lien vers la page du dessus au téléphone
 - [x] Fenêtres et messages du site (`src/lib/ask.svelte.ts`) à la place de ceux du navigateur ; fenêtres utilisables au clavier (`src/lib/modal.ts`)

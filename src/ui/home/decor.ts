@@ -72,11 +72,11 @@ const house = (x: number, base: number, w: number, h: number, wall: string, roof
       win += `<path d="M${n(cx - 5)} ${n(top + 12 + r * 25)}h10v13h-10Z"/>`;
     }
   }
-  return (o.chimney ? `<path d="M${x + w * 0.68} ${top - rh * 0.9}h9v${n(rh * 0.7)}h-9Z" fill="${roof}"/>` : '') +
+  return (o.chimney ? `<g class="smoke" stroke="none" fill="var(--p-cloud)"><circle cx="${n(x + w * 0.68 + 4)}" cy="${n(top - rh * 0.9 - 6)}" r="5"/><circle cx="${n(x + w * 0.68 + 5)}" cy="${n(top - rh * 0.9 - 6)}" r="6"/></g><path d="M${x + w * 0.68} ${top - rh * 0.9}h9v${n(rh * 0.7)}h-9Z" fill="${roof}"/>` : '') +
     `<path d="M${x} ${top}h${w}v${h}h${-w}Z" fill="${wall}"/>` + flat(`M${x + w * 0.76} ${top + 1}h${n(w * 0.24 - 1)}v${h}h${n(-w * 0.24 + 1)}Z`, 'var(--p-side)') +
     `<path d="M${x - 7} ${top + 1}L${x + w / 2} ${n(top - rh)}L${x + w + 7} ${top + 1}Z" fill="${roof}"/>` + flat(`M${x + w / 2} ${n(top - rh + 2)}L${x + w + 4} ${top}H${x + w * 0.66}Z`, 'var(--p-side)') +
     `<g fill="var(--p-window)" stroke-width="1.6">${win}</g>` +
-    (o.flag ? `<path d="M${x + w / 2} ${n(top - rh)}v-20" fill="none"/><path d="M${x + w / 2} ${n(top - rh - 20)}l17 5.5l-17 6Z" fill="${o.flag}"/>` : '');
+    (o.flag ? `<path d="M${x + w / 2} ${n(top - rh)}v-20" fill="none"/><path class="flag" d="M${x + w / 2} ${n(top - rh - 20)}l17 5.5l-17 6Z" fill="${o.flag}"/>` : '');
 };
 /** Boule de feuillage (contour en festons) */
 const bush = (cx: number, base: number, w: number, h: number, fill: string) => {
@@ -142,13 +142,31 @@ const fountain = obj('0 0 240 230', `<ellipse cx="121" cy="203" rx="112" ry="24"
   `<path d="M12 166V188Q12 216 120 216Q228 216 228 188V166Z" fill="var(--p-basin)"/>` + flat('M196 176L226.6 168V188Q226 205 196 210.4Z', 'var(--p-basin-shade)') +
   `<path d="M46 200V212M92 206V215.6M150 206V215.6M196 200V212" fill="none" stroke-width="2"/>` +
   `<ellipse cx="120" cy="166" rx="112" ry="27" fill="var(--p-basin-top)"/><ellipse cx="120" cy="167" rx="97" ry="20.5" fill="#54b9dd"/>` + flat('M24.4 165Q28 148 120 147.8Q212 148 215.6 165Q200 154.6 120 154.4Q40 154.6 24.4 165Z', '#3795bd') +
-  `<path d="M56 172Q70 177 86 173M158 175Q172 178 186 172M100 180Q118 184 134 180" fill="none" stroke="#d9f4fb" stroke-width="3"/>` +
+  `<g class="rings" fill="none" stroke="#d9f4fb" stroke-width="2.4"><ellipse cx="54" cy="166" rx="25" ry="7.4"/><ellipse cx="186" cy="166" rx="25" ry="7.4"/></g><path d="M56 172Q70 177 86 173M158 175Q172 178 186 172M100 180Q118 184 134 180" fill="none" stroke="#d9f4fb" stroke-width="3"/>` +
   // Crayon planté dans la vasque, pointe en l'air
   `<g transform="translate(120 20)"><path d="M-22 44L0 0L22 44Z" fill="#f6d9ab"/>` + flat('M5 42.8L0.6 4L19.6 42.8Z', '#deb27c') + `<path d="M-7.6 15.4L0 0L7.6 15.4Q0 11 -7.6 15.4Z" fill="#ff7a59"/>` +
   `<path d="M-22 44Q-15 34 -7.4 44Q0 34 7.4 44Q15 34 22 44V146Q0 153 -22 146Z" fill="#ffc94a"/>` + flat('M8 42.6Q15 36 20.7 43.6V145Q14.6 147.4 8 148.4Z', '#e8a226') + flat('M-17 42Q-13.6 39.4 -10.4 42V147.6L-17 146.4Z', '#ffe59a') + `<path d="M7.4 45V149M-7.4 45V149" fill="none" stroke-width="1.8"/></g>` +
   // Jets d'eau
-  `<g fill="none" stroke-width="8.4"><path d="M98 98Q62 84 54 162M142 98Q178 84 186 162"/><path d="M98 98Q62 84 54 162M142 98Q178 84 186 162" stroke="#a5e1f3" stroke-width="4"/></g>` +
+  `<g fill="none" stroke-width="8.4"><path d="M98 98Q62 84 54 162M142 98Q178 84 186 162"/><path d="M98 98Q62 84 54 162M142 98Q178 84 186 162" stroke="#a5e1f3" stroke-width="4"/><path class="jet" d="M98 98Q62 84 54 162M142 98Q178 84 186 162" stroke="#fff" stroke-width="3" stroke-dasharray="10 20"/></g>` +
   `<g fill="#d9f4fb" stroke-width="2"><ellipse cx="54" cy="165" rx="13" ry="4.6"/><ellipse cx="186" cy="165" rx="13" ry="4.6"/><ellipse cx="120" cy="169" rx="27" ry="6.4"/></g>`);
+
+/** Guirlande de fanions tendue entre les deux lampadaires (repère 600 × 70) ; la nuit, ses ampoules s'allument. */
+export function garland(): string {
+  const at = (t: number): [number, number] => [t * 600, 5 + 4 * 46 * t * (1 - t)];
+  const tones = ['#ff7a59', '#ffd257', '#3fa7e0', '#ff93bd', '#5ac3b4', '#8a6df0'];
+  let out = '';
+  for (let i = 0; i < 17; i++) {
+    const [x0, y0] = at((i + 0.7) / 18.4), [x1, y1] = at((i + 1.5) / 18.4);
+    out += `<path d="M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}L${n((x0 + x1) / 2)} ${n((y0 + y1) / 2 + 22)}Z" fill="${tones[i % 6]}"/>`;
+    const [bx, by] = at((i + 1.6) / 18.4);
+    if (i < 16) out += `<circle class="bulb" cx="${n(bx)}" cy="${n(by + 4)}" r="4" style="animation-delay:${n(-(i * 7 % 5) * 0.7)}s"/>`;
+  }
+  return `<g stroke="var(--p-ink)" stroke-width="2" stroke-linejoin="round"><path d="M0 5Q300 97 600 5" fill="none"/>${out}</g>`;
+}
+
+/** Papillon : deux ailes qui battent. */
+export const butterfly = (c: string) =>
+  `<g stroke="${STICKER_INK}" stroke-width="1.6" stroke-linejoin="round"><path class="wing" d="M10 10Q2 -1 1 6Q0 11 9 11Q3 13 5 17Q8 19 10 12Z" fill="${c}"/><path class="wing" d="M10 10Q18 -1 19 6Q20 11 11 11Q17 13 15 17Q12 19 10 12Z" fill="${c}"/><path d="M10 6V16" stroke-width="2.4" stroke-linecap="round"/></g>`;
 
 /** x, y : pied de l'objet (% de la place) ; w : largeur en px à l'échelle 1 ; `solid` : les Bouilles passent autour. */
 export interface Prop { vb: string; svg: string; x: number; y: number; w: number; solid?: boolean }
