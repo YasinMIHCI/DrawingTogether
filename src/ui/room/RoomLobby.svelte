@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask, showCopy } from '../../lib/ask.svelte';
   import { appBase, canShare, shareLink } from '../../lib/platform';
   import { onMount, type Snippet } from 'svelte';
   import { MAX_PLAYERS, type Room } from '../../net/room';
@@ -55,7 +56,7 @@
       copied = true;
       setTimeout(() => (copied = false), 2000);
     } catch {
-      prompt(t('shared.copyLink'), link);
+      showCopy(t('shared.copyLink'), link);
     }
   }
   function share() {
@@ -95,7 +96,7 @@
             {#if s.isHost && p.id !== room.me.id}
               <div class="ptools">
                 <button class="mini" onclick={() => room.transferHost(p.id)}>{t('shared.makeHost')}</button>
-                <button class="mini danger" onclick={() => confirm(t('shared.kickConfirm', { name: p.nickname })) && room.kick(p.id)}>{t('shared.kick')}</button>
+                <button class="mini danger" onclick={async () => (await ask(t('shared.kickConfirm', { name: p.nickname }), 'shared.kick', true)) && room.kick(p.id)}>{t('shared.kick')}</button>
               </div>
             {/if}
           {:else}
@@ -146,7 +147,7 @@
       <p class="save" class:bad={saveStatus === 'unavailable'}>{t(`room.save.${saveStatus}`)}</p>
       <p class="muted small top0">{t('room.saveHint')}</p>
       {#if s.isHost && ondeletesave && saveStatus !== 'off'}
-        <button class="btn small-btn" onclick={() => confirm(t('room.deleteConfirm')) && ondeletesave?.()}>{t('room.deleteSave')}</button>
+        <button class="btn small-btn" onclick={async () => (await ask(t('room.deleteConfirm'), 'gallery.delete', true)) && ondeletesave?.()}>{t('room.deleteSave')}</button>
       {/if}
     </div>
   {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { askText } from '../../lib/ask.svelte';
   import type { Editor } from '../../engine/editor';
   import { hexToRgb, hsvToHex, isHexColor, normalizeHex, rgbToHex, rgbToHsv } from '../../engine/color';
   import { activePalette, addPalette, colorPrefs, removePalette } from '../../lib/colorPrefs.svelte';
@@ -66,7 +67,7 @@
       {#each colorPrefs.palettes as _, i (i)}<option value={i}>{paletteName(i)}</option>{/each}
     </select>
     <button class="d-ibtn" onclick={() => addPalette(t('m.newPalette'))} title={t('m.newPalette')} aria-label={t('m.newPalette')}><Icon name="plus" size={16} /></button>
-    <button class="d-ibtn" onclick={() => { const n = prompt(t('m.renamePalette'), paletteName(colorPrefs.active)); if (n) palette.name = n; }} title={t('m.renamePalette')} aria-label={t('m.renamePalette')}><Icon name="edit" size={16} /></button>
+    <button class="d-ibtn" onclick={async () => { const p = palette; const n = await askText(t('m.renamePalette'), paletteName(colorPrefs.active)); if (n) p.name = n; }} title={t('m.renamePalette')} aria-label={t('m.renamePalette')}><Icon name="edit" size={16} /></button>
     <button class="d-ibtn" disabled={colorPrefs.palettes.length <= 1} onclick={() => removePalette(colorPrefs.active)} title={t('m.deletePalette')} aria-label={t('m.deletePalette')}><Icon name="trash" size={16} /></button>
   </div>
   <div class="swatches">

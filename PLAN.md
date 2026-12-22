@@ -205,6 +205,14 @@ Ordre : T9.1–T9.2 → T10.1–T10.3 → T10.5, T9.4, T9.6 → T10.4 → T9.3 �
 - ✅ **T13.3** Accueil illustré (`src/ui/home/decor.ts`) : village, pavés en perspective, fontaine-crayon, de jour et de nuit ; un autocollant par mode (`src/ui/common/stickers.ts`).
 - ✅ **T13.4** Même trait d'encre partout : icônes du menu, 8 modes de jeu, 6 avatars-animaux, bandeaux, boutons, fond de papier à gribouillis, titres en Bricolage Grotesque, nouveau logo (site, Android, iOS).
 
+### Phase 14 — Ergonomie
+- [x] Dernier trait enregistré même en quittant l'éditeur aussitôt
+- [x] Menu : Toile partagée et Jeux en accès direct, mêmes noms que les pages, lien vers la page du dessus au téléphone
+- [x] Fenêtres et messages du site (`src/lib/ask.svelte.ts`) à la place de ceux du navigateur ; fenêtres utilisables au clavier (`src/lib/modal.ts`)
+- [x] Nouvelle page en haut, « précédent » à la même hauteur (`src/lib/scroll.ts`), chargement et panne visibles
+- [x] Créateur au téléphone : une seule barre, cadrage à gauche et expressions à droite de l'aperçu
+- [x] Compte : mot de passe affichable, retour à la page d'origine ; Réglages raccourcis ; boutons d'au moins 40 px au doigt
+
 ### Ordre conseillé
 `Phase 0 → Phase 1 (T1.1–T1.6) → Phase 3 (mobile) et Phase 2 (desktop) en parallèle → Phase 4 → Phase 5 → Phase 6 → reste de la Phase 1 → Phase 7`.
 Ainsi tu as très vite une appli de dessin utilisable sur téléphone, puis la toile partagée, puis les jeux.

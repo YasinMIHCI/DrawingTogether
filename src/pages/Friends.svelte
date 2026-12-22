@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../lib/ask.svelte';
   import { onMount } from 'svelte';
   import {
     acceptFriend, friendState, openDirect, relationTo, removeFriend, requestFriend, searchProfiles, type FriendState, type PublicProfile,
@@ -105,7 +106,7 @@
           <li class="person">
             {@render who(p)}
             <button class="btn small" onclick={() => message(p)}>{t('fr.message')}</button>
-            <button class="btn small danger" onclick={() => confirm(t('fr.removeConfirm', { name: p.display_name || p.username })) && act(() => removeFriend(p.id))}>{t('fr.remove')}</button>
+            <button class="btn small danger" onclick={async () => (await ask(t('fr.removeConfirm', { name: p.display_name || p.username }), 'fr.remove', true)) && act(() => removeFriend(p.id))}>{t('fr.remove')}</button>
           </li>
         {/each}
       </ul>

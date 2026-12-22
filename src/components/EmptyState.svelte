@@ -23,5 +23,12 @@
   .who :global(svg) { width: 100%; height: 100%; }
   .bubble { position: relative; flex: 1; background: var(--surface-2); border-radius: 16px; padding: 12px 16px; display: grid; gap: 10px; justify-items: start; }
   .bubble::before { content: ''; position: absolute; left: -16px; top: 50%; margin-top: -9px; border: 9px solid transparent; border-right: 9px solid var(--surface-2); border-left: 0; }
+  .bubble :global(.btn) { white-space: nowrap; }
+  @media (max-width: 420px) {
+    .empty { gap: 12px; padding: 14px; }
+    .who { width: 72px; height: 104px; }
+    .bubble { padding: 12px; }
+    .bubble :global(.btn) { padding: 0 12px; }
+  }
   p { margin: 0; color: var(--ink-soft); font-weight: 600; }
 </style>

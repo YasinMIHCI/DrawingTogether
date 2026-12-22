@@ -55,5 +55,5 @@
   .guest .muted { max-width: 42ch; }
   .free { margin: 0; font-size: 0.85rem; font-weight: 700; color: var(--accent-text); }
   .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
-  .without { font-size: 0.9rem; color: var(--ink-soft); }
+  .without { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9rem; color: var(--ink-soft); }
 </style>

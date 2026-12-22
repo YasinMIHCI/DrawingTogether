@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask, toast } from '../lib/ask.svelte';
   import Sticker from '../ui/common/Sticker.svelte';
   import { onMount } from 'svelte';
   import { projectFromFile, PROJECT_EXTENSION } from '../engine/project';
@@ -16,7 +17,6 @@
   import { relativeTime } from '../lib/time';
 
   let sharing = $state<string | null>(null);
-  let shared = $state(false);
 
   let list = $state<DrawingInfo[] | null>(null);
   let thumbs = $state<Record<string, string>>({});
@@ -49,9 +49,9 @@
   const name = (d: DrawingInfo) => d.name || t('gallery.untitled');
   const date = (ms: number) => new Date(ms).toLocaleString(settings.locale, { dateStyle: 'medium', timeStyle: 'short' });
 
-  function publish(id: string) {
+  async function publish(id: string) {
     if (!auth.userId) {
-      if (confirm(t('file.shareNeedAccount'))) location.hash = href('account');
+      if (await ask(t('file.shareNeedAccount'), 'acc.signin')) location.hash = href('account');
       return;
     }
     sharing = id;
@@ -64,7 +64,7 @@
       const id = await addProject(await projectFromFile(f), f.name.replace(/\.[^.]+$/, ''));
       location.hash = `${href('draw')}/${id}`;
     } catch {
-      alert(t('file.openError'));
+      toast(t('file.openError'), true);
     }
   }
 </script>
@@ -126,17 +126,16 @@
           <div class="row">
             <button class="mini" onclick={() => (renaming = d.id)}>{t('gallery.rename')}</button>
             <button class="mini" onclick={async () => { await duplicateDrawing(d.id, t('gallery.copy')); refresh(); }}>{t('gallery.duplicate')}</button>
-            <button class="mini danger" onclick={async () => { if (confirm(t('gallery.deleteConfirm', { name: name(d) }))) { await deleteDrawing(d.id); refresh(); } }}>{t('gallery.delete')}</button>
+            <button class="mini danger" onclick={async () => { if (await ask(t('gallery.deleteConfirm', { name: name(d) }), 'gallery.delete', true)) { await deleteDrawing(d.id); refresh(); } }}>{t('gallery.delete')}</button>
           </div>
         </li>
       {/each}
     </ul>
   {/if}
-  {#if shared}<p class="toast" role="status">{t('feed.shared')}</p>{/if}
 </main>
 
 {#if sharing}
-  <ShareDialog drawingId={sharing} onclose={() => (sharing = null)} ondone={() => { shared = true; setTimeout(() => (shared = false), 2500); }} />
+  <ShareDialog drawingId={sharing} onclose={() => (sharing = null)} ondone={() => toast(t('feed.shared'))} />
 {/if}
 
 <style>
@@ -165,10 +164,16 @@
   .name { word-break: break-word; }
   input { font: inherit; color: var(--ink); padding: 6px 8px; border: 2px solid var(--line); border-radius: 8px; background: var(--surface-2); width: 100%; }
   .row { display: flex; flex-wrap: wrap; gap: 4px; }
-  .main-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .main-acts .mini { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; font-size: 0.9rem; font-weight: 700; text-decoration: none; }
+  .main-acts { display: grid; grid-template-columns: auto 1fr; gap: 6px; }
+  .main-acts .mini { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; font-size: 0.9rem; font-weight: 700; text-decoration: none; }
   .mini.pub { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .mini { font: inherit; font-size: 0.8rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; }
-  .toast { position: fixed; bottom: calc(20px + var(--tab-h)); left: 50%; transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); }
   .danger { color: var(--danger); }
+  @media (max-width: 640px), (pointer: coarse) {
+    .actions { width: 100%; }
+    .actions .btn { flex: 1 1 auto; justify-content: center; }
+    .mini, .main-acts .mini { min-height: 44px; font-size: 0.88rem; }
+    .row .mini { flex: 1 1 auto; }
+  }
+  @media (max-width: 420px) { .grid { grid-template-columns: 1fr; } }
 </style>

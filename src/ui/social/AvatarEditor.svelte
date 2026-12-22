@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from '../../lib/modal';
   import { onMount } from 'svelte';
   import { Editor } from '../../engine/editor';
   import { renderComposite } from '../../engine/renderer';
@@ -81,7 +82,7 @@
 </script>
 
 <div class="backdrop" role="presentation">
-  <div class="dialog" role="dialog" aria-label={t('acc.avatar')}>
+  <div class="dialog" role="dialog" aria-modal="true" use:modal={oncancel} aria-label={t('acc.avatar')}>
     {#if mode === 'crop'}
       <p class="hint">{t('acc.crop')}</p>
       <div class="crop">

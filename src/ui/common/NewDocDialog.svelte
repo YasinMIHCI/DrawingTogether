@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from '../../lib/modal';
   import { t } from '../../lib/i18n/t.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
 
@@ -23,7 +24,7 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && oncancel()}>
-  <div class="dialog" role="dialog" aria-label={t('newdoc.title')}>
+  <div class="dialog" role="dialog" aria-modal="true" use:modal={oncancel} aria-label={t('newdoc.title')}>
     <h2>{t('newdoc.title')}</h2>
     <div class="presets">
       {#each presets as p (p.id)}

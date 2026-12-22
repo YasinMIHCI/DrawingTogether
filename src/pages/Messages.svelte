@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { modal } from '../lib/modal';
+  import { ask } from '../lib/ask.svelte';
   import { onMount, tick } from 'svelte';
   import {
     REACTIONS, addGroupMembers, conversationInfo, createGroup, deleteMessage, editMessage, feed, friendState, joinConversation, listMessages,
@@ -289,7 +291,7 @@
   }
   async function remove(m: Message) {
     menu = null;
-    if (!confirm(t('msg.deleteConfirm'))) return;
+    if (!(await ask(t('msg.deleteConfirm'), 'gallery.delete', true))) return;
     try {
       await deleteMessage(m);
       const i = messages.findIndex((x) => x.id === m.id);
@@ -494,7 +496,7 @@
               </ul>
               <div class="row">
                 <button class="btn small" onclick={() => startPicking('add')}>＋ {t('msg.addMembers')}</button>
-                <button class="btn small danger" onclick={async () => { if (confirm(t('msg.leaveConfirm'))) { await removeMember(current, auth.userId!); location.hash = href('messages'); } }}>{t('msg.leave')}</button>
+                <button class="btn small danger" onclick={async () => { const conv = current; if (await ask(t('msg.leaveConfirm'), 'msg.leave', true)) { await removeMember(conv, auth.userId!); location.hash = href('messages'); } }}>{t('msg.leave')}</button>
               </div>
             </div>
           {/if}
@@ -594,7 +596,7 @@
 
 {#if picking}
   <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (picking = null)}>
-    <div class="dialog soc" role="dialog" aria-label={picking === 'new' ? t('msg.newChat') : t('msg.addMembers')}>
+    <div class="dialog soc" role="dialog" aria-modal="true" use:modal={() => (picking = null)} aria-label={picking === 'new' ? t('msg.newChat') : t('msg.addMembers')}>
       <h2>{picking === 'new' ? t('msg.newChat') : t('msg.addMembers')}</h2>
       <p class="muted">{picking === 'new' ? t('msg.newChatHint') : t('msg.chooseFriends')}</p>
       {#if picking === 'new' && picked.length > 1}<input type="text" bind:value={groupName} maxlength="60" placeholder={t('msg.groupName')} aria-label={t('msg.groupName')} />{/if}
@@ -615,7 +617,7 @@
 {#if menu}
   {@const m = menu}
   <div class="backdrop sheet" role="presentation" onclick={(e) => e.target === e.currentTarget && (menu = null)} onkeydown={(e) => e.key === 'Escape' && (menu = null)}>
-    <div class="dialog soc actions" role="dialog" aria-modal="true" aria-label={t('msg.actions')}>
+    <div class="dialog soc actions" role="dialog" aria-modal="true" use:modal={() => (menu = null)} aria-label={t('msg.actions')}>
       <div class="pick" role="group" aria-label={t('msg.react')}>
         {#each REACTIONS as e (e)}
           {@const on = (reactions[m.id] ?? []).some((r) => r.user_id === auth.userId && r.emoji === e)}
@@ -633,7 +635,7 @@
 {#if viewer}
   {@const url = viewer}
   <div class="backdrop viewer" role="presentation" onclick={(e) => e.target === e.currentTarget && (viewer = null)} onkeydown={(e) => e.key === 'Escape' && (viewer = null)}>
-    <div class="vbox" role="dialog" aria-modal="true" aria-label={t('msg.photo')}>
+    <div class="vbox" role="dialog" aria-modal="true" use:modal={() => (viewer = null)} aria-label={t('msg.photo')}>
       <img src={url} alt={t('msg.photo')} />
       <div class="soc tools">
         <button class="btn" onclick={() => savePhoto(url)}>⬇ {t('msg.savePhoto')}</button>

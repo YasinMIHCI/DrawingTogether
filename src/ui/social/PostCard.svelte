@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask, toast } from '../../lib/ask.svelte';
   import { addComment, deleteComment, deletePost, isModerator, listComments, listCommunities, reportPost, setHidden, setLike, type Comment, type Community, type Post, type ReportReason } from '../../social/api';
   import { auth } from '../../social/auth.svelte';
   import { settings } from '../../lib/settings.svelte';
@@ -47,7 +48,7 @@
   });
   async function report(reason: ReportReason) {
     reporting = false;
-    await reportPost(post.id, reason).then(() => (reported = true)).catch(() => alert(t('acc.err.network')));
+    await reportPost(post.id, reason).then(() => (reported = true)).catch(() => toast(t('acc.err.network'), true));
   }
   async function toggleHidden() {
     hidden = !hidden;
@@ -154,7 +155,7 @@
           <button class="count" title={hidden ? t('mod.unhide') : t('mod.hide')} onclick={toggleHidden}>{hidden ? '👁' : '🙈'}</button>
         {/if}
         {#if mine || mod}
-          <button class="count del" title={t('feed.delete')} aria-label={t('feed.delete')} onclick={async () => { if (confirm(t('feed.deleteConfirm'))) { await deletePost(post); ondelete?.(); } }}>
+          <button class="count del" title={t('feed.delete')} aria-label={t('feed.delete')} onclick={async () => { if (await ask(t('feed.deleteConfirm'), 'feed.delete', true)) { await deletePost(post); ondelete?.(); } }}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
           </button>
         {/if}

@@ -36,6 +36,15 @@
     }
   });
 
+  let visible = $state(false);
+  function show(next: Tab) {
+    tab = next;
+    error = null;
+    forgotQuestion = null;
+  }
+  // Venu d'une autre page pour se connecter (publier un dessin, aimer…) : on y retourne ensuite
+  const back = /^#\/(?!$|account|bouille|settings)/.test(router.from) ? router.from : null;
+
   const question = $derived(questionChoice === 'own' ? ownQuestion : t(questionChoice as Key));
 
   async function run(f: () => Promise<void>, ok?: string) {
@@ -53,7 +62,11 @@
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (tab === 'signin') run(() => signIn(username, password));
+    if (tab === 'signin')
+      run(async () => {
+        await signIn(username, password);
+        if (back) location.hash = back;
+      });
     else if (tab === 'signup') {
       if (password !== password2) return (error = t('acc.mismatch'));
       run(async () => {
@@ -101,25 +114,27 @@
   {:else if !auth.profile}
     <p class="muted">{t('acc.optional')}</p>
     <div class="tabs" role="tablist">
-      {#each ['signin', 'signup', 'forgot'] as const as tb (tb)}
-        <button role="tab" aria-selected={tab === tb} onclick={() => ((tab = tb), (error = null), (forgotQuestion = null))}>{t(`acc.${tb}`)}</button>
+      {#each ['signin', 'signup'] as const as tb (tb)}
+        <button role="tab" aria-selected={tab === tb} onclick={() => show(tb)}>{t(`acc.${tb}`)}</button>
       {/each}
     </div>
     <form class="card" onsubmit={submit}>
       <label class="field"><span>{t('acc.username')}</span>
         <input type="text" bind:value={username} autocomplete="username" autocapitalize="none" spellcheck="false" required disabled={!!forgotQuestion} />
         {#if tab === 'signup'}<small>{t('acc.usernameHint')}</small>{/if}</label>
+      {#if tab === 'forgot'}<h2 class="first">{t('acc.forgot')}</h2>{/if}
       {#if tab !== 'forgot' || forgotQuestion}
         {#if tab === 'forgot'}
           <p class="q"><b>{t('acc.question')} :</b> {forgotQuestion}</p>
           <label class="field"><span>{t('acc.answer')}</span><input type="text" bind:value={answer} autocomplete="off" required /></label>
         {/if}
         <label class="field"><span>{tab === 'forgot' ? t('acc.newPassword') : t('acc.password')}</span>
-          <input type="password" bind:value={password} autocomplete={tab === 'signin' ? 'current-password' : 'new-password'} required minlength={tab === 'signin' ? 1 : MIN_PASSWORD} />
+          <span class="pw"><input type={visible ? 'text' : 'password'} bind:value={password} autocapitalize="none" spellcheck="false" autocomplete={tab === 'signin' ? 'current-password' : 'new-password'} required minlength={tab === 'signin' ? 1 : MIN_PASSWORD} />
+            <button type="button" aria-pressed={visible} onclick={() => (visible = !visible)}>{visible ? t('acc.hide') : t('acc.show')}</button></span>
           {#if tab !== 'signin'}<small>{t('acc.passwordHint')}</small>{/if}</label>
       {/if}
       {#if tab === 'signup'}
-        <label class="field"><span>{t('acc.password2')}</span><input type="password" bind:value={password2} autocomplete="new-password" required /></label>
+        <label class="field"><span>{t('acc.password2')}</span><input type={visible ? 'text' : 'password'} bind:value={password2} autocapitalize="none" spellcheck="false" autocomplete="new-password" required /></label>
         <fieldset>
           <legend>{t('acc.question')}</legend>
           <small>{t('acc.questionHint')}</small>
@@ -134,6 +149,8 @@
       <button class="btn primary" disabled={busy}>
         {tab === 'signin' ? t('acc.signin') : tab === 'signup' ? t('acc.signup') : forgotQuestion ? t('acc.reset') : t('acc.next')}
       </button>
+      {#if tab === 'signin'}<button type="button" class="link" onclick={() => show('forgot')}>{t('acc.forgot')} ?</button>
+      {:else if tab === 'forgot'}<button type="button" class="link" onclick={() => show('signin')}>← {t('acc.signin')}</button>{/if}
     </form>
   {:else}
     <section class="card">
@@ -182,11 +199,17 @@
   .muted { margin: 0; color: var(--ink-soft); }
   .error { margin: 0; padding: 10px 14px; border-radius: 12px; background: #ffe1dc; color: #8a1f0e; }
   .info { margin: 0; padding: 10px 14px; border-radius: 12px; background: #dff5ef; color: #0f5b4f; }
-  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .tabs button { font: inherit; font-weight: 700; padding: 10px 6px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface-2); color: var(--ink-soft); cursor: pointer; }
   .tabs [aria-selected='true'] { background: var(--surface); color: var(--ink); border-color: var(--accent); }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); display: grid; gap: 12px; }
-  .field { display: grid; gap: 4px; }
+  .first { order: -1; }
+  .pw { display: flex; gap: 6px; }
+  .pw input { flex: 1; min-width: 0; }
+  .field .pw { display: flex; }
+  .pw button { flex: none; font: inherit; font-size: 0.9rem; font-weight: 700; padding: 0 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; }
+  .link { justify-self: center; min-height: 44px; padding: 0 12px; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .field span, legend { font-weight: 600; font-size: 0.9rem; color: var(--ink-soft); }
   small { color: var(--ink-soft); font-size: 0.8rem; }
   input, select, textarea { font: inherit; color: var(--ink); padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }

@@ -32,7 +32,7 @@
   const face = $derived(renderBouille(parseBouille(settings.bouille) ?? randomBouille(seeded(1005)), { view: 'head', expr: 'happy' }));
   // Positions (centre, en %) : large et étroit
   const WIDE = [[14, 22], [38, 13], [62, 13], [86, 22], [30, 60], [70, 60]];
-  const NARROW = [[27, 11], [73, 11], [27, 40], [73, 40], [27, 69], [73, 69]];
+  const NARROW = [[27, 11], [69, 11], [27, 40], [69, 40], [27, 69], [69, 69]];
 
   interface Walker {
     key: string;

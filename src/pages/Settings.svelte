@@ -3,7 +3,6 @@
   import { play } from '../lib/sound';
   import { LOCALES } from '../lib/i18n/i18n.svelte';
   import { t } from '../lib/i18n/t.svelte';
-  import { href } from '../lib/router.svelte';
   import { screen } from '../lib/screen.svelte';
   import { resolveUi, type UiPreference } from '../lib/device';
   import { notifyPermission, notifySupported, requestNotify } from '../lib/notify';
@@ -63,13 +62,17 @@
   <h1 class="band">{t('settings.title')}</h1>
 
   <section>
-    <h2>{t('settings.app')}</h2>
-    <InstallApp />
+    <h2>{t('settings.theme')}</h2>
+    <div class="choices line" role="radiogroup" aria-label={t('settings.theme')}>
+      {#each themes as th (th)}
+        <label class="choice"><input type="radio" name="theme" value={th} bind:group={settings.theme} /> {t(`theme.${th}`)}</label>
+      {/each}
+    </div>
   </section>
 
   <section>
     <h2>{t('settings.language')}</h2>
-    <div class="choices">
+    <div class="choices line" role="radiogroup" aria-label={t('settings.language')}>
       {#each LOCALES as l (l.id)}
         <label class="choice"><input type="radio" name="locale" value={l.id} bind:group={settings.locale} /> {l.label}</label>
       {/each}
@@ -89,30 +92,6 @@
   </section>
 
   <section>
-    <h2>{t('settings.theme')}</h2>
-    <div class="choices">
-      {#each themes as th (th)}
-        <label class="choice"><input type="radio" name="theme" value={th} bind:group={settings.theme} /> {t(`theme.${th}`)}</label>
-      {/each}
-    </div>
-  </section>
-
-  <section>
-    <h2>{t('settings.motion')}</h2>
-    <div class="choices">
-      {#each motions as m (m)}
-        <label class="choice"><input type="radio" name="motion" value={m} bind:group={settings.motion} /> {t(`settings.motion.${m}`)}</label>
-      {/each}
-    </div>
-  </section>
-
-  <section>
-    <h2>{t('settings.sound')}</h2>
-    <label class="choice"><input type="checkbox" bind:checked={settings.sound} onchange={() => play('pop')} /> {t('settings.soundOn')}</label>
-    <p class="hint">{t('settings.offline')}</p>
-  </section>
-
-  <section>
     <h2>{t('settings.messages')}</h2>
     <div class="choices">
       <label class="choice"><input type="checkbox" checked={settings.notify} disabled={!canNotify} onchange={toggleNotify} /> {t(native ? 'settings.notifyApp' : 'settings.notify')}</label>
@@ -126,11 +105,29 @@
   </section>
 
   <section>
-    <h2>{t('settings.penTest')}</h2>
-    <a href="#/pen-test">{t('settings.penTest')} →</a>
+    <h2>{t('settings.sound')}</h2>
+    <label class="choice"><input type="checkbox" bind:checked={settings.sound} onchange={() => play('pop')} /> {t('settings.soundOn')}</label>
+    <p class="hint">{t('settings.offline')}</p>
   </section>
 
-  <a href={href('home')}>← {t('nav.back')}</a>
+  <section>
+    <h2>{t('settings.motion')}</h2>
+    <div class="choices line" role="radiogroup" aria-label={t('settings.motion')}>
+      {#each motions as m (m)}
+        <label class="choice"><input type="radio" name="motion" value={m} bind:group={settings.motion} /> {t(`settings.motion.${m}`)}</label>
+      {/each}
+    </div>
+  </section>
+
+  <section>
+    <h2>{t('settings.penTest')}</h2>
+    <a class="go" href="#/pen-test">{t('settings.penTest')} →</a>
+  </section>
+
+  <section>
+    <h2>{t('settings.app')}</h2>
+    <InstallApp />
+  </section>
 </main>
 
 <style>
@@ -139,6 +136,13 @@
   h2 { margin: 0 0 10px; font-size: 1rem; }
   .choices { display: grid; gap: 8px; }
   .choice { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); cursor: pointer; }
+  .choice { min-height: 46px; }
+  .choice:has(input:checked) { box-shadow: inset 0 0 0 2px var(--accent); }
+  .choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  /* Choix courts : côte à côte */
+  .line .choice { gap: 8px; padding: 8px 9px; }
+  .line { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+  .go { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--accent-text); }
   .choice.ui span { display: grid; gap: 1px; min-width: 0; }
   .choice.ui small { color: var(--ink-soft); font-size: 0.82rem; }
   .layout { flex: none; width: 48px; height: 32px; color: var(--ink-soft); }

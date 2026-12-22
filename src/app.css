@@ -141,6 +141,10 @@ button, input, select { font: inherit; color: inherit; }
 .soc .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
 
 .soc .btn.small { min-height: 32px; padding: 0 10px; font-size: 0.85rem; }
+/* Au doigt : 44 px pour les boutons, sans changer l'allure à la souris */
+@media (pointer: coarse) {
+  .soc .btn, .soc .btn.small { min-height: 44px; }
+}
 .soc .btn.danger { color: var(--danger); }
 .soc .btn:disabled { opacity: 0.5; cursor: default; }
 .soc .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
