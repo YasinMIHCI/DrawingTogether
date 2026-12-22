@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { FLAT_HEAD_BOX, PAINT_BOX, PAINT_SHEETS, parseBouille, type BouilleData, type PaintSheet } from '../../bouille/model';
-  import { renderBouille, toDataUrl } from '../../bouille/render';
+  import { renderBouille, sheetBox, toDataUrl } from '../../bouille/render';
   import { friendState, profilesWithBouille } from '../../social/api';
   import { auth } from '../../social/auth.svelte';
   import { t } from '../../lib/i18n/t.svelte';
@@ -33,10 +33,15 @@
   let showFriends = $state(false);
 
   const flatHead = info.key === 'flatFace' || info.key === 'flatHead';
+  /** Le fond couvre exactement la feuille : cadre de la feuille dans le dessin, étiré au format de la feuille */
+  const frame = (b: { x: number; y: number; s: number }) => {
+    const r = sheetBox(b);
+    return { viewBox: `${r.x} ${r.y} ${r.w} ${r.h}`, stretch: true };
+  };
   const background = $derived(
     flatHead
-      ? renderBouille({ ...bouille, flatFace: undefined }, { view: 'head', viewBox: `${FLAT_HEAD_BOX.x} ${FLAT_HEAD_BOX.y} ${FLAT_HEAD_BOX.s} ${FLAT_HEAD_BOX.s}` })
-      : renderBouille({ ...bouille, paint: undefined }, { only: 'face', noPaint: true, viewBox: `${PAINT_BOX.x} ${PAINT_BOX.y} ${PAINT_BOX.s} ${PAINT_BOX.s}` }),
+      ? renderBouille({ ...bouille, flatFace: undefined }, { view: 'head', ...frame(FLAT_HEAD_BOX) })
+      : renderBouille({ ...bouille, paint: undefined }, { only: 'face', noPaint: true, ...frame(PAINT_BOX) }),
   );
   const isFace = info.key === 'paint';
   const preview = $derived(isFace ? renderBouille({ ...bouille, paint: current }, { view: 'head' }) : '');

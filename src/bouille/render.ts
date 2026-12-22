@@ -1,10 +1,16 @@
-import { hair2d } from './hair2d';
+import { fur2d, hair2d, hairBox } from './hair2d';
 import { eyeSvg, eyeUsesColor } from './eyes';
+import { NOSES, NOSE_BALL } from './noses';
+import { INK as OUT, mix, shade, shadowTone } from './couleurs';
+import { SHEET_Y, UNIT, faceOutline, layoutOf, type FaceOutline, type FeatureLayout } from './tetes';
 import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
+export { shade } from './couleurs';
+
 /**
- * Dessin d'une Bouille en SVG (chaîne). Repère : tête centrée en (100, 100), crâne de 38 à 162 en x,
- * sommet à y = 26 ; le menton dépend de la forme du visage.
+ * Dessin d'une Bouille en SVG (chaîne) : la même Bouille que la 3D (v2.ts), vue de face. Repère : tête centrée en
+ * (100, 100), 62 unités par demi-largeur de crâne ; formes de tête et traits (tetes.ts), coiffures et barbes
+ * (hair2d.ts) viennent des mêmes modèles ; le corps suit les cotes du corps 3D (tools/bouille/corps.py).
  */
 
 export type View = 'bust' | 'full' | 'head';
@@ -33,24 +39,14 @@ export interface RenderOptions {
   expr?: Expression;
   /** Cadrage personnalisé (x y largeur hauteur) */
   viewBox?: string;
+  /** Étire le dessin pour remplir son cadre (fond des feuilles de peinture, qui ne sont pas à l'échelle) */
+  stretch?: boolean;
   /** Ne pas afficher la peinture du visage (fond de l'éditeur de peinture) */
   noPaint?: boolean;
   /** Seulement les traits du visage, sur fond transparent, cadrés 0 0 200 200 (texture de la Bouille 3D) */
   featuresOnly?: boolean;
-  /** Place des traits (texture du visage 3D : proportions des têtes sculptées) ; sans : proportions du dessin 2D */
+  /** Place des traits (texture du visage 3D, qui a sa propre échelle) ; sans : celle du dessin 2D */
   layout?: FeatureLayout;
-}
-
-/** Place et taille des traits du visage dans le repère 2D (200 × 200). */
-export interface FeatureLayout {
-  eyeY: number; eyeDx: number; eyeK: number;
-  browY: number; browDx: number; browK: number;
-  noseY: number; noseK: number;
-  mouthY: number; mouthK: number;
-  /** Les barbes, moustaches et lunettes sont des pièces 3D : pas dessinées */
-  noHairParts?: boolean;
-  /** Échelle (x, y) du repère 2D vers celui de la texture : pour les marques (taches, grains de beauté…) */
-  frame?: [number, number];
 }
 
 export type Expression = 'neutral' | 'happy' | 'surprised' | 'sad' | 'angry' | 'wink';
@@ -68,45 +64,17 @@ const EXPR: Record<Expression, { mouth?: number; browY: number; browR: number; e
 
 // ---------- Couleurs ----------
 
-function hex(c: string): [number, number, number] {
-  const n = parseInt(c.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-/** Assombrit (k < 0) ou éclaircit (k > 0) une couleur. */
-export function shade(c: string, k: number): string {
-  const [r, g, b] = hex(c).map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k));
-  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
-}
-
 const INK = '#3a2a25';
-/** Contour des planches : brun foncé */
-const OUT = '#3b2620';
 const MOUTH_IN = '#7a2a2a';
 
-// ---------- Visage ----------
-
-/** [demi-largeur des joues, demi-largeur de la mâchoire, y du menton, rondeur du menton] */
-const FACES: [number, number, number, number][] = [
-  [58, 34, 174, 0.75], [60, 40, 172, 1], [56, 30, 177, 0.8], [61, 46, 170, 0.3], [54, 30, 183, 0.6], [59, 18, 176, 0.2],
-  [63, 44, 168, 0.9], [52, 26, 178, 0.5], [64, 50, 172, 1], [58, 36, 174, 0], [62, 42, 165, 1], [55, 22, 179, 0.1],
-];
-
-function facePath(s: number): { d: string; chin: number; cheek: number } {
-  const [cw, jw, cy, round] = FACES[s] ?? FACES[0];
-  const k = (1 - round) * 12;
-  const d =
-    `M100 26C136 26 162 50 162 92C162 106 ${101 + cw} 116 ${100 + cw} 128` +
-    `C${99 + cw} ${128 + (cy - 128) * 0.55} ${100 + jw} ${cy - k} 100 ${cy}` +
-    `C${100 - jw} ${cy - k} ${101 - cw} ${128 + (cy - 128) * 0.55} ${100 - cw} 128` +
-    `C${99 - cw} 116 38 106 38 92C38 50 64 26 100 26Z`;
-  return { d, chin: cy, cheek: cw };
-}
-
-// ---------- Cheveux : voir hair2d.ts ----------
-
-// ---------- Yeux ----------
-
-// Styles : voir eyes.ts (planche de référence des 12 yeux)
+/** Feuille de peinture de la tête (repère 200 × 200 d'origine) → dessin 2D : même x, hauteur ramenée à l'échelle */
+const sheetY = (y: number) => 100 + (y - 100) * SHEET_Y;
+/** Cadre d'une feuille de la tête dans le dessin 2D */
+export const sheetBox = (b: { x: number; y: number; s: number }) => ({ x: b.x, y: sheetY(b.y), w: b.s, h: b.s * SHEET_Y });
+const sheetImage = (src: string, b: { x: number; y: number; s: number }, clip = '') => {
+  const r = sheetBox(b);
+  return `<image href="${src}" x="${r.x}" y="${r.y.toFixed(1)}" width="${r.w}" height="${r.h.toFixed(1)}" preserveAspectRatio="none"${clip} style="image-rendering:pixelated"/>`;
+};
 
 // ---------- Sourcils ----------
 
@@ -134,23 +102,20 @@ function brow(s: number, color: string): string {
 
 // ---------- Nez ----------
 
+/** Nez `s` : la boule de la 3D vue de face (mêmes déformations), un peu plus rose que la peau. */
 function nose(s: number, skin: string): string {
-  const c = shade(skin, -0.38);
-  const ln = (d: string, w = 2.2) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  switch (s) {
-    case 0: return ln('M-1 -8Q5 0 0 3');
-    case 1: return `<ellipse cx="0" cy="0" rx="5.5" ry="3.8" fill="${c}" fill-opacity=".45"/>`;
-    case 2: return `<ellipse cx="-3.2" cy="1" rx="1.6" ry="1.2" fill="${c}"/><ellipse cx="3.2" cy="1" rx="1.6" ry="1.2" fill="${c}"/>`;
-    case 3: return ln('M-2 -11Q8 2 -2 4');
-    case 4: return ln('M-7 1Q0 6 7 1', 2) + `<ellipse cx="-3" cy="0" rx="1.4" ry="1" fill="${c}"/><ellipse cx="3" cy="0" rx="1.4" ry="1" fill="${c}"/>`;
-    case 5: return ln('M0 -10L5 3L-1 3');
-    case 6: return `<circle cx="0" cy="0" r="6" fill="${shade(skin, -0.12)}"/><circle cx="-2" cy="-2" r="1.6" fill="#fff" fill-opacity=".6"/>`;
-    case 7: return ln('M0 -10L0 3L-5 3', 2.6);
-    case 8: return ln('M-3 1Q0 3 3 1', 2);
-    // Retroussé : bout relevé, narine visible
-    case 9: return ln('M-2 -9Q1 -2 5.5 -0.5Q4.5 3.5 -0.5 2.5') + `<ellipse cx="2" cy="0.6" rx="1.4" ry="1" fill="${c}"/>`;
-    default: return '';
-  }
+  const n = NOSES[s];
+  if (!n) return '';
+  const c = mix(skin, '#f58a6a', 0.35);
+  const w = NOSE_BALL[0] * UNIT * n.k[0];
+  const h = NOSE_BALL[1] * UNIT * n.k[1];
+  const y = -(n.dy ?? 0) * UNIT;
+  // Bout : tombant, retroussé, ou en pointe
+  const tip = y - (n.up ?? 0) * 0.075 * UNIT * 0.6;
+  const pw = w * (n.point ? 0.62 : 0.8);
+  return `<ellipse cx="0" cy="${y.toFixed(1)}" rx="${w.toFixed(1)}" ry="${h.toFixed(1)}" fill="${c}"/>` +
+    `<path d="M${(-w * 0.92).toFixed(1)} ${(tip + h * 0.25).toFixed(1)}Q0 ${(tip + h * 1.7).toFixed(1)} ${(w * 0.92).toFixed(1)} ${(tip + h * 0.25).toFixed(1)}Q0 ${(tip + h * 0.75).toFixed(1)} ${(-w * 0.92).toFixed(1)} ${(tip + h * 0.25).toFixed(1)}Z" fill="${shade(mix(skin, '#c4523a', 0.45), -0.12)}"/>` +
+    `<ellipse cx="${(-pw * 0.32).toFixed(1)}" cy="${(tip - h * 0.32).toFixed(1)}" rx="${(pw * 0.34).toFixed(1)}" ry="${(Math.min(h, w) * 0.26).toFixed(1)}" fill="#fff" fill-opacity=".55"/>`;
 }
 
 // ---------- Bouche ----------
@@ -181,110 +146,23 @@ function mouth(s: number, lip: string): string {
   }
 }
 
-// ---------- Barbe, moustache ----------
-// D'après les pièces 3D (planches Meshy, voir v2.ts) : 1-2 barbes de trois jours, 3 barbe pleine, 4 bouc,
-// 5 collier, 6 barbiche, 7 favoris, 8 grande barbe ; moustaches 1 à 5.
+// ---------- Barbe de trois jours ----------
+// Les barbes et moustaches en relief sont dans hair2d.ts.
 
-/**
- * Dessine des formes de poils comme une seule masse : contour autour de l'ensemble (traits d'abord, puis
- * les aplats par-dessus), puis les sillons plus sombres.
- */
-function furry(shapes: string[], color: string, grooves = ''): string {
-  const all = shapes.map((d) => `<path d="${d}" fill-rule="evenodd"/>`).join('');
-  return `<g fill="${color}" stroke="${shade(color, -0.45)}" stroke-width="2.4" stroke-linejoin="round">${all}</g><g fill="${color}">${all}</g>` +
-    (grooves ? `<path d="${grooves}" fill="none" stroke="${shade(color, -0.35)}" stroke-width="1.3" stroke-linecap="round"/>` : '');
-}
-
-/** Ouverture de la bouche dans une barbe (ellipse, à soustraire en evenodd) */
-const mouthHole = (my: number, rx = 11, ry = 5.5) => `M${100 - rx} ${my}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0Z`;
-
-/** Moustache intégrée aux barbes pleines */
-const beardMust = (my: number, w = 16) =>
-  `M100 ${my - 4}Q${100 - w * 0.55} ${my - 8} ${100 - w} ${my - 1}Q${100 - w - 2} ${my + 4} ${100 - w * 0.75} ${my + 3}Q${100 - w * 0.4} ${my + 2} 100 ${my + 1}` +
-  `Q${100 + w * 0.4} ${my + 2} ${100 + w * 0.75} ${my + 3}Q${100 + w + 2} ${my + 4} ${100 + w} ${my - 1}Q${100 + w * 0.55} ${my - 8} 100 ${my - 4}Z`;
-
-function beard(s: number, color: string, shape: number, face: string, my: number, id: string): string {
-  if (s <= 0) return '';
-  const [cw, jw, cy, round] = FACES[shape] ?? FACES[0];
-  const L = 100 - cw, R = 100 + cw;
-  const k = (1 - round) * 12;
-  const mid = (t: number) => 128 + (cy - 128) * t;
-  if (s === 1 || s === 2) {
-    // Barbe de trois jours : petits points, fondus vers le haut, sans la bouche
-    const top = s === 1 ? 120 : 132;
-    const dots = s === 1
-      ? '<circle cx="1.2" cy="1.4" r=".62"/><circle cx="3.8" cy="3.9" r=".62"/><circle cx="3.9" cy="1.1" r=".45"/><circle cx="1.4" cy="4.1" r=".45"/>'
-      : '<circle cx="1.2" cy="1.4" r=".5"/><circle cx="3.8" cy="3.9" r=".5"/>';
-    return `<pattern id="${id}st" width="5" height="5" patternUnits="userSpaceOnUse" fill="${shade(color, -0.1)}">${dots}</pattern>` +
-      `<linearGradient id="${id}sg" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${top + 16}"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>` +
-      `<mask id="${id}sm"><path d="${face}" fill="url(#${id}sg)"/><path d="${mouthHole(my, 9, 4.5)}" fill="#000"/></mask>` +
-      `<g mask="url(#${id}sm)"><path d="${face}" fill="${color}" fill-opacity="${s === 1 ? 0.12 : 0.06}"/><rect x="30" y="100" width="140" height="100" fill="url(#${id}st)" opacity="${s === 1 ? 0.85 : 0.6}"/></g>`;
+/** Barbe de trois jours : petits points sur la mâchoire, fondus vers le haut, sans la bouche. */
+function stubble(s: number, color: string, face: string, my: number, id: string): string {
+  const top = s === 1 ? 112 : 126;
+  // Points semés au hasard (toujours les mêmes), pas en grille
+  const N = s === 1 ? 26 : 15;
+  let dots = '';
+for (let i = 0; i < N; i++) {
+    const r = (k: number) => Math.abs(Math.sin((i + 1) * k) * 43758.5453) % 1;
+    dots += `<circle cx="${(r(12.9898) * 16).toFixed(1)}" cy="${(r(78.233) * 16).toFixed(1)}" r="${i % 3 ? 0.62 : 0.48}"/>`;
   }
-  // Pourtour de la mâchoire, décalé de `out` vers l'extérieur et prolongé de `ext` sous le menton
-  const jaw = (out: number, ext: number, top = 110) =>
-    `M${L - out} ${top}L${L - out} 128C${L - out + 1} ${mid(0.62)} ${100 - jw - out * 2} ${cy + ext - k * 0.6} 100 ${cy + ext}` +
-    `C${100 + jw + out * 2} ${cy + ext - k * 0.6} ${R + out - 1} ${mid(0.62)} ${R + out} 128L${R + out} ${top}`;
-  switch (s) {
-    case 3:
-    case 8: {
-      // Barbe pleine (8 : plus longue et plus large), moustache comprise, bouche dégagée
-      const ext = s === 3 ? 14 : 30;
-      const out = s === 3 ? 1.5 : 4;
-      const body = `${jaw(out, ext)}L${R - 7} 110C${R - 7} 130 ${100 + 30} 137 ${100 + 15} ${my - 6}L${100 - 15} ${my - 6}C${100 - 30} 137 ${L + 7} 130 ${L + 7} 110Z` + mouthHole(my + 1);
-      const lumps: string[] = [];
-      const n = s === 3 ? 5 : 7;
-      for (let i = 0; i < n; i++) {
-        const t = i / (n - 1) - 0.5;
-        const x = 100 + t * 2 * (jw + out * 2 + 4);
-        const y = cy + ext - 3 - Math.abs(t) * (ext * 0.9 + k * 0.4) * 1.3;
-        lumps.push(`M${x - 6.5} ${y}a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0Z`);
-      }
-      const g = `M${100 - 22} ${cy - 4}q5 6 3 13M${100 + 22} ${cy - 4}q-5 6 -3 13M100 ${my + 10}v${ext - 2}M${L + 9} 134q3 9 9 13M${R - 9} 134q-3 9 -9 13` +
-        (s === 8 ? `M${100 - 12} ${cy + 6}q2 10 -2 18M${100 + 12} ${cy + 6}q-2 10 2 18` : '');
-      return furry([body, ...lumps], color, g) + furry([beardMust(my - 5, s === 3 ? 16 : 18)], color, `M100 ${my - 8}v4`);
-    }
-    case 4:
-      // Bouc : moustache reliée au menton autour de la bouche
-      return furry([
-        `M${100 - 9} ${my - 9}Q100 ${my - 11} ${100 + 9} ${my - 9}Q${100 + 19} ${my - 9} ${100 + 18} ${my + 1}L${100 + 15} ${cy - 5}Q${100 + 11} ${cy + 5} 100 ${cy + 5}Q${100 - 11} ${cy + 5} ${100 - 15} ${cy - 5}L${100 - 18} ${my + 1}Q${100 - 19} ${my - 9} ${100 - 9} ${my - 9}Z` + mouthHole(my + 1, 11, 5),
-      ], color, `M100 ${my + 9}v${Math.max(4, cy - my - 10)}M${100 - 9} ${cy - 3}q3 4 3 7M${100 + 9} ${cy - 3}q-3 4 -3 7`);
-    case 5: {
-      // Collier : bande le long de la mâchoire, d'une oreille à l'autre, plus épaisse au menton
-      const inner = `L${R - 5} 110L${R - 5} 128C${R - 6} ${mid(0.55)} ${100 + jw - 3} ${cy - 7 - k * 0.6} 100 ${cy - 8}C${100 - jw + 3} ${cy - 7 - k * 0.6} ${L + 6} ${mid(0.55)} ${L + 5} 128L${L + 5} 110Z`;
-      return furry([jaw(1, 4) + inner], color, `M${100 - 10} ${cy - 3}q2 4 1 7M${100 + 10} ${cy - 3}q-2 4 -1 7`);
-    }
-    case 6:
-      // Barbiche : sous la lèvre jusqu'au menton, en pointe
-      return furry([`M${100 - 10} ${my + 8}Q100 ${my + 5} ${100 + 10} ${my + 8}Q${100 + 13} ${cy - 1} 100 ${cy + 9}Q${100 - 13} ${cy - 1} ${100 - 10} ${my + 8}Z`], color, `M100 ${my + 11}v${cy - my - 6}`);
-    default:
-      // Favoris : bandes sur les joues, devant les oreilles
-      return furry([
-        `M${L - 1} 106L${L - 1} 130Q${L + 1} 146 ${L + 8} 151Q${L + 7} 136 ${L + 8} 106Z`,
-        `M${R + 1} 106L${R + 1} 130Q${R - 1} 146 ${R - 8} 151Q${R - 7} 136 ${R - 8} 106Z`,
-      ], color, `M${L + 3} 116q1 12 3 22M${R - 3} 116q-1 12 -3 22`);
-  }
-}
-
-/** Moustaches (centrées en 0, sous le nez) */
-const MUSTACHES: string[] = [
-  '',
-  // 1. Pointes relevées
-  'M0 -3Q-7 -7 -13 -2Q-16 1 -19 -2.5Q-18.5 3.5 -12 3.5Q-6 3 0 1.5Q6 3 12 3.5Q18.5 3.5 19 -2.5Q16 1 13 -2Q7 -7 0 -3Z',
-  // 2. Petite, en chevron
-  'M0 -3.5Q-6 -6.5 -11.5 1Q-6 0.5 0 1Q6 0.5 11.5 1Q6 -6.5 0 -3.5Z',
-  // 3. Morse : épaisse, tombante
-  'M0 -6Q-12 -9 -18 -2Q-21 6 -18 15Q-15 7 -9 5Q-4 4 0 3Q4 4 9 5Q15 7 18 15Q21 6 18 -2Q12 -9 0 -6Z',
-  // 4. Guidon : longues pointes enroulées
-  'M0 -3Q-8 -6.5 -15 -1Q-19 2 -23 -0.5Q-26.5 -3.5 -24 -7.5Q-21.5 -9.5 -20 -7Q-22.5 -5 -20.5 -3Q-17.5 0.5 -14 2.5Q-7 4.5 0 1.5Q7 4.5 14 2.5Q17.5 0.5 20.5 -3Q22.5 -5 20 -7Q21.5 -9.5 24 -7.5Q26.5 -3.5 23 -0.5Q19 2 15 -1Q8 -6.5 0 -3Z',
-  // 5. Fine, bouts frisés
-  'M0 -2Q-6 -5 -11 -1.5Q-14 0.5 -16.5 -2.5Q-16 2.2 -11 2.2Q-5 2 0 1Q5 2 11 2.2Q16 2.2 16.5 -2.5Q14 0.5 11 -1.5Q6 -5 0 -2Z',
-];
-
-function mustache(s: number, color: string): string {
-  const d = MUSTACHES[s];
-  if (!d) return '';
-  return `<path d="${d}" fill="${color}" stroke="${shade(color, -0.45)}" stroke-width="1.1" stroke-linejoin="round"/>` +
-    `<path d="M0 -2.5V0.5" stroke="${shade(color, -0.35)}" stroke-width="1" stroke-linecap="round"/>`;
+  return `<pattern id="${id}st" width="16" height="16" patternUnits="userSpaceOnUse" fill="${shade(color, -0.1)}">${dots}</pattern>` +
+    `<linearGradient id="${id}sg" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${top + 18}"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>` +
+    `<mask id="${id}sm"><path d="${face}" fill="url(#${id}sg)"/><ellipse cx="100" cy="${my}" rx="14" ry="6" fill="#000"/></mask>` +
+    `<g mask="url(#${id}sm)"><path d="${face}" fill="${color}" fill-opacity="${s === 1 ? 0.1 : 0.05}"/><rect x="30" y="96" width="140" height="100" fill="url(#${id}st)" opacity="${s === 1 ? 0.7 : 0.55}"/></g>`;
 }
 
 // ---------- Lunettes ----------
@@ -324,7 +202,7 @@ const GLASSES: { lens: string; w: number; sw: number; tint?: string; a?: number;
 function glasses(s: number, color: string, dx: number, edge: number): string {
   const g = GLASSES[s];
   if (!s || !g) return '';
-  const st = (w: number) => `fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+  const st = (w: number) => `fill="none" stroke="${color}" stroke-width="${(w * 1.15).toFixed(1)}" stroke-linejoin="round" stroke-linecap="round"`;
   const tint = g.tint ?? '#dfeaf2';
   const alpha = g.a ?? 0.22;
   const glint = (w: number) => `<path d="M${-w * 0.55} ${-w * 0.25}L${-w * 0.25} ${-w * 0.55}" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-opacity=".75"/>`;
@@ -332,7 +210,7 @@ function glasses(s: number, color: string, dx: number, edge: number): string {
     // Masque : un seul verre sur les deux yeux, sangle jusqu'aux tempes
     const W = dx + 16;
     const d = `M${-W} -10Q0 -15 ${W} -10Q${W + 3} 0 ${W - 1} 10Q${dx} 15 7 9Q0 5 -7 9Q${-dx} 15 ${-W + 1} 10Q${-W - 3} 0 ${-W} -10Z`;
-    return `<path d="M${-edge} -3H${edge}" ${st(5)}/>` +
+    return `<path d="M${-edge} -3H${-W}M${W} -3H${edge}" ${st(5)}/>` +
       `<path d="${d}" fill="${tint}" fill-opacity="${alpha}"/><path d="${d}" ${st(g.sw)}/>` +
       `<path d="M${-W + 6} -6Q${-dx} -10 ${-dx + 8} -9" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-opacity=".7"/>`;
   }
@@ -380,44 +258,79 @@ function mark(p: Part, skin: string, eyeY: number, dx: number, eo = 14, ex = 9):
 
 // ---------- Corps ----------
 
-function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: number } {
-  const shirt = shirtOf(b);
-  const sl = OUT;
-  const neck = `<path d="M86 150V188H114V150Z" fill="${shade(skin, -0.12)}"/>`;
-  // T-shirt uni, comme sur les planches
-  const pattern = '';
-  if (view !== 'full') {
-    return {
-      svg: neck + `<path d="M14 226C16 198 46 186 82 182Q100 196 118 182C154 186 184 198 186 226Z" fill="${shirt}" stroke="${sl}" stroke-width="1.6"/>` +
-        `<path d="M82 182Q100 200 118 182" fill="none" stroke="${sl}" stroke-width="2"/>` + pattern,
-      bottom: 226,
-    };
-  }
-  const hf = 1 + b.body.h * 0.12;
-  const bw = 1 + b.body.w * 0.1;
-  const top = 182;
-  const tb = top + 54 * hf;
-  const sw = 34 * bw;
-  const ww = 31 * bw;
-  const legL = 44 * hf;
-  const pants = pantsOf(b);
-  const pl = OUT;
-  const arm = (side: 1 | -1) => {
-    const x = 100 + side * (sw + 6);
-    return `<g transform="rotate(${side * -8} ${x} ${top + 6})"><rect x="${x - 7}" y="${top + 2}" width="14" height="${46 * hf}" rx="7" fill="${shirt}" stroke="${sl}" stroke-width="1.4"/>` +
-      `<circle cx="${x}" cy="${top + 2 + 46 * hf}" r="7.5" fill="${skin}" stroke="${shade(skin, -0.25)}" stroke-width="1.2"/></g>`;
-  };
+/** Épaules et bas du cou, comme en 3D (v2.ts, bodyShape) : la Grandeur allonge sous les épaules, la Carrure élargit. */
+const SHOULDER = 100 + 1.1 * UNIT;
+
+/**
+ * Pull, jean et baskets. Les membres sont des groupes à part (classes bl-bras, bl-jambe, tournés autour de l'épaule
+ * et de la hanche) : la marche les anime en CSS (BouilleWalk).
+ */
+function body(b: BouilleData, skin: string, id: string): { svg: string; bottom: number } {
+  const shirt = shirtOf(b), pants = pantsOf(b);
+  const shirtS = shadowTone(shirt, 'cloth'), pantsS = shadowTone(pants, 'cloth'), skinS = shadowTone(skin, 'skin');
+  const shoe = '#a5603e', white = '#fbf7ef', whiteS = shadowTone(white, 'white');
+  const hf = 1 + b.body.h * 0.12, bw = 1 + b.body.w * 0.1;
+  const n = (v: number) => v.toFixed(1);
+  const st = (w = 2.2) => `stroke="${OUT}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+  const X = (v: number) => 100 + v * bw;
+  const Y = (v: number) => (v > SHOULDER ? SHOULDER + (v - SHOULDER) * hf : v);
+
+  const hem = Y(224);
+  const hip = Y(216);
+  // Jambes : 30 du haut à la cheville
+  const legW = 11 * (1 + (bw - 1) * 0.6);
+  const ankle = hip + 30 * hf;
+  const ground = ankle + 14;
   const leg = (side: 1 | -1) => {
-    const x = 100 + side * ww * 0.5;
-    const w = ww * 0.82;
-    return `<rect x="${x - w / 2}" y="${tb - 6}" width="${w}" height="${legL}" rx="6" fill="${pants}" stroke="${pl}" stroke-width="1.4"/>` +
-      `<ellipse cx="${x + side * 2}" cy="${tb - 6 + legL}" rx="${w / 2 + 3}" ry="6.5" fill="#7a4528" stroke="${OUT}" stroke-width="1.4"/>`;
+    const x = 100 + side * 13.4 * bw;
+    const L = n(x - legW), R = n(x + legW);
+    const f = x + side * 1.2;
+    return `<g class="bl-jambe ${side < 0 ? 'bl-g' : 'bl-d'}" style="transform-origin:${n(x)}px ${n(hip)}px">` +
+      // Basket : semelle, dessus, bout blanc, lacets
+      `<path d="M${n(f - 10.6)} ${n(ground - 4)}Q${n(f - 11)} ${n(ankle - 1)} ${n(f)} ${n(ankle - 3)}Q${n(f + 11)} ${n(ankle - 1)} ${n(f + 10.6)} ${n(ground - 4)}Z" fill="${shoe}" ${st()}/>` +
+      `<path d="M${n(f - 9.6)} ${n(ground - 3)}Q${n(f - 9)} ${n(ground - 9.4)} ${n(f)} ${n(ground - 9.6)}Q${n(f + 9)} ${n(ground - 9.4)} ${n(f + 9.6)} ${n(ground - 3)}Z" fill="${white}"/>` +
+      `<path d="M${n(f - 11.4)} ${n(ground - 4.4)}H${n(f + 11.4)}V${n(ground - 2.4)}Q${n(f + 11.4)} ${n(ground)} ${n(f + 9)} ${n(ground)}H${n(f - 9)}Q${n(f - 11.4)} ${n(ground)} ${n(f - 11.4)} ${n(ground - 2.4)}Z" fill="${white}" ${st(1.9)}/>` +
+      `<path d="M${n(f - 4)} ${n(ankle + 2.2)}H${n(f + 4)}M${n(f - 4.6)} ${n(ankle + 4.4)}H${n(f + 4.6)}" stroke="${whiteS}" stroke-width="1.3" stroke-linecap="round"/>` +
+      `<path d="M${L} ${n(hip - 4)}L${L} ${n(ankle)}Q${n(x)} ${n(ankle + 2.4)} ${R} ${n(ankle)}L${R} ${n(hip - 4)}Z" fill="${pants}" ${st()}/>` +
+      `<path d="M${n(x + legW * 0.28)} ${n(hip - 4)}L${n(x + legW * 0.42)} ${n(ankle + 0.4)}L${n(x + legW - 1)} ${n(ankle - 0.8)}V${n(hip - 4)}ZM${n(x - legW + 1)} ${n(hip - 3)}H${n(x + legW - 1)}V${n(hem + 3.4)}Q${n(x)} ${n(hem + 6)} ${n(x - legW + 1)} ${n(hem + 3.4)}Z" fill="${pantsS}"/>` +
+      // Revers
+      `<path d="M${n(x - legW - 0.6)} ${n(ankle - 4.4)}Q${n(x)} ${n(ankle - 2)} ${n(x + legW + 0.6)} ${n(ankle - 4.4)}V${n(ankle + 0.4)}Q${n(x)} ${n(ankle + 2.8)} ${n(x - legW - 0.6)} ${n(ankle + 0.4)}Z" fill="${pants}" ${st(1.7)}/></g>`;
   };
-  const svg = neck + arm(-1) + arm(1) + leg(-1) + leg(1) +
-    `<path d="M${100 - sw} ${top + 10}Q${100 - sw} ${top} ${100 - sw + 14} ${top}H${100 + sw - 14}Q${100 + sw} ${top} ${100 + sw} ${top + 10}L${100 + ww} ${tb}H${100 - ww}Z" fill="${shirt}" stroke="${sl}" stroke-width="1.6" stroke-linejoin="round"/>` +
-    `<path d="M84 182Q100 196 116 182" fill="none" stroke="${sl}" stroke-width="2"/>` +
-    `<g transform="translate(0 ${(tb - top - 54) / 2})">${pattern}</g>`;
-  return { svg, bottom: tb - 6 + legL + 7 };
+
+  // Bras : dessiné à la verticale depuis l'épaule, puis écarté du corps
+  const kp = 1 + (bw - 1) * 0.5;
+  const len = 34.5 * hf;
+  const arm = (side: 1 | -1) => {
+    const x = X(side * 20.5);
+    const w = 9.4 * kp;
+    const wr = len, hw = 6.9;
+    const t = -side; // vers le corps
+    return `<g class="bl-bras ${side < 0 ? 'bl-g' : 'bl-d'}" style="transform-origin:${n(x)}px ${SHOULDER}px"><g transform="translate(${n(x)} ${SHOULDER}) rotate(${side * -27})">` +
+      // Main : paume, doigts repliés, pouce vers le corps
+      `<path d="M${-hw + 1.4} ${n(wr)}C${-hw - 1} ${n(wr + 7)} ${-hw - 0.6} ${n(wr + 16)} 0 ${n(wr + 16.4)}C${hw + 0.6} ${n(wr + 16)} ${hw + 1} ${n(wr + 7)} ${hw - 1.4} ${n(wr)}Z" fill="${skin}" ${st()}/>` +
+      `<path d="M${-t * (hw - 0.4)} ${n(wr + 5)}Q${-t * hw} ${n(wr + 14)} ${-t * 1} ${n(wr + 15.2)}Q${-t * 3.6} ${n(wr + 12)} ${-t * 3} ${n(wr + 4)}Z" fill="${skinS}"/>` +
+      `<path d="M${t * 5.4} ${n(wr + 3)}C${t * 10.4} ${n(wr + 5.4)} ${t * 10.6} ${n(wr + 11.6)} ${t * 7.2} ${n(wr + 12)}C${t * 4.8} ${n(wr + 12)} ${t * 5} ${n(wr + 9.6)} ${t * 3.2} ${n(wr + 8.4)}" fill="${skin}" ${st(1.9)}/>` +
+      // Manche et poignet
+      `<path d="M${n(-w)} 0C${n(-w - 0.4)} ${n(len * 0.4)} ${n(-w - 0.2)} ${n(len * 0.7)} ${n(-w + 0.4)} ${n(len - 3)}H${n(w - 0.4)}C${n(w + 0.2)} ${n(len * 0.7)} ${n(w + 0.4)} ${n(len * 0.4)} ${n(w)} 0A${n(w)} ${n(w)} 0 0 0 ${n(-w)} 0Z" fill="${shirt}" ${st()}/>` +
+      `<path d="M${n(side * w - side)} ${n(4)}V${n(len - 3.4)}H${n(side * w * 0.2)}Q${n(side * w * 0.55)} ${n(len * 0.45)} ${n(side * w - side)} 4Z" fill="${shirtS}"/>` +
+      `<path d="M${n(-w * 0.94)} ${n(len - 4)}Q0 ${n(len - 2.4)} ${n(w * 0.94)} ${n(len - 4)}L${n(w * 0.9)} ${n(len + 1.4)}Q0 ${n(len + 3.4)} ${n(-w * 0.9)} ${n(len + 1.4)}Z" fill="${shirt}" ${st(1.8)}/></g></g>`;
+  };
+
+  // Pull : épaules rondes, bas resserré par le bord-côte
+  const sh = 25 * bw, be = 27.4 * bw;
+  const torso = `M100 157C${n(100 + sh * 0.55)} 157 ${n(100 + sh)} 160 ${n(100 + sh)} 172C${n(100 + sh)} ${n(Y(186))} ${n(100 + be)} ${n(Y(200))} ${n(100 + be)} ${n(hem - 7)}L${n(100 + be - 0.6)} ${n(hem - 1.6)}` +
+    `Q100 ${n(hem + 3.4)} ${n(100 - be + 0.6)} ${n(hem - 1.6)}L${n(100 - be)} ${n(hem - 7)}C${n(100 - be)} ${n(Y(200))} ${n(100 - sh)} ${n(Y(186))} ${n(100 - sh)} 172C${n(100 - sh)} 160 ${n(100 - sh * 0.55)} 157 100 157Z`;
+  const cover = (side: 1 | -1) => `<ellipse cx="${n(X(side * 18.6))}" cy="${n(SHOULDER + 1)}" rx="${n(7.6 * kp)}" ry="7.6" fill="${shirt}"/>`;
+  const svg =
+    leg(-1) + leg(1) + arm(-1) + arm(1) +
+    `<rect x="89" y="140" width="22" height="24" fill="${skinS}"/>` +
+    `<clipPath id="${id}t"><path d="${torso}"/></clipPath><path d="${torso}" fill="${shirt}" ${st()}/>${cover(-1)}${cover(1)}` +
+    // Ombre de la tête sur le pull, flanc à l'ombre
+    `<g clip-path="url(#${id}t)" fill="${shirtS}"><ellipse cx="106" cy="160" rx="${n(sh * 1.25)}" ry="23"/><path d="M${n(100 + be + 2)} 160V${n(hem + 6)}H${n(100 + be * 0.62)}Q${n(100 + be * 0.8)} ${n(Y(196))} ${n(100 + sh * 0.72)} 172Z"/></g>` +
+    `<path d="M${n(100 - be)} ${n(hem - 7)}Q100 ${n(hem - 2)} ${n(100 + be)} ${n(hem - 7)}" fill="none" stroke="${shade(shirtS, -0.22)}" stroke-width="1.5"/>` +
+    // Col
+    `<path d="M86.5 158.5Q100 171.5 113.5 158.5L111 153.5Q100 163 89 153.5Z" fill="${shirt}" ${st(1.8)}/>`;
+  return { svg, bottom: ground };
 }
 
 // ---------- Assemblage ----------
@@ -425,8 +338,8 @@ function body(b: BouilleData, view: View, skin: string): { svg: string; bottom: 
 let counter = 0;
 
 const VIEWBOX: Partial<Record<Category, string>> = {
-  brows: '64 78 72 30', eyes: '62 96 76 32', nose: '84 114 32 30', mouth: '78 134 44 30', must: '68 124 64 34',
-  glasses: '34 88 132 48', beard: '24 96 152 124', mark: '26 60 148 124', face: '22 14 156 176',
+  brows: '56 66 88 32', eyes: '52 90 96 36', nose: '82 107 36 32', mouth: '74 124 52 34', must: '54 104 92 52',
+  glasses: '20 78 160 60', beard: '18 84 164 112', mark: '22 52 156 126', face: '18 26 164 156',
 };
 
 export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
@@ -435,116 +348,131 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   const turn = Math.max(-1, Math.min(1, opt.turn ?? 0));
   const only = opt.only;
   const skin = colorOf(b.face, SKIN);
+  const skinS = shadowTone(skin, 'skin');
   const hairC = colorOf(b.hair, HAIR);
-  const face = facePath(b.face.s);
+  const shape = b.face.s;
+  const face: FaceOutline = faceOutline(shape);
   const show = (c: Category) => !only || only === c;
   const ex = EXPR[opt.expr ?? 'neutral'] ?? EXPR.neutral;
 
   // Positions (en crans → pixels)
-  const L = opt.layout;
-  const eyeY = (L?.eyeY ?? 112) + b.eyes.y * 2.5 * (L?.eyeK ?? 1);
-  const eyeDx = (L?.eyeDx ?? 23) + b.eyes.x * 1.6 * (L?.eyeK ?? 1);
-  const browY = (L?.browY ?? 92) + b.brows.y * 2.5 * (L?.browK ?? 1);
-  const browDx = (L?.browDx ?? 23) + b.brows.x * 1.6 * (L?.browK ?? 1);
-  const noseY = (L?.noseY ?? 131) + b.nose.y * 2.5 * (L?.noseK ?? 1);
-  const mouthY = (L?.mouthY ?? 150) + b.mouth.y * 2.5 * (L?.mouthK ?? 1);
-  const mustY = 141 + b.must.y * 2.5;
-  const glassY = eyeY + b.glasses.y * 2;
+  const L = opt.layout ?? layoutOf(shape, UNIT);
+  const eyeY = L.eyeY + b.eyes.y * 2.5 * L.eyeK;
+  const eyeDx = L.eyeDx + b.eyes.x * 1.6 * L.eyeK;
+  const browY = L.browY + b.brows.y * 2.5 * L.browK;
+  const browDx = L.browDx + b.brows.x * 1.6 * L.browK;
+  const mouthY = L.mouthY + b.mouth.y * 2.5 * L.mouthK;
   const k = (z: number) => 1 + z * 0.09;
-  const tx = turn * 7;
+  const tx = turn * 6;
 
   const pairOf = (inner: (side: 1 | -1) => string, dx: number, y: number, z: number, r: number, base = 1) =>
     ([-1, 1] as const)
       .map((side) => `<g transform="translate(${100 + side * dx} ${y}) scale(${side * k(z) * base} ${k(z) * base}) rotate(${-r * 5})">${inner(side)}</g>`)
       .join('');
 
-  const hair = hair2d(b.hair.s, hairC, skin, id);
-  const flip = b.hair.f ? 'translate(200 0) scale(-1 1)' : '';
-  const skinLine = OUT;
-  const parts: string[] = [];
-  const bod = body(b, view, skin);
-
   const fo = !!opt.featuresOnly;
-  if (fo) {
-    if (b.paint && isSafePaint(b.paint) && !opt.noPaint) {
-      parts.push(
-        `<clipPath id="${id}p"><path d="${face.d}"/></clipPath><image href="${b.paint}" x="${PAINT_BOX.x}" y="${PAINT_BOX.y}" width="${PAINT_BOX.s}" height="${PAINT_BOX.s}" ` +
-          `preserveAspectRatio="none" clip-path="url(#${id}p)" style="image-rendering:pixelated"/>`,
-      );
-    }
-  } else {
+  const parts: string[] = [];
+  const clip = `<clipPath id="${id}f"><path d="${face.d}"/></clipPath>`;
+  const inFace = (svg: string) => (svg ? `<g clip-path="url(#${id}f)">${svg}</g>` : '');
+  const flip = b.hair.f ? 'translate(200 0) scale(-1 1)' : '';
+  const hair = fo ? null : hair2d(b.hair.s, hairC, skin, shape);
+  const hairOn = !only || only === 'hair';
+  const layer = (svg: string, dx: number) => (svg ? `<g transform="translate(${(turn * dx).toFixed(1)} 0) ${flip}">${svg}</g>` : '');
+  let bottom = 262;
+
+  if (hair) {
     // Cheveux de derrière (longs, queues, chignons) : derrière le corps
-    if (!only || only === 'hair') parts.push(`<g transform="translate(${-turn * 3} 0) ${flip}">${hair.back}</g>`);
-    if (!only || only === 'body') parts.push(`<g transform="translate(${-turn * 2} 0)">${bod.svg}</g>`);
+    if (hairOn) parts.push(layer(hair.back, -3));
+    if (!only || only === 'body') {
+      const bod = body(b, skin, id);
+      bottom = bod.bottom;
+      parts.push(bod.svg);
+    }
+    // Tout ce qui suit est la tête : un groupe à part, qui se balance pendant la marche
+    parts.push('<g class="bl-tete">');
   }
-  if (!fo && (!only || only === 'hair' || only === 'face' || only === 'beard' || only === 'mark')) {
+  if (hair && (hairOn || only === 'face' || only === 'beard' || only === 'mark')) {
     // Oreilles, visage
+    const earY = 114;
+    const earX = face.half(earY) + 5;
     const ear = (side: 1 | -1) =>
-      `<g transform="translate(${100 + side * (FACES[b.face.s]?.[0] ?? 58) + side * 4 - turn * 4} 114)"><ellipse rx="9" ry="13.5" fill="${skin}" stroke="${skinLine}" stroke-width="2.2"/>` +
-      `<path d="M${side * 1} -6Q${side * 5} 0 ${side * 1} 6" fill="none" stroke="${shade(skin, -0.3)}" stroke-width="1.8" stroke-linecap="round"/></g>`;
-    parts.push(ear(-1) + ear(1));
-    // La peinture du visage couvre aussi les oreilles
-    const earX = (FACES[b.face.s]?.[0] ?? 58) + 4;
-    const earClip = ([-1, 1] as const).map((sd) => `<ellipse cx="${100 + sd * earX - turn * 4}" cy="114" rx="9" ry="13.5"/>`).join('');
+      `<g transform="translate(${(100 + side * earX - turn * 4).toFixed(1)} ${earY}) rotate(${side * 8})"><ellipse rx="10" ry="14.5" fill="${skin}" stroke="${OUT}" stroke-width="2.2"/>` +
+      `<path d="M${side * 7} -6.4Q${side * 1} -11 ${side * -2} -3Q${side * 2.6} -1 ${side * -0.6} 6Q${side * 7} 7 ${side * 7} -6.4Z" fill="${skinS}"/></g>`;
     parts.push(
-      `<radialGradient id="${id}s" cx="50%" cy="38%" r="70%"><stop offset=".6" stop-color="${skin}"/><stop offset="1" stop-color="${shade(skin, -0.09)}"/></radialGradient>` +
-        `<path d="${face.d}" fill="url(#${id}s)" stroke="${skinLine}" stroke-width="2.3"/>` +
-        // Ombre de la frange sur le front (découpée au visage)
-        (hair.shadow && (!only || only === 'hair' || only === 'face') ? `<clipPath id="${id}hc"><path d="${face.d}"/></clipPath><g clip-path="url(#${id}hc)"><g transform="translate(${turn * 3} 0) ${flip}">${hair.shadow}</g></g>` : ''),
+      ear(-1) + ear(1) + clip +
+        // Visage : aplat à l'ombre, puis la lumière décalée vers la gauche (la lumière vient de là, comme en 3D)
+        `<path d="${face.d}" fill="${skinS}" stroke="${OUT}" stroke-width="2.3"/>` + inFace(`<path d="${face.d}" transform="translate(-5 -8)" fill="${skin}"/>`),
     );
+    if (hairOn || only === 'face') parts.push(inFace(layer((only === 'face' && !hair.front ? hair.scalp : only === 'face' ? '' : hair.scalp + hair.shadow), 3)));
     if (b.paint && isSafePaint(b.paint) && !opt.noPaint && (!only || only === 'face')) {
-      parts.push(
-        `<clipPath id="${id}p"><path d="${face.d}"/>${earClip}</clipPath><image href="${b.paint}" x="${PAINT_BOX.x}" y="${PAINT_BOX.y}" width="${PAINT_BOX.s}" height="${PAINT_BOX.s}" ` +
-          `preserveAspectRatio="none" clip-path="url(#${id}p)" style="image-rendering:pixelated"/>`,
-      );
+      // La peinture du visage couvre aussi les oreilles
+      const ears = ([-1, 1] as const).map((sd) => `<ellipse cx="${(100 + sd * earX - turn * 4).toFixed(1)}" cy="${earY}" rx="10" ry="14.5"/>`).join('');
+      parts.push(`<clipPath id="${id}p"><path d="${face.d}"/>${ears}</clipPath>` + sheetImage(b.paint, PAINT_BOX, ` clip-path="url(#${id}p)"`));
     }
   }
+
   const feats: string[] = [];
-  const hairParts = !L?.noHairParts;
-  if (show('mark') && only !== 'face') {
-    // Marques : dessinées dans le repère 2D, ramenées dans celui de la texture 3D
-    const [fx, fy] = L?.frame ?? [1, 1];
-    // Bas de l'œil (demi-hauteur du blanc), à la taille où l'œil est dessiné : cernes et grain près de l'œil juste dessous
-    const er = 10.5 * (L?.eyeK ?? 1.25) * k(b.eyes.z);
-    const m = mark(b.mark, skin, 100 + (eyeY - 100) / fy, eyeDx / fx, (er + 1) / fy, (er * 0.7) / fx);
-    feats.push(L?.frame ? `<g transform="translate(100 100) scale(${fx} ${fy}) translate(-100 -100)">${m}</g>` : m);
+  if (hair && !only) {
+    // Joues roses
+    const cx = eyeDx - b.eyes.x * 1.6 * L.eyeK + 6;
+    feats.push(
+      `<radialGradient id="${id}j"><stop offset="0" stop-color="#f88c76" stop-opacity=".75"/><stop offset=".6" stop-color="#f88c76" stop-opacity=".5"/><stop offset="1" stop-color="#f88c76" stop-opacity="0"/></radialGradient>` +
+        [-cx, cx].map((x) => `<ellipse cx="${(100 + x).toFixed(1)}" cy="${(L.eyeY + 16).toFixed(1)}" rx="10.5" ry="6" fill="url(#${id}j)"/>`).join(''),
+    );
   }
-  if (show('beard') && only !== 'face' && hairParts) feats.push(beard(b.beard.s, b.beard.k ?? hairC, b.face.s, face.d, mouthY, id));
+  if (show('mark') && only !== 'face') {
+    // Marques : dessinées dans le repère des feuilles, ramenées dans celui de l'image
+    const [fx, fy] = L.frame;
+    // Bas de l'œil (demi-hauteur du blanc), à la taille où l'œil est dessiné : cernes et grain près de l'œil juste dessous
+    const er = 10.5 * L.eyeK * k(b.eyes.z);
+    const m = mark(b.mark, skin, 100 + (eyeY - 100) / fy, eyeDx / fx, (er + 1) / fy, (er * 0.7) / fx);
+    if (m) feats.push(`<g transform="translate(100 100) scale(${fx} ${fy}) translate(-100 -100)">${m}</g>`);
+  }
+  if (hair && show('beard') && only !== 'face' && b.beard.s > 0) {
+    const c = b.beard.k ?? hairC;
+    feats.push(b.beard.s <= 2 ? stubble(b.beard.s, c, face.d, mouthY, id) : fur2d('beard', b.beard.s, c, shape));
+  }
   if (show('eyes') && b.eyes.s >= 0) {
     feats.push(pairOf((side) => {
       if (opt.expr === 'wink' && side === 1) return `<path d="M-9 2Q0 -8 9 2" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
       const inner = eyeSvg(b.eyes.s, colorOf(b.eyes, EYE), `${id}e${side}`);
       return ex.eyeY === 1 && ex.eyeK === 1 ? inner : `<g transform="scale(${ex.eyeK} ${ex.eyeY * ex.eyeK})">${inner}</g>`;
-    }, eyeDx, eyeY, b.eyes.z, b.eyes.r, L?.eyeK ?? 1.25));
+    }, eyeDx, eyeY, b.eyes.z, b.eyes.r, L.eyeK));
   }
-  if (show('brows') && b.brows.s >= 0) feats.push(pairOf(() => brow(b.brows.s, colorOf(b.brows, HAIR)), browDx, browY + ex.browY * (L?.browK ?? 1), b.brows.z, b.brows.r + ex.browR, L?.browK ?? 1));
-  if (show('nose') && b.nose.s >= 0 && !L) feats.push(`<g transform="translate(${100 + turn * 3} ${noseY}) scale(${k(b.nose.z)})">${nose(b.nose.s, skin)}</g>`);
-  if (show('mouth') && b.mouth.s >= 0) feats.push(`<g transform="translate(100 ${mouthY}) scale(${k(b.mouth.z) * (L?.mouthK ?? 1)})">${mouth(ex.mouth ?? b.mouth.s, colorOf(b.mouth, LIP))}</g>`);
-  if (show('must') && hairParts) feats.push(`<g transform="translate(100 ${mustY}) scale(${k(b.must.z)})">${mustache(b.must.s, b.must.k ?? hairC)}</g>`);
+  if (show('brows') && b.brows.s >= 0) feats.push(pairOf(() => brow(b.brows.s, colorOf(b.brows, HAIR)), browDx, browY + ex.browY * L.browK, b.brows.z, b.brows.r + ex.browR, L.browK));
+  if (hair && show('nose') && b.nose.s >= 0) feats.push(`<g transform="translate(${100 + turn * 3} ${(L.noseY + b.nose.y * 2.1).toFixed(1)}) scale(${k(b.nose.z)})">${nose(b.nose.s, skin)}</g>`);
+  if (show('mouth') && b.mouth.s >= 0) feats.push(`<g transform="translate(100 ${mouthY}) scale(${k(b.mouth.z) * L.mouthK})">${mouth(ex.mouth ?? b.mouth.s, colorOf(b.mouth, LIP))}</g>`);
+  if (hair && show('must') && b.must.s > 0) {
+    // Moustache : suit la bouche de la forme ; réglages de taille et de hauteur autour d'elle
+    const z = 1 + b.must.z * 0.07;
+    const dy = L.mouthY - layoutOf(0, UNIT).mouthY + b.must.y * 1.86;
+    feats.push(`<g transform="translate(0 ${dy.toFixed(1)}) translate(100 ${L.mouthY.toFixed(1)}) scale(${z}) translate(-100 ${(-L.mouthY).toFixed(1)})">${fur2d('must', b.must.s, b.must.k ?? hairC, 0)}</g>`);
+  }
   if (feats.length) parts.push(`<g transform="translate(${tx} 0)">${feats.join('')}</g>`);
-  if (!fo && (!only || only === 'hair')) parts.push(`<g transform="translate(${turn * 3} 0) ${flip}">${hair.front}</g>`);
-  if (!fo && show('glasses')) {
-    // Branches jusqu'au bord du visage (demi-largeur au niveau des yeux)
-    const cw = FACES[b.face.s]?.[0] ?? 58;
-    const edge = 62 + (cw - 62) * Math.min(1, Math.max(0, (glassY - 92) / 36));
-    parts.push(`<g transform="translate(${100 + tx} ${glassY}) scale(${k(b.glasses.z)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), eyeDx / k(b.glasses.z), edge / k(b.glasses.z))}</g>`);
+  if (hair && hairOn) parts.push(layer(hair.front, 3));
+  if (hair && show('glasses') && b.glasses.s > 0) {
+    // Branches jusqu'au bord du visage (demi-largeur au niveau des yeux) ; verres à la taille des yeux de la forme
+    const z = (1 + b.glasses.z * 0.06) * (L.eyeDx / 20.5);
+    const gy = L.eyeY + b.glasses.y * 1.7;
+    parts.push(`<g transform="translate(${100 + tx} ${gy.toFixed(1)}) scale(${z.toFixed(3)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), L.eyeDx / z, (face.half(gy) + 1) / z)}</g>`);
   }
 
   // Calque plat du visage : posé par-dessus tout, il peut dépasser de la tête
-  if (!fo && b.flatFace && isSafePaint(b.flatFace) && (!only || only === 'face')) {
-    const f = FLAT_HEAD_BOX;
-    parts.push(`<image href="${b.flatFace}" x="${f.x}" y="${f.y}" width="${f.s}" height="${f.s}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`);
-  }
+  if (hair && b.flatFace && isSafePaint(b.flatFace) && (!only || only === 'face')) parts.push(sheetImage(b.flatFace, FLAT_HEAD_BOX));
+  if (hair) parts.push('</g>');
   let vb: string;
   if (fo) vb = '0 0 200 200';
   else if (opt.viewBox) vb = opt.viewBox;
   else if (only && VIEWBOX[only]) vb = VIEWBOX[only]!;
-  else if (only === 'hair') vb = '-14 -24 228 248';
-  // Cadrages assez larges pour les coiffures volumineuses (afro, chignons, couettes)
-  else if (view === 'full' || only === 'body') vb = `-34 -26 268 ${bod.bottom + 32}`;
-  else if (view === 'head') vb = '-2 -14 204 210';
-  else vb = '-16 -22 232 248';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="100%" height="100%">${parts.join('')}</svg>`;
+  else {
+    // Cadre assez large et assez haut pour la coiffure (couettes, afro, chignons) : il s'élargit, sans rien couper
+    const box = hairBox(b.hair.s);
+    const half = Math.max(view === 'head' ? 82 : 88, box.w + 7);
+    const top = Math.min(20, box.t - 9);
+    const h = only === 'hair' ? 218 - top : view === 'full' || only === 'body' ? bottom + 8 - top : view === 'head' ? 190 - top : 206 - top;
+    vb = `${100 - half} ${top} ${half * 2} ${h.toFixed(1)}`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="100%" height="100%"${opt.stretch ? ' preserveAspectRatio="none"' : ''}>${parts.join('')}</svg>`;
 }
 
 /** Image PNG (fond transparent ou coloré) d'une Bouille, pour l'avatar du compte. */

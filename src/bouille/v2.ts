@@ -1,28 +1,32 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
-import { renderBouille, type Expression, type FeatureLayout } from './render';
+import { renderBouille, type Expression } from './render';
+import { eyesOf, layoutOf, type FeatureLayout, type HeadShape } from './tetes';
+import { NOSES } from './noses';
 import type { Pose } from './poses';
-import META from './bouille-v2.json';
 import B3 from './bouille3.json';
 
 /**
  * Bouille v2 : personnage 3D au rendu « jouet » de la référence (docs/bouille-refs/01).
- * - Corps : public/models/bouille-v2.glb (tools/blender/build_bouille_v2.py), pièces rigides animées en bloc.
+ * - Corps : public/models/bouille3/corps.glb (tools/bouille/corps.py), pièces rigides animées en bloc.
  * - Tête, oreilles, coiffures, lunettes, barbes, moustaches : public/models/bouille3/ (tools/meshy/extraire.py),
  *   tirés des planches Meshy. Les 12 formes de tête sont des cartes radiales (rayon selon la direction) ; chaque
  *   pièce est recalée sur la tête moyenne et suit la forme choisie en se décalant le long des rayons.
  * - Traits du visage : le dessin 2D (render.ts, yeux de eyes.ts) placé sur la tête par projection de face.
- * Rendu : ombrage doux en deux tons chauds, occlusion cuite (couleurs de sommets), contour brun à épaisseur constante.
+ * Rendu : deux tons chauds, ombres portées (carte d'ombre refaite à chaque image), reflets satinés sur les mèches,
+ * occlusion cuite (couleurs de sommets), contour brun à épaisseur constante.
  * Repère : unité = demi-largeur du crâne ; centre de la tête en (0, 0, 0) ; la Bouille regarde vers +z.
  */
 
-export const V2_META = META;
+/** Corps (tools/bouille/corps.py) : hauteur du sol, épaules et hanches (côté x > 0) */
+const GROUND = -2.58;
+const PIVOT = { arm: [0.33, -1.1, 0.13], leg: [0.218, -1.88, 0.1] } as const;
 
 // ---------- Matières ----------
 
 /** Zones (canal rouge des couleurs de sommets : (zone + 0,5) / 8) */
-const ZONE_SKIN = 0, ZONE_NOSE = 1, ZONE_HAIR = 2, ZONE_SHIRT = 3, ZONE_PANTS = 4, ZONE_SHOE = 5, ZONE_FRAME = 6, ZONE_BEARD = 8;
+const ZONE_SKIN = 0, ZONE_NOSE = 1, ZONE_HAIR = 2, ZONE_SHIRT = 3, ZONE_PANTS = 4, ZONE_SHOE = 5, ZONE_FRAME = 6, ZONE_WHITE = 7, ZONE_BEARD = 8;
 const ZONES = 9;
 
 export interface V2Uniforms {
@@ -40,6 +44,9 @@ export interface V2Uniforms {
   uSBody: { value: THREE.Texture | null };
   uSBack: { value: THREE.Texture | null };
   uPB: { value: THREE.Vector3 };
+  uShadowT: { value: THREE.Texture | null };
+  uShadowM: { value: THREE.Matrix4 };
+  uShadowOn: { value: number };
 }
 
 const vert = /* glsl */ `
@@ -51,6 +58,9 @@ varying vec3 vN;
 varying vec3 vC;
 varying vec2 vUv;
 varying vec3 vP;
+varying vec3 vS;
+varying vec3 vV;
+uniform mat4 uShadowM;
 void main() {
   vC = color.rgb;
   vP = position;
@@ -58,7 +68,13 @@ void main() {
   vRN = normal;
   vUv = uv;
   vN = normalize(normalMatrix * normal);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // Place du point dans la carte d'ombre, décalé le long de la normale (pas de rayures sur les surfaces rasantes)
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vec3 wn = normalize(mat3(modelMatrix) * normal);
+  vS = (uShadowM * vec4(w.xyz + wn * 0.035, 1.0)).xyz * 0.5 + 0.5;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vV = -mv.xyz;
+  gl_Position = projectionMatrix * mv;
 }`;
 
 const frag = /* glsl */ `
@@ -75,6 +91,20 @@ uniform float uHairline;
 uniform vec3 uHairDeep;
 uniform vec3 uHL;
 uniform float uShaved;
+varying vec3 vS;
+varying vec3 vV;
+uniform sampler2D uShadowT;
+uniform float uShadowOn;
+/** Part de lumière reçue (0 à 1) : ombre portée des mèches sur le front, de la tête sur le pull, des bras… */
+float sunlit() {
+  if (uShadowOn < 0.5) return 1.0;
+  float s = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+    float d = texture2D(uShadowT, vS.xy + vec2(float(i), float(j)) * 0.0016).r;
+    s += step(vS.z - 0.0035, d);
+  }
+  return smoothstep(0.15, 0.85, s / 9.0);
+}
 varying vec3 vR;
 varying vec3 vRN;
 // Peintures (feuilles de l'éditeur) : 1 = tête (visage devant, arrière de la tête derrière), 2 = corps, 3 = oreilles/nez
@@ -117,24 +147,39 @@ void main() {
   else if (z == 4) { lit = uColors[4]; sh = uShadow[4]; }
   else if (z == 5) { lit = uColors[5]; sh = uShadow[5]; }
   else if (z == 6) { lit = uColors[6]; sh = uShadow[6]; }
+  else if (z == 7) { lit = uColors[7]; sh = uShadow[7]; }
   else if (z >= 8) { lit = uColors[8]; sh = uShadow[8]; }
+  bool hairy = z == 2 || z >= 8;
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
+  vec3 view = normalize(vV);
   float ndl = dot(n, normalize(uLight));
-  // Deux tons, bord doux (rendu « jouet » de la référence) ; l'intérieur des mèches (faces de dos) reste à l'ombre
+  // Deux tons, bord doux ; l'intérieur des mèches (faces de dos) reste à l'ombre
   float k = gl_FrontFacing ? smoothstep(-0.02, 0.16, ndl) : 0.0;
   // Occlusion cuite : assombrit les creux (entre les mèches, sous la tête, sous les bras)
   float ao = vC.g;
   k *= smoothstep(0.35, 0.85, ao);
-  vec3 col = mix(sh, lit, k);
+  // Ombre portée : franche sur la peau et les vêtements, plus légère entre les mèches
+  k *= mix(hairy ? 0.45 : 0.0, 1.0, sunlit());
+  // Lumière renvoyée par le sol dans les ombres, limite ombre / lumière un peu plus chaude sur la peau
+  vec3 dim = sh * (1.0 + 0.10 * smoothstep(0.1, -0.8, n.y));
+  vec3 col = mix(dim, lit, k);
+  if (z <= 1) col += vec3(0.055, -0.012, -0.02) * 4.0 * k * (1.0 - k);
   col *= mix(0.72, 1.0, smoothstep(0.15, 0.7, ao));
+  // Reflets : satinés sur le dessus des mèches, liseré clair du côté opposé à la lumière
+  vec3 hv = normalize(normalize(vec3(-0.28, 0.86, 0.42)) + view);
+  float gloss = smoothstep(0.945, 0.975, dot(n, hv));
+  if (hairy) col = mix(col, lit * 1.45 + vec3(0.05, 0.04, 0.03), gloss * 0.5 * k * vC.b);
+  float edge = 1.0 - max(dot(n, view), 0.0);
+  float rim = smoothstep(0.62, 0.80, edge) * smoothstep(0.15, 0.55, dot(n, normalize(vec3(0.85, 0.35, -0.2))));
+  if (gl_FrontFacing) col += (lit * 0.35 + 0.05) * rim * (hairy ? 0.55 : 0.4) * ao;
   // Montures : reflet net sur le dessus
   if (z == 6) col += vec3(0.22) * smoothstep(0.55, 0.75, ndl);
   // Peinture de l'éditeur, ombrée comme la surface
   vec4 pt = paintAt();
   col = mix(col, pt.rgb * mix(0.8, 1.0, k), pt.a);
   // Sillons entre les mèches (canal bleu) : traits sombres comme sur les planches (cheveux, barbes)
-  col = mix(col, sh * 0.62, (1.0 - vC.b) * (z == 2 || z >= 8 ? 1.0 : 0.0));
+  col = mix(col, sh * (hairy ? 0.62 : 0.86), 1.0 - vC.b);
   if (uUseFace > 0.5) {
     // Cuir chevelu au-dessus de la lisière : couleur sombre des cheveux (rien ne transparaît entre les mèches)
     vec3 q = normalize(vP);
@@ -200,15 +245,18 @@ void main() {
 /** Ombre propre à chaque couleur : plus sombre et plus chaude (comme sur la référence). */
 function shadowOf(c: THREE.Color, zone: number): THREE.Color {
   const k = zone === ZONE_NOSE ? [0.85, 0.72, 0.7] : zone === ZONE_HAIR || zone === ZONE_BEARD ? [0.66, 0.54, 0.52] : zone === ZONE_SHIRT ? [0.9, 0.84, 0.74]
-    : zone === ZONE_SHOE ? [0.78, 0.68, 0.64] : zone === ZONE_PANTS ? [0.8, 0.8, 0.86] : zone === ZONE_FRAME ? [0.55, 0.52, 0.52] : [0.83, 0.72, 0.71];
+    : zone === ZONE_SHOE ? [0.78, 0.68, 0.64] : zone === ZONE_PANTS ? [0.8, 0.8, 0.86] : zone === ZONE_FRAME ? [0.55, 0.52, 0.52] : zone === ZONE_WHITE ? [0.8, 0.8, 0.86] : [0.83, 0.72, 0.71];
   return new THREE.Color(c.r * k[0], c.g * k[1], c.b * k[2]);
 }
+
+/** Calque three.js des pièces qui portent une ombre */
+const SHADOW_LAYER = 1;
 
 // ---------- Têtes : cartes radiales ----------
 
 const H = B3.heads;
 export const HEAD_COUNT = H.shapes.length;
-type Shape = (typeof H.shapes)[number];
+type Shape = HeadShape;
 
 /** Rayon de la tête selon la direction (θ depuis le haut, φ : 0 devant, +π/2 vers +x), lu dans une carte NT × NP. */
 export class RadialMap {
@@ -260,6 +308,37 @@ export class RadialMap {
     }
     return (lo + hi) / 2;
   }
+}
+
+/**
+ * Profil plus rond que celui des planches 3D (très plates d'avant en arrière, menton qui avance, arrière du crâne en
+ * biais) : la profondeur est corrigée selon la hauteur, la vue de face ne change pas.
+ */
+function depthAt(y: number, z: number): number {
+  const front = 1.2 - 0.36 / (1 + Math.exp((y + 0.76) / 0.16));
+  const back = 1.14 + 0.48 / (1 + Math.exp((y + 0.32) / 0.15));
+  const w = smooth((z + 0.3) / 0.6);
+  return back * (1 - w) + front * w;
+}
+function rounder(m: RadialMap): RadialMap {
+  const out = new Float32Array(m.r.length);
+  for (let i = 0; i < H.NT; i++) {
+    const th = ((i + 0.5) / H.NT) * Math.PI;
+    for (let j = 0; j < H.NP; j++) {
+      const ph = (j / H.NP) * 2 * Math.PI - Math.PI;
+      const x = Math.sin(th) * Math.sin(ph), y = Math.cos(th), z = Math.sin(th) * Math.cos(ph);
+      // Rayon r tel que le point, ramené à la profondeur d'origine, soit sur l'ancienne surface
+      let lo = 0.2, hi = 2.4;
+      for (let n = 0; n < 18; n++) {
+        const r = (lo + hi) / 2;
+        const q = (z * r) / depthAt(y * r, z * r);
+        if (Math.hypot(x * r, y * r, q) < m.dir(x * r, y * r, q)) lo = r;
+        else hi = r;
+      }
+      out[i * H.NP + j] = (lo + hi) / 2;
+    }
+  }
+  return new RadialMap(out);
 }
 
 const url = (f: string) => new URL(`models/bouille3/${f}`, document.baseURI).href;
@@ -345,7 +424,7 @@ const headCache = new Map<number, Promise<{ map: RadialMap; geo: THREE.BufferGeo
 function loadHead(k: number) {
   let p = headCache.get(k);
   if (!p) {
-    p = loadMap(String(k)).then((map) => ({ map, geo: headGeometry(map) }));
+    p = loadMap(String(k)).then(rounder).then((map) => ({ map, geo: headGeometry(map) }));
     p.catch(() => headCache.delete(k));
     headCache.set(k, p);
   }
@@ -375,9 +454,18 @@ function loadGltf(href: string): Promise<Map<string, THREE.BufferGeometry>> {
 }
 const piece = (file: string, name: string) => loadGltf(url(file)).then((m) => m.get(name) ?? null).catch(() => null);
 
+/** Normales en flottants (le fichier les range sur 8 bits) : le corps se déforme en les relisant. */
+function floatNormals(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const a = g.getAttribute('normal');
+  const out = new Float32Array(a.count * 3);
+  for (let i = 0; i < a.count; i++) out.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3);
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return g;
+}
+
 let modelP: Promise<THREE.Group> | null = null;
 function loadModel(): Promise<THREE.Group> {
-  modelP ??= new GLTFLoader().loadAsync(new URL('models/bouille-v2.glb', document.baseURI).href).then((g) => g.scene);
+  modelP ??= new GLTFLoader().loadAsync(url('corps.glb')).then((g) => g.scene);
   return modelP;
 }
 
@@ -413,11 +501,6 @@ function mirrorRest(g: THREE.BufferGeometry) {
   }
 }
 
-/** Yeux d'une forme : écart, hauteur, rayon moyens */
-function eyesOf(s: Shape) {
-  const [a, b] = s.eyes;
-  return { x: (Math.abs(a[0]) + Math.abs(b[0])) / 2, y: (a[1] + b[1]) / 2, r: (a[2] + b[2]) / 2 };
-}
 const mean = (f: (s: Shape) => number) => H.shapes.reduce((t, s) => t + f(s), 0) / H.shapes.length;
 /** Bouche moyenne (les moustaches sont posées dessus) */
 const MOUTH_Y = mean((s) => s.mouth[1]);
@@ -466,18 +549,7 @@ const FACE = 1024;
 const T = 200 / (2 * FACE_BOX);
 
 /** Place des traits sur une forme de tête (repère de la texture). */
-export function faceLayout(k: number): FeatureLayout {
-  const s = H.shapes[k] ?? H.shapes[0];
-  const e = eyesOf(s);
-  const [bl, br] = s.brows;
-  return {
-    eyeDx: e.x * T, eyeY: 100 - e.y * T, eyeK: (e.r * T) / 11.5,
-    browDx: ((Math.abs(bl[0]) + Math.abs(br[0])) / 2) * T, browY: 100 - ((bl[1] + br[1]) / 2) * T, browK: 1.55,
-    noseY: 100 - s.nose[1] * T, noseK: 1.5,
-    mouthY: 100 - s.mouth[1] * T, mouthK: Math.max(1.3, Math.min(1.9, (s.mouth[2] * T) / 24)),
-    noHairParts: true, frame: [T / 62, T / 74],
-  };
-}
+export const faceLayout = (k: number): FeatureLayout => layoutOf(k, T);
 
 /** Traits du visage (SVG du rendu 2D) en image, pour la texture. */
 async function featureImage(b: BouilleData, expr: Expression): Promise<HTMLImageElement | null> {
@@ -567,7 +639,7 @@ export class BouilleV2 {
   private headMesh: THREE.Mesh;
   private ears: THREE.Mesh;
   private nose: THREE.Mesh;
-  private noseBase: THREE.BufferGeometry | null = null;
+  private noseBase = noseBall();
   private hair: THREE.Mesh;
   private beard: THREE.Mesh;
   private must: THREE.Mesh;
@@ -575,12 +647,16 @@ export class BouilleV2 {
   private frame: THREE.Mesh;
   private lens: THREE.Mesh;
   private seq = 0;
+  /** Carte d'ombre : la Bouille vue depuis la lumière (profondeur seule) */
+  private shadow = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture: new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType) });
+  private sunCam = new THREE.OrthographicCamera(-2.35, 2.35, 2.35, -2.35, 0.1, 12);
+  private sunMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
   /** Pièces du corps et ce qu'il faut pour les déformer (Grandeur, Carrure) */
   private limbs: Limb[] = [];
   /** Grandeur et Carrure appliquées (crans −4…4) */
   shape = { h: 0, w: 0 };
   /** Bas des chaussures (repère three) : bouge avec la Grandeur */
-  ground = META.ground;
+  ground = GROUND;
   /** Pièces peignables (pour viser au pinceau) */
   paintable: THREE.Mesh[] = [];
   ready: Promise<void>;
@@ -605,6 +681,9 @@ export class BouilleV2 {
       uShaved: { value: 0 },
       uSFace: { value: null }, uSHead: { value: null }, uSBody: { value: null }, uSBack: { value: null },
       uPB: { value: new THREE.Vector3(PAINT_BOX.x, PAINT_BOX.y, PAINT_BOX.s) },
+      uShadowT: { value: this.shadow.depthTexture },
+      uShadowM: { value: new THREE.Matrix4() },
+      uShadowOn: { value: 0 },
     };
     if (sheets) {
       for (const k of Object.keys(sheets) as PaintSheet[]) {
@@ -655,6 +734,7 @@ export class BouilleV2 {
   private part(name: string, mat: THREE.Material, geo: THREE.BufferGeometry, paint = false, parent: THREE.Object3D = this.head): THREE.Mesh {
     const m = new THREE.Mesh(geo, mat);
     m.name = name;
+    m.layers.enable(SHADOW_LAYER);
     const out = new THREE.Mesh(geo, this.outMat);
     out.renderOrder = -1;
     m.add(out);
@@ -672,12 +752,10 @@ export class BouilleV2 {
 
   private async build() {
     const scene = await loadModel();
-    const P = META.pivots as Record<string, number[]>;
-    // Repère Blender -> three : (x, y, z) -> (x, z, −y)
-    const toThree = (v: number[]) => new THREE.Vector3(v[0], v[2], -v[1]);
     for (const k of ['arm_L', 'arm_R', 'leg_L', 'leg_R'] as const) {
       const g = new THREE.Group();
-      g.position.copy(toThree(P[k]));
+      const [x, y, z] = PIVOT[k.slice(0, 3) as 'arm' | 'leg'];
+      g.position.set(k.endsWith('L') ? -x : x, y, z);
       this.pivots[k] = g;
       this.root.add(g);
     }
@@ -686,17 +764,8 @@ export class BouilleV2 {
       const mesh = src as THREE.Mesh;
       if (!mesh.isMesh) continue;
       const name = mesh.name;
-      const geo = mesh.geometry.clone();
+      const geo = floatNormals(mesh.geometry.clone());
       geo.applyMatrix4(mesh.matrixWorld);
-      if (name === 'nose') {
-        // Nez de la référence : petite boule, recentrée ; les 10 nez en sont tirés (noseGeo), posés dans set
-        geo.computeBoundingBox();
-        geo.translate(...geo.boundingBox!.getCenter(new THREE.Vector3()).negate().toArray());
-        this.noseBase = geo;
-        continue;
-      }
-      // La tête et les oreilles viennent des planches 3D (bouille3)
-      if (name === 'head' || name === 'ears') continue;
       // Position de repos (avant de placer les bras et les jambes sur leur pivot) : sert à poser la peinture
       geo.setAttribute('rest', geo.getAttribute('position').clone());
       const m = new THREE.Mesh(geo, this.bodyMat);
@@ -704,6 +773,7 @@ export class BouilleV2 {
       const out = new THREE.Mesh(geo, this.outMat);
       out.renderOrder = -1;
       m.add(out);
+      m.layers.enable(SHADOW_LAYER);
       m.name = name;
       if (name in this.pivots) {
         const pv = this.pivots[name as keyof typeof this.pivots];
@@ -778,7 +848,7 @@ export class BouilleV2 {
       geo.computeBoundingBox();
       geo.computeBoundingSphere();
     }
-    this.ground = META.ground + drop;
+    this.ground = GROUND + drop;
     // Calques plats du corps : suivent l'allongement et l'élargissement
     const f = FLAT_BODY;
     for (const m of this.flatBody) {
@@ -897,7 +967,7 @@ export class BouilleV2 {
     const e = eyesOf(shape);
     const nk = 1 + b.nose.z * 0.09;
     const ny = shape.nose[1] - b.nose.y * 0.034 + (NOSES[b.nose.s]?.dy ?? 0);
-    this.put(this.nose, b.nose.s >= 0 && this.noseBase ? noseGeo(this.noseBase, b.nose.s) : null);
+    this.put(this.nose, b.nose.s >= 0 ? noseGeo(this.noseBase, b.nose.s) : null);
     this.nose.position.set(shape.nose[0], ny, map.frontZ(shape.nose[0], ny) - 0.012 * nk);
     this.nose.scale.setScalar(nk);
     // Coiffure
@@ -945,7 +1015,7 @@ export class BouilleV2 {
     c[ZONE_PANTS].set(pantsOf(b));
     c[ZONE_SHOE].set('#a5603e');
     c[ZONE_FRAME].set(colorOf(b.glasses, GLASS));
-    c[7].set('#ffffff');
+    c[ZONE_WHITE].set('#fbf7ef');
     c[ZONE_BEARD].set(b.beard.k ?? hairC);
     c.forEach((col, i) => this.u.uShadow.value[i].copy(shadowOf(col, i)));
     this.mustColors.forEach((col, i) => col.copy(c[i]));
@@ -1001,6 +1071,41 @@ export class BouilleV2 {
     this.head.rotation.set(p?.headX ?? 0, 0, p?.headZ ?? 0);
   }
 
+  /**
+   * Ombres portées : à appeler avant chaque rendu. La lumière reste accrochée à la caméra (comme l'ombrage), donc
+   * la carte est refaite à chaque image ; une seule passe, sans contour, ni verres, ni calques plats.
+   */
+  castShadows(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera) {
+    cam.updateMatrixWorld();
+    const dir = this.u.uLight.value.clone().applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()));
+    const mid = new THREE.Vector3(0, (this.top + this.ground) / 2 + this.root.position.y, 0);
+    const c = this.sunCam;
+    const r = Math.max(2.1, (this.top - this.ground) / 2 + 0.25, this.half + 0.3);
+    c.left = c.bottom = -r;
+    c.right = c.top = r;
+    c.position.copy(mid).addScaledVector(dir, 6);
+    c.lookAt(mid);
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld();
+    c.layers.set(SHADOW_LAYER);
+    this.u.uShadowM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    const target = renderer.getRenderTarget();
+    // La carte ne se lit pas pendant qu'on l'écrit : les matières du personnage sont remplacées le temps de la passe
+    scene.overrideMaterial = this.sunMat;
+    renderer.setRenderTarget(this.shadow);
+    renderer.clear();
+    renderer.render(scene, c);
+    renderer.setRenderTarget(target);
+    scene.overrideMaterial = null;
+    this.u.uShadowOn.value = 1;
+  }
+
+  /** Libère la carte graphique */
+  dispose() {
+    this.shadow.dispose();
+    this.sunMat.dispose();
+  }
+
   /** Épaisseur du contour pour une image de cette taille (pixels). */
   setOutline(w: number, h: number) {
     this.outlineU.uRes.value.set(w, h);
@@ -1008,23 +1113,14 @@ export class BouilleV2 {
   }
 }
 
-/**
- * Les 10 nez en 3D, mêmes numéros que le dessin 2D : la petite boule de la référence, déformée.
- * k : échelle (largeur, hauteur, avancée) ; point : bout en pointe ; up : bout retroussé (> 0) ou tombant (< 0) ;
- * dy : décalage vers le haut (nez longs, qui partent plus haut).
- */
-export const NOSES: { k: [number, number, number]; point?: number; up?: number; dy?: number }[] = [
-  { k: [1, 1, 1] }, // 1 petite boule (référence)
-  { k: [1.85, 0.9, 0.7] }, // 2 large et plat
-  { k: [0.75, 0.7, 0.85] }, // 3 bouton
-  { k: [1, 2, 1.5], up: -0.6, dy: 0.05 }, // 4 long, bout tombant
-  { k: [1.6, 1.2, 1.15] }, // 5 large et rond
-  { k: [1, 1.3, 2.4], point: 0.75 }, // 6 pointu
-  { k: [1.85, 1.8, 1.7] }, // 7 grosse boule
-  { k: [0.85, 2.3, 1.35], dy: 0.07 }, // 8 long et droit
-  { k: [0.55, 0.55, 0.6] }, // 9 tout petit
-  { k: [1.1, 1.15, 1.8], up: 1.1 }, // 10 retroussé
-];
+/** Petite boule du nez de la référence, centrée ; les 10 nez en sont tirés (noseGeo) */
+function noseBall(): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(0.075, 24, 16); // voir NOSE_BALL
+  g.deleteAttribute('uv');
+  g.scale(1.15, 0.95, 1);
+  g.setAttribute('color', zoneColors(g.getAttribute('position').count, ZONE_NOSE));
+  return g;
+}
 const noseCache = new Map<number, THREE.BufferGeometry>();
 function noseGeo(base: THREE.BufferGeometry, s: number): THREE.BufferGeometry {
   let g = noseCache.get(s);
