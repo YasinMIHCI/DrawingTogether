@@ -7,6 +7,7 @@
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
   import Avatar from '../components/Avatar.svelte';
+  import ServerDown from '../ui/social/ServerDown.svelte';
   import AvatarEditor from '../ui/social/AvatarEditor.svelte';
 
   type Tab = 'signin' | 'signup' | 'forgot';
@@ -112,6 +113,7 @@
   {#if !auth.ready}
     <p class="muted">…</p>
   {:else if !auth.profile}
+    <ServerDown />
     <p class="muted">{t('acc.optional')}</p>
     <div class="tabs" role="tablist">
       {#each ['signin', 'signup'] as const as tb (tb)}

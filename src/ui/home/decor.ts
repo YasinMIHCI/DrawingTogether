@@ -106,6 +106,59 @@ export function horizon(): string {
     trees([[110, 90, 38], [420, 84, 32], [500, 70, 26], [690, 104, 34], [880, 110, 36], [1108, 78, 34], [1190, 74, 28], [1440, 100, 40]], 'var(--p-leaf-mid)') + '</g>';
 }
 
+/**
+ * Lisière entre la place et le village : un talus d'herbe au bord irrégulier qui mord sur les pavés, des buissons fleuris,
+ * et un chemin qui se resserre jusqu'à la tour. Pas de ligne droite entre le sol et le fond.
+ * Repère W × 100, l'horizon est à y = 44.
+ */
+export function verge(W: number): string {
+  const rnd = seeded(23);
+  const c = W / 2;
+  // Contour ondulé d'un point à l'autre (hauteurs entre lo et hi)
+  const wave = (x0: number, y0: number, x1: number, y1: number, step: number, lo: number, hi: number) => {
+    const k = Math.max(2, Math.round(Math.abs(x1 - x0) / step));
+    let d = '';
+    let px = x0, py = y0;
+    for (let i = 1; i <= k; i++) {
+      const x = i === k ? x1 : x0 + ((x1 - x0) * (i + (rnd() - 0.5) * 0.4)) / k;
+      const y = i === k ? y1 : lo + rnd() * (hi - lo);
+      d += `C${n(px + (x - px) * 0.4)} ${n(py)} ${n(px + (x - px) * 0.6)} ${n(y)} ${n(x)} ${n(y)}`;
+      px = x, py = y;
+    }
+    return d;
+  };
+  // Le chemin : les pavés de la place passent entre les deux talus ; un raccord fondu les mène jusqu'à la tour
+  const road = `M${c - 6} 33Q${c - 16} 48 ${c - 40} 72H${c + 40}Q${c + 22} 52 ${c + 12} 33Z`;
+  const side = (s: 1 | -1) => {
+    const end = s < 0 ? -12 : W + 12;
+    const near = s < 0 ? `C${c - 16} 50 ${c - 6} 56 ${c - 38} 70` : `C${c + 16} 48 ${c + 20} 58 ${c + 38} 70`;
+    const edge = wave(c + s * 38, 70, end, 80, 34, 66, 84);
+    const low = `M${c + s * (s < 0 ? 5 : 11)} 35${near}${edge}`;
+    return `<path d="${low}V26H${c}Z" transform="translate(0 5)" fill="var(--p-shade)" stroke="none"/>` +
+      `<path d="${low}L${end} 26${wave(end, 26, c + s * (s < 0 ? 5 : 11), 35, 58, 22, 34)}Z" fill="var(--p-grass1)" stroke="none"/>` +
+      `<path d="${low}" fill="none" stroke="var(--p-verge)" stroke-width="2.4"/>`;
+  };
+  // Buissons, touffes et fleurs, plus serrés vers les côtés ; rien devant le chemin
+  const FLOWERS = ['#ff93bd', '#ffd257', '#fffdf7'];
+  let green = '';
+  for (let x = 6, i = 0; x < W; x += 30 + rnd() * 34, i++) {
+    if (Math.abs(x - c) < 34) continue;
+    const w = 34 + rnd() * 34, base = 46 + rnd() * 14, h = 15 + rnd() * 13;
+    green += bush(x, base, w, h, i % 3 ? 'var(--p-leaf-mid)' : 'var(--p-leaf-far)');
+    if (i % 2 === 0) for (let k = 0; k < 3; k++) green += `<circle cx="${n(x + (k - 1) * w * 0.24)}" cy="${n(base - h * (0.35 + rnd() * 0.45))}" r="2.6" fill="${FLOWERS[(i + k) % 3]}" stroke-width="1"/>`;
+  }
+  let blades = '';
+  for (let x = 14; x < W; x += 26 + rnd() * 30) {
+    if (Math.abs(x - c) < 46) continue;
+    const y = 64 + rnd() * 8;
+    blades += `M${n(x)} ${n(y)}l-3 -6M${n(x + 2)} ${n(y)}l0.6 -8M${n(x + 4)} ${n(y)}l4 -5`;
+  }
+  return `<g stroke="var(--p-ink-far)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">` +
+    `<defs><linearGradient id="verge-road" x1="0" y1="0" x2="0" y2="1"><stop offset="0.3" stop-color="var(--p-stone1)"/><stop offset="0.9" stop-color="var(--p-stone1)" stop-opacity="0"/></linearGradient></defs>` +
+    `<path d="${road}" fill="url(#verge-road)" stroke="none"/><path d="M${c - 9} 42Q${c + 3} 45 ${c + 14} 42" fill="none" stroke="var(--p-joint)"/>` +
+    side(-1) + side(1) + green + `<path d="${blades}" fill="none" stroke="var(--p-tuft)" stroke-width="2"/></g>`;
+}
+
 export const cloud = `<g stroke="var(--p-cloud-ink)" stroke-width="2.6" stroke-linejoin="round"><path d="M22 58Q4 58 5 44Q6 32 20 32Q22 14 41 14Q54 14 60 24Q68 16 80 20Q92 24 91 36Q107 36 107 48Q107 58 92 58Z" fill="var(--p-cloud)"/></g>` +
   flat('M23 56.6Q12 56 8 50Q24 54 44 50Q70 56 104 46Q105 56.6 92 56.6Z', 'var(--p-cloud-shade)');
 

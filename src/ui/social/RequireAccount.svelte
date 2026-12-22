@@ -6,6 +6,7 @@
   import type { Key } from '../../lib/i18n/i18n.svelte';
   import { settings } from '../../lib/settings.svelte';
   import { parseBouille, randomBouille, seeded } from '../../bouille/model';
+  import ServerDown from './ServerDown.svelte';
   import BouilleImg from '../../components/BouilleImg.svelte';
 
   type Topic = 'feed' | 'communities' | 'friends' | 'messages' | 'notifications';
@@ -26,6 +27,9 @@
 
 {#if !auth.ready}
   <p class="muted">…</p>
+{:else if auth.down && !auth.profile}
+  {#if heading}<h1 class="band">{heading}</h1>{/if}
+  <ServerDown />
 {:else if !auth.userId}
   {#if heading}<h1 class="band">{heading}</h1>{/if}
   <section class="guest card">
