@@ -52,8 +52,8 @@
       track="linear-gradient(to right, transparent, {s.tool === 'eraser' ? '#888' : s.color}), {CHECKER}" />
     <div class="m-seg sym" role="group" aria-label={t('sym.title')}>
       <span class="lbl"><Icon name="symmetry" size={16} /> {t('sym.title')}</span>
-      <button aria-pressed={s.sym.x} onclick={() => editor.configure('symmetry', { x: !s.sym.x })} title={t('sym.x')}>↔ {t('sym.short.x')}</button>
-      <button aria-pressed={s.sym.y} onclick={() => editor.configure('symmetry', { y: !s.sym.y })} title={t('sym.y')}>↕ {t('sym.short.y')}</button>
+      <button aria-pressed={s.sym.x} onclick={() => editor.configure('symmetry', { x: !s.sym.x })} title={t('sym.x')} aria-label={t('sym.x')}>↔ <span class="word">{t('sym.short.x')}</span></button>
+      <button aria-pressed={s.sym.y} onclick={() => editor.configure('symmetry', { y: !s.sym.y })} title={t('sym.y')} aria-label={t('sym.y')}>↕ <span class="word">{t('sym.short.y')}</span></button>
     </div>
   {:else if s.tool === 'fill'}
     <p class="lbl">{t('fill.tolerance')}</p>
@@ -156,6 +156,9 @@
   .scroll button { flex: none; }
   .icons { gap: 2px; flex-wrap: wrap; }
   .sym { align-items: center; flex-wrap: nowrap; }
+  .sym button { white-space: nowrap; }
+  /* Écran étroit : les flèches suffisent, « Symétrie » est écrit à côté */
+  @media (max-width: 400px) { .sym .word { display: none; } .sym button { min-width: 56px; font-size: 1.15rem; } }
   .sym .lbl { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
 </style>

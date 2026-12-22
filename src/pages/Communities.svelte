@@ -60,6 +60,7 @@
   .wide { max-width: 980px; }
   .seg { display: inline-flex; gap: 4px; background: rgba(0, 0, 0, 0.15); border-radius: 12px; padding: 3px; }
   .seg button { font: inherit; font-size: 0.85rem; font-weight: 800; padding: 5px 12px; border-radius: 9px; border: 0; background: none; color: #fff; cursor: pointer; }
+  @media (pointer: coarse) { .seg button { min-height: 40px; } }
   .seg [aria-selected='true'] { background: #fff; color: #236b17; }
   .spotlight { display: flex; gap: 14px; align-items: center; padding: 12px 16px; overflow-x: auto; }
   .spot { flex: none; font-weight: 800; color: var(--blue-text); padding: 14px 16px; border-radius: 14px; background: var(--surface-2); }

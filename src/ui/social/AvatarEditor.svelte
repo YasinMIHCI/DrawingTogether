@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from '../../lib/modal';
   import { onMount } from 'svelte';
   import { Editor } from '../../engine/editor';
   import { renderComposite } from '../../engine/renderer';
@@ -81,7 +82,7 @@
 </script>
 
 <div class="backdrop" role="presentation">
-  <div class="dialog" role="dialog" aria-label={t('acc.avatar')}>
+  <div class="dialog" role="dialog" aria-modal="true" use:modal={oncancel} aria-label={t('acc.avatar')}>
     {#if mode === 'crop'}
       <p class="hint">{t('acc.crop')}</p>
       <div class="crop">
@@ -111,5 +112,5 @@
   .draw { height: min(70vh, 560px); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   .btn { font: inherit; min-height: 42px; padding: 0 16px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
 </style>

@@ -52,6 +52,6 @@
   .row { display: flex; justify-content: space-between; align-items: center; }
   .muted { color: var(--ink-soft); font-size: 0.85rem; }
   .btn { font: inherit; min-height: 46px; padding: 0 22px; border-radius: 12px; border: 2px solid var(--line); cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   .btn:disabled { opacity: 0.45; cursor: default; }
 </style>

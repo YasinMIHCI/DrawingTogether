@@ -65,7 +65,7 @@
 <style>
   .m-slider { display: flex; align-items: center; gap: 12px; min-height: 44px; }
   input[type='range'] {
-    flex: 1; min-width: 0; height: 28px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none;
+    flex: 1; min-width: 0; height: 44px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none;
   }
   input[type='range']::-webkit-slider-runnable-track {
     height: 10px; border-radius: 5px;

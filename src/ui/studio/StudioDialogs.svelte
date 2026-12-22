@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { modal } from '../../lib/modal';
+  import { ask } from '../../lib/ask.svelte';
   import type { Editor } from '../../engine/editor';
   import { t } from '../../lib/i18n/t.svelte';
   import type { FileActions } from '../common/types';
@@ -108,7 +110,7 @@
     }
   }
   async function resetTimelapse() {
-    if (!confirm(t('tl.resetConfirm'))) return;
+    if (!(await ask(t('tl.resetConfirm'), 'gallery.delete', true))) return;
     await files.timelapse?.reset();
     frames = 0;
   }
@@ -117,7 +119,7 @@
 {#if studio.dialog}
   <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && !exporting && close()}>
     {#if studio.dialog === 'canvasSize'}
-      <div class="dialog" role="dialog" aria-label={t('cs.title')}>
+      <div class="dialog" role="dialog" aria-modal="true" use:modal={() => !exporting && close()} aria-label={t('cs.title')}>
         <h2>{t('cs.title')}</h2>
         <p class="note">{t('cs.current', { w: String(editor.doc.width), h: String(editor.doc.height) })}</p>
         <div class="size">
@@ -144,7 +146,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'imageSize'}
-      <div class="dialog" role="dialog" aria-label={t('is.title')}>
+      <div class="dialog" role="dialog" aria-modal="true" use:modal={() => !exporting && close()} aria-label={t('is.title')}>
         <h2>{t('is.title')}</h2>
         <p class="note">{t('is.text')}</p>
         <div class="presets">
@@ -164,7 +166,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'selectModify'}
-      <div class="dialog" role="dialog" aria-label={t('sm.title')}>
+      <div class="dialog" role="dialog" aria-modal="true" use:modal={() => !exporting && close()} aria-label={t('sm.title')}>
         <h2>{t('sm.title')}</h2>
         <label class="range">
           <span>{t('sm.amount')} <b>{growPx} px</b></span>
@@ -177,7 +179,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'grid'}
-      <div class="dialog" role="dialog" aria-label={t('grid.title')}>
+      <div class="dialog" role="dialog" aria-modal="true" use:modal={() => !exporting && close()} aria-label={t('grid.title')}>
         <h2>{t('grid.title')}</h2>
         <label class="check"><input type="checkbox" checked={grid.on} onchange={(e) => editor.configure('grid', { on: e.currentTarget.checked })} /> {t('grid.toggle')}</label>
         <label class="range">
@@ -188,7 +190,7 @@
         <div class="actions"><button class="primary" onclick={close}>{t('m.close')}</button></div>
       </div>
     {:else if studio.dialog === 'border'}
-      <div class="dialog" role="dialog" aria-label={t('border.title')}>
+      <div class="dialog" role="dialog" aria-modal="true" use:modal={() => !exporting && close()} aria-label={t('border.title')}>
         <h2>{t('border.title')}</h2>
         <p class="note">{t('border.text')}</p>
         <label class="range">
@@ -203,7 +205,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'timelapse'}
-      <div class="dialog" role="dialog" aria-label={t('tl.title')}>
+      <div class="dialog" role="dialog" aria-modal="true" use:modal={() => !exporting && close()} aria-label={t('tl.title')}>
         <h2>{t('tl.title')}</h2>
         <p class="note">{t('tl.text')}</p>
         {#if !files.timelapse}
@@ -218,7 +220,7 @@
         </div>
       </div>
     {:else if studio.dialog === 'help'}
-      <div class="dialog" role="dialog" aria-label={t('help.title')}>
+      <div class="dialog" role="dialog" aria-modal="true" use:modal={() => !exporting && close()} aria-label={t('help.title')}>
         <h2>{t('help.title')}</h2>
         <dl>
           <dt>{t('m.gestures')}</dt><dd>{t('m.gesturesText')}</dd>
@@ -246,7 +248,7 @@
   p { margin: 0; }
   button { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--surface-2); border-radius: 10px; min-height: 40px; padding: 0 12px; cursor: pointer; }
   button:disabled { opacity: 0.4; cursor: default; }
-  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   .size { display: flex; align-items: end; gap: 8px; }
   .size label { display: grid; gap: 4px; flex: 1; font-size: 0.85rem; color: var(--ink-soft); }
   input[type='number'] { font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-width: 0; }

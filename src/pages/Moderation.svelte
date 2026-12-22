@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask, toast } from '../lib/ask.svelte';
   import { deletePost, dismissReports, isModerator, reportedPosts, setHidden, type ReportedPost } from '../social/api';
   import { auth } from '../social/auth.svelte';
   import { t } from '../lib/i18n/t.svelte';
@@ -17,7 +18,7 @@
     if (auth.userId) load();
   });
   async function act(f: () => Promise<void>) {
-    await f().catch(() => alert(t('acc.err.network')));
+    await f().catch(() => toast(t('acc.err.network'), true));
     load();
   }
 </script>
@@ -37,7 +38,7 @@
         <div class="row">
           <button class="btn" onclick={() => act(() => setHidden(r.post.id, !r.post.hidden))}>{r.post.hidden ? t('mod.unhide') : t('mod.hide')}</button>
           <button class="btn" onclick={() => act(() => dismissReports(r.post.id))}>{t('mod.dismiss')}</button>
-          <button class="btn danger" onclick={() => confirm(t('feed.deleteConfirm')) && act(() => deletePost(r.post))}>{t('feed.delete')}</button>
+          <button class="btn danger" onclick={async () => (await ask(t('feed.deleteConfirm'), 'feed.delete', true)) && act(() => deletePost(r.post))}>{t('feed.delete')}</button>
         </div>
       </section>
     {/each}

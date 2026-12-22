@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { modal } from '../lib/modal';
+  import { ask, showCopy } from '../lib/ask.svelte';
   import { onMount } from 'svelte';
   import {
     ADJUST, CLOTH, COLORS, COUNT, HAIR, PANTS, RANGE, REMOVABLE, colorOf, defaultBouille, pantsOf, parseBouille, randomBouille, shirtOf, stringifyBouille,
@@ -47,7 +49,7 @@
       copied = true;
       setTimeout(() => (copied = false), 2500);
     } catch {
-      prompt(t('bou.shareCopy'), url);
+      showCopy(t('bou.shareCopy'), url);
     }
   }
   let past = $state<string[]>([]);
@@ -262,8 +264,8 @@
     saved = stringifyBouille(b);
     leave();
   }
-  function quit() {
-    if (stringifyBouille(b) !== saved && !confirm(t('bou.quitConfirm'))) return;
+  async function quit() {
+    if (stringifyBouille(b) !== saved && !(await ask(t('bou.quitConfirm'), 'bou.quit', true))) return;
     leave();
   }
 
@@ -307,22 +309,14 @@
     <button class="tool" onclick={redo} disabled={!future.length} title={t('bou.redo')} aria-label={t('bou.redo')}>
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
-    <button class="tool wide" onclick={() => edit(() => (b = randomBouille()))}>🎲 <span class="lbl">{t('bou.random')}</span></button>
-    <div class="seg" role="group" aria-label="2D / 3D">
-      <button aria-pressed={!mode3d} onclick={() => (mode3d = false)}>2D</button>
-      <button aria-pressed={mode3d} onclick={() => (mode3d = true)}>3D</button>
-    </div>
-    <div class="seg" role="group">
-      <button aria-pressed={view === 'bust'} onclick={() => (view = 'bust')}>{t('bou.bust')}</button>
-      <button aria-pressed={view === 'full'} onclick={() => (view = 'full')}>{t('bou.full')}</button>
-    </div>
+    <button class="tool wide" onclick={() => edit(() => (b = randomBouille()))} title={t('bou.random')} aria-label={t('bou.random')}>🎲 <span class="lbl">{t('bou.random')}</span></button>
     <span class="grow"></span>
     <!-- Une seule action principale ; la sortie sans enregistrer reste discrète (confirmée s'il y a des changements) -->
     <!-- « Partager » avec Annuler / Enregistrer : sur téléphone, la barre d'outils tient sur une ligne -->
     <div class="finish">
       <button class="tool wide share" onclick={share} title={t('bou.share')} aria-label={t('bou.share')}>🔗 <span class="lbl">{copied ? t('bou.shareCopied') : t('bou.share')}</span></button>
-      <button class="cancel" onclick={quit}>
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>
+      <button class="cancel" onclick={quit} title={t('bou.cancel')} aria-label={t('bou.cancel')}>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>
         <span>{t('bou.cancel')}</span>
       </button>
       <button class="pill done" onclick={done} disabled={busy}>✓ {t('bou.save')}</button>
@@ -330,6 +324,17 @@
   </header>
 
   <section class="stage">
+    <!-- Ce qu'on regarde se règle sur l'aperçu ; la barre du haut garde les actions -->
+    <div class="views">
+      <div class="seg" role="group" aria-label="2D / 3D">
+        <button aria-pressed={!mode3d} onclick={() => (mode3d = false)}>2D</button>
+        <button aria-pressed={mode3d} onclick={() => (mode3d = true)}>3D</button>
+      </div>
+      <div class="seg" role="group" aria-label={t('bou.view')}>
+        <button aria-pressed={view === 'bust'} onclick={() => (view = 'bust')}>{t('bou.bust')}</button>
+        <button aria-pressed={view === 'full'} onclick={() => (view = 'full')}>{t('bou.full')}</button>
+      </div>
+    </div>
     {#if mode3d}
       <div class="preview">
         <Bouille3DView label="{t('bou.title')} — {t('bou.hint')}" bouille={b} {view} {expr} bind:yaw bind:engine brush={brush3d} onstroke={snapshot3d}>{@html preview}</Bouille3DView>
@@ -514,6 +519,9 @@
   .seg { display: inline-flex; background: rgba(255, 255, 255, 0.45); border-radius: 16px; padding: 4px; gap: 4px; }
   .seg button { border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 800; background: none; color: var(--ink-b); cursor: pointer; }
   .seg [aria-pressed='true'] { background: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); color: #a14f00; }
+  .views { position: absolute; z-index: 2; top: 28px; left: 28px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .views .seg { background: rgba(255, 255, 255, 0.85); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14); }
+  .views [aria-pressed='true'] { background: var(--ink-b); color: #fff; box-shadow: none; }
   .grow { flex: 1; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .t3d { display: block; width: 100%; aspect-ratio: 1; }
@@ -540,7 +548,7 @@
   .exprs button.on { background: var(--orange); }
   .exprs :global(svg) { width: 100%; height: 100%; background: #fff; border-radius: 9px; }
   /* Peinture 3D : seulement la Bouille et la barre d'outils, en plein écran */
-  .paint3d .bar, .paint3d .panel-side, .paint3d .exprs, .paint3d .reset, .paint3d .hint { display: none !important; }
+  .paint3d .bar, .paint3d .panel-side, .paint3d .exprs, .paint3d .reset, .paint3d .hint, .paint3d .views { display: none !important; }
   .paint3d { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
   .paint3d .stage { padding: 0 !important; grid-template-rows: 1fr !important; }
   .paint3d .preview { border: 0; border-radius: 0; }
@@ -575,14 +583,14 @@
   .reset { justify-self: start; margin-top: 10px; border: 0; background: rgba(255, 255, 255, 0.7); border-radius: 12px; padding: 8px 12px; font: inherit; font-weight: 700; color: var(--ink-b); cursor: pointer; }
   .reset:disabled { opacity: 0.5; cursor: default; }
   .hint { margin: 6px 2px 0; font-size: 0.85rem; color: #7a6a4a; }
-  .welcome { position: absolute; top: 24px; left: 24px; right: 24px; margin: 0; padding: 10px 14px; border-radius: 16px; background: #fff; font-weight: 800; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1); text-align: center; }
+  .welcome { position: absolute; top: 86px; left: 24px; right: 24px; margin: 0; padding: 10px 14px; border-radius: 16px; background: #fff; font-weight: 800; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1); text-align: center; }
   .error { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: #ffe1dc; color: #8a1f0e; }
 
   .panel-side { display: grid; grid-template-rows: auto 1fr; min-height: 0; padding: 14px 14px 0 0; gap: 10px; }
   .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
   .tabs button {
     flex: none; width: 74px; display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border: 0; border-radius: 16px;
-    background: #fff; color: var(--ink-b); font: inherit; font-size: 0.72rem; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+    background: #fff; color: var(--ink-b); font: inherit; font-size: 0.75rem; letter-spacing: -0.01em; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
   }
   .tabs [aria-pressed='true'] { background: var(--orange); color: #2c2a33; }
   /* Bords estompés tant qu'il reste des onglets à faire défiler */
@@ -616,31 +624,31 @@
   .step:disabled { opacity: 0.4; }
 
   @media (max-width: 760px) {
-    .maker { grid-template-columns: 1fr; grid-template-rows: auto 34vh 1fr; }
+    .maker { grid-template-columns: 1fr; grid-template-rows: auto minmax(270px, 38vh) 1fr; }
     .stage { padding: 8px 10px 0; grid-template-rows: 1fr auto; }
     .hint { display: none; }
-    .exprs { position: absolute; top: 14px; right: 16px; flex-direction: column; gap: 4px; margin: 0; }
-    .exprs button { width: 36px; height: 32px; }
-    .reset { position: absolute; left: 18px; bottom: 8px; margin: 0; padding: 4px 8px; font-size: 0.8rem; }
+    /* Deux colonnes de part et d'autre du visage : cadrage à gauche, expressions à droite */
+    .views { top: 18px; left: 20px; flex-direction: column; gap: 6px; }
+    .views .seg { flex-direction: column; width: 62px; padding: 3px; gap: 2px; border-radius: 13px; }
+    .views .seg button { min-height: 40px; padding: 0 2px; font-size: 0.78rem; line-height: 1.1; border-radius: 10px; }
+    .exprs { position: absolute; top: 16px; right: 18px; flex-direction: column; flex-wrap: nowrap; gap: 2px; margin: 0; }
+    .exprs button { width: 42px; height: 40px; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1); }
+    .reset { position: absolute; left: 22px; bottom: 10px; margin: 0; min-height: 40px; padding: 0 12px; font-size: 0.8rem; }
+    .reset:disabled { display: none; }
     .panel-side { padding: 8px 10px 0; }
-    .tool { height: 44px; min-width: 44px; }
-    .pill { min-width: 110px; padding: 4px 12px; }
+    /* Une seule ligne : fermer à gauche, enregistrer à droite, loin l'un de l'autre */
+    .bar { gap: 6px; padding: 6px 8px; padding-top: max(6px, env(safe-area-inset-top)); flex-wrap: nowrap; }
     .bar .grow { display: none; }
-    .bar { gap: 6px; padding: 6px 8px; }
-    .lbl { display: none; }
-    .tool.wide { padding: 0 12px; }
-    .seg button { padding: 8px 8px; font-size: 0.85rem; }
-    .finish { width: 100%; }
-    .finish .done { flex: 1; }
-    .finish .share { height: 40px; min-width: 40px; padding: 0 8px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); }
+    .lbl, .cancel span { display: none; }
+    .finish { display: contents; }
+    .cancel { order: -1; flex: none; justify-content: center; width: 42px; height: 42px; padding: 0; }
+    .tool, .tool.wide { flex: none; width: 42px; min-width: 0; height: 42px; padding: 0; border-radius: 13px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); }
+    .pill.done { flex: 1; min-width: 0; min-height: 42px; margin-left: 2px; padding: 0 6px; white-space: nowrap; }
   }
-  /* Petits téléphones : les deux sélecteurs restent sur la même ligne que les boutons */
   @media (max-width: 400px) {
-    .bar { gap: 4px; padding-left: 6px; padding-right: 6px; }
-    .tool { min-width: 36px; height: 38px; border-radius: 12px; }
-    .tool.wide { padding: 0 6px; }
-    .seg { padding: 3px; gap: 2px; border-radius: 12px; }
-    .seg button { padding: 7px 5px; font-size: 0.75rem; border-radius: 9px; }
+    .bar { gap: 5px; padding-left: 6px; padding-right: 6px; }
+    .cancel, .tool, .tool.wide { width: 40px; }
+    .pill.done { font-size: 0.92rem; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
   }
 </style>
@@ -652,7 +660,7 @@
 
 {#if choosing}
   <div class="chooser-bg" role="presentation" onclick={(e) => e.target === e.currentTarget && (choosing = false)}>
-    <div class="chooser" role="dialog" aria-label={t('paint.title')}>
+    <div class="chooser" role="dialog" aria-modal="true" use:modal={() => (choosing = false)} aria-label={t('paint.title')}>
       <h2>🖌 {t('bou.cat.paint')}</h2>
       <p class="note">{t('paint.choose')}</p>
       {#each SHEETS as k (k)}

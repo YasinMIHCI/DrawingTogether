@@ -32,8 +32,12 @@ const emit = (id: string, kind: 'save' | 'delete') => changeListeners.forEach((f
 
 export const newDrawingId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+/** Enregistrements en cours : la galerie et l'éditeur les attendent (on peut quitter un dessin et le rouvrir aussitôt). */
+const saving = new Map<string, Promise<boolean>>();
+
 /** Liste des dessins, du plus récent au plus ancien. */
 export async function listDrawings(): Promise<DrawingInfo[]> {
+  await Promise.allSettled(saving.values());
   let list = (await dbGet<DrawingInfo[]>(INDEX)) ?? [];
   if (!list.length) {
     // Ancienne sauvegarde automatique unique → premier dessin de la galerie
@@ -50,6 +54,7 @@ export async function listDrawings(): Promise<DrawingInfo[]> {
 }
 
 export async function loadDrawing(id: string): Promise<ProjectData | undefined> {
+  await saving.get(id)?.catch(() => false);
   return dbGet<ProjectData>(docKey(id));
 }
 
@@ -77,7 +82,16 @@ async function updateIndex(f: (list: DrawingInfo[]) => DrawingInfo[]): Promise<v
 }
 
 /** Enregistre le dessin (projet complet + miniature) et met la galerie à jour. */
-export async function saveDrawing(id: string, doc: DrawingDocument): Promise<boolean> {
+export function saveDrawing(id: string, doc: DrawingDocument): Promise<boolean> {
+  const before = saving.get(id) ?? Promise.resolve(true);
+  const job = before.catch(() => false).then(() => writeDrawing(id, doc));
+  saving.set(id, job);
+  const clear = () => void (saving.get(id) === job && saving.delete(id));
+  job.then(clear, clear);
+  return job;
+}
+
+async function writeDrawing(id: string, doc: DrawingDocument): Promise<boolean> {
   const ok = await dbSet(docKey(id), await saveProject(doc));
   const thumb = await thumbnail(doc);
   if (thumb) await dbSet(thumbKey(id), thumb);

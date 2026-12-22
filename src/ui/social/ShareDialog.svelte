@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { modal } from '../../lib/modal';
   import { onMount } from 'svelte';
   import { createPost, listCommunities, myConversations, postImage, sendMessage, type Community, type ConversationSummary, type Post } from '../../social/api';
   import { settings } from '../../lib/settings.svelte';
@@ -239,7 +240,7 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog soc" role="dialog" aria-label={reply ? t('feed.reply.title') : t('feed.publish')}>
+  <div class="dialog soc" role="dialog" aria-modal="true" use:modal={close} aria-label={reply ? t('feed.reply.title') : t('feed.publish')}>
     <h2 class="band">{reply ? t('feed.reply.title') : t('feed.publish')}</h2>
     {#if reply}<p class="replying">↪ {t('feed.reply.to', { name: reply.owner?.username ?? '?' })}</p>{/if}
     {#if restored}

@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
   appId: 'io.github.yasinmihci.drawingtogether',
   appName: 'DrawingTogether',
   webDir: 'dist',
-  backgroundColor: '#fbf6ee',
+  backgroundColor: '#f7f0e2',
   android: {
     allowMixedContent: false,
   },
@@ -23,7 +23,7 @@ const config: CapacitorConfig = {
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_notify',
-      iconColor: '#ff6b4a',
+      iconColor: '#4aae34',
     },
   },
 };

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ask, toast } from '../lib/ask.svelte';
+  import Sticker from '../ui/common/Sticker.svelte';
   import { presenceBouille } from '../bouille/model';
   import { onDestroy, onMount } from 'svelte';
   import { generateCode, isValidCode, JoinError, normalizeCode, Room, type RejectReason, type RoomSettings } from '../net/room';
@@ -214,16 +216,15 @@
       if (editor) await saveFile(await exportImage(editor.doc, type), timestampedName('toile', type === 'png' ? '.png' : '.jpg'));
     },
     // Publier la toile telle qu'elle est maintenant (image) dans le fil, un salon ou une discussion
-    share() {
+    async share() {
       if (!auth.userId) {
-        if (confirm(t('file.shareNeedAccount'))) location.hash = href('account');
+        if (await ask(t('file.shareNeedAccount'), 'acc.signin')) location.hash = href('account');
         return;
       }
       sharing = true;
     },
   };
   let sharing = $state(false);
-  let sharedToast = $state(false);
   async function snapshot() {
     if (!editor) return null;
     const doc = editor.doc;
@@ -264,14 +265,13 @@
       <RoomBar {session} {editor} onlobby={() => (view = 'lobby')} />
     </div>
     {#if error}<p class="error floating" role="alert">{error}</p>{/if}
-    {#if sharedToast}<p class="toast" role="status">{t('feed.shared')}</p>{/if}
     {#if sharing}
-      <ShareDialog {snapshot} onclose={() => (sharing = false)} ondone={() => { sharedToast = true; setTimeout(() => (sharedToast = false), 2500); }} />
+      <ShareDialog {snapshot} onclose={() => (sharing = false)} ondone={() => toast(t('feed.shared'))} />
     {/if}
   </div>
 {:else}
 <main>
-  <h1 class="band">{t('shared.title')}</h1>
+  <h1 class="band">{t('shared.title')}<Sticker name="shared" size={66} /></h1>
 
   {#if !network.online}<p class="error" role="status">{t('offline.notice')}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -352,16 +352,17 @@
   .field span, legend { font-size: 0.9rem; color: var(--ink-soft); font-weight: 600; }
   input[type='text'], input[type='password'] { font: inherit; color: var(--ink); padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
   .code { font-size: 1.4rem; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 700; }
-  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
-  .radio { display: flex; gap: 8px; align-items: center; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0; }
+  .radio { display: flex; gap: 10px; align-items: center; min-height: 40px; cursor: pointer; }
+  .radio input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
   .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .muted { color: var(--ink-soft); font-size: 0.85rem; }
   .btn { font: inherit; min-height: 44px; border-radius: 12px; border: 2px solid var(--line); cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   /* Désactivé : gris neutre (pas un vert pâle qu'on prend pour un bouton actif) */
   .btn:disabled, .btn.primary:disabled { opacity: 1; background: var(--surface-2); border-color: var(--line); color: var(--ink-soft); cursor: default; }
   .codehint { color: var(--ink-soft); font-size: 0.8rem; }
-  .btn.small { min-height: 36px; padding: 0 12px; background: var(--surface-2); }
+  .btn.small { min-height: 40px; padding: 0 12px; background: var(--surface-2); }
   .btn.ghost { background: none; }
   .recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .recent li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
@@ -371,5 +372,4 @@
   .roombar { position: absolute; display: flex; justify-content: center; pointer-events: none; z-index: 6; }
   .roombar > :global(*) { pointer-events: auto; }
   .floating { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 7; }
-  .toast { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 7; margin: 0; padding: 10px 16px; border-radius: 12px; background: #1f2023; color: #fff; font-weight: 700; }
 </style>

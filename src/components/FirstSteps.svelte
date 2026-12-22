@@ -69,7 +69,7 @@
 
 <style>
   .tip {
-    position: fixed; z-index: 70; width: min(280px, calc(100vw - 24px)); padding: 12px 14px 10px; border-radius: 16px;
+    position: fixed; z-index: 70; width: min(280px, calc(100vw - 24px)); padding: 12px 14px 10px; border: 2.5px solid var(--outline); border-radius: 18px 14px 19px 13px;
     background: var(--accent, #2a8a4a); color: var(--accent-ink, #fff); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
     translate: -50% -100%; animation: pop 0.25s ease-out;
   }
@@ -82,15 +82,15 @@
   .tip.floating::after { display: none; }
   /* Sur les bords de l'écran, la bulle reste visible */
   @media (max-width: 640px) { .tip:not(.floating):not(.side) { left: 50% !important; } .tip:not(.floating)::after { display: none; } }
-  b { font-size: 1.05rem; }
+  b { font: 700 1.1rem/1.2 var(--font-title); }
   p { margin: 4px 0 8px; font-size: 0.92rem; line-height: 1.35; }
   .row { display: flex; align-items: center; gap: 8px; }
   .dots { display: flex; gap: 4px; margin-right: auto; }
   .dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.35; }
   .dots i.on { opacity: 1; }
   button { font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
-  .skip { background: none; color: inherit; opacity: 0.85; }
-  .next { background: #fff; color: var(--accent-text, #1f5f33); }
+  .skip { background: none; color: inherit; text-decoration: underline; }
+  .next { background: #fff; color: #1f5f33; }
   @keyframes pop { from { opacity: 0; scale: 0.9; } }
   @media (prefers-reduced-motion: reduce) { .tip { animation: none; } }
 </style>

@@ -7,7 +7,7 @@ import json, struct
 import numpy as np
 
 
-def write_glb(path, meshes):
+def write_glb(path, meshes, quantize=False):
     """meshes : liste de dict(name, position (n,3), normal (n,3), color (n,4) 0..1, index (m,3), uv (n,2) facultatif)."""
     bin_parts = []
     offset = 0
@@ -32,7 +32,13 @@ def write_glb(path, meshes):
     for m in meshes:
         pos = np.ascontiguousarray(m['position'], np.float32)
         attrs = {'POSITION': add(pos, 34962, 5126, 'VEC3', minmax=True)}
-        if m.get('normal') is not None:
+        if m.get('normal') is not None and quantize:
+            # Normales sur 8 bits (KHR_mesh_quantization) : 4 octets au lieu de 12, invisible à l'œil
+            n = np.asarray(m['normal'], np.float64)
+            n = np.round(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9) * 127).astype(np.int8)
+            attrs['NORMAL'] = add(np.ascontiguousarray(np.hstack([n, np.zeros((len(n), 1), np.int8)])), 34962, 5120, 'VEC3', norm=True)
+            views[-1]['byteStride'] = 4
+        elif m.get('normal') is not None:
             n = np.asarray(m['normal'], np.float32)
             n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
             attrs['NORMAL'] = add(np.ascontiguousarray(n, np.float32), 34962, 5126, 'VEC3')
@@ -54,6 +60,8 @@ def write_glb(path, meshes):
         'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': gl_meshes,
         'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}],
     }
+    if quantize:
+        gltf['extensionsUsed'] = gltf['extensionsRequired'] = ['KHR_mesh_quantization']
     js = json.dumps(gltf, separators=(',', ':')).encode()
     js += b' ' * ((-len(js)) % 4)
     total = 12 + 8 + len(js) + 8 + len(blob)

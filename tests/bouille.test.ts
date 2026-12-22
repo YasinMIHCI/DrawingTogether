@@ -4,7 +4,8 @@ import { EXPRESSIONS, partShown, renderBouille, usesColor } from '../src/bouille
 import { isSafePaint, presenceBouille } from '../src/bouille/model';
 import { EYE_COUNT } from '../src/bouille/eyes';
 import { HAIR2D_COUNT } from '../src/bouille/hair2d';
-import { NOSES, faceLayout } from '../src/bouille/v2';
+import { faceLayout } from '../src/bouille/v2';
+import { NOSES } from '../src/bouille/noses';
 import B3 from '../src/bouille/bouille3.json';
 
 describe('Bouille', () => {
@@ -95,11 +96,14 @@ describe('Bouille', () => {
       expect(svg).not.toMatch(/NaN|undefined/);
     }
   });
-  it('ne produit que des SVG valides (sinon l’image de la Bouille ne s’affiche pas)', () => {
-    const invalid = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml').getElementsByTagName('parsererror').length > 0;
-    // Le contrôle voit bien un attribut en double
-    expect(invalid('<svg xmlns="http://www.w3.org/2000/svg"><path fill="#000" fill="none"/></svg>')).toBe(true);
-    for (const [cat, n] of Object.entries(COUNT) as [Exclude<Category, 'body'>, number][]) {
+  describe('ne produit que des SVG valides (sinon l’image de la Bouille ne s’affiche pas)', () => {
+    // Les longs tracés (sans guillemet, < ni &) n'ont pas d'effet sur la validité : vidés, l'analyse va bien plus vite
+    const invalid = (svg: string) =>
+      new DOMParser().parseFromString(svg.replace(/ d="[^"<&]*"/g, ' d=""'), 'image/svg+xml').getElementsByTagName('parsererror').length > 0;
+    it('le contrôle voit bien un attribut en double', () => {
+      expect(invalid('<svg xmlns="http://www.w3.org/2000/svg"><path fill="#000" fill="none"/></svg>')).toBe(true);
+    });
+    it.each(Object.entries(COUNT) as [Exclude<Category, 'body'>, number][])('%s', (cat, n) => {
       for (let s = -1; s < n; s++) {
         const b = defaultBouille();
         b[cat].s = s;
@@ -109,7 +113,7 @@ describe('Bouille', () => {
         }
         expect(invalid(renderBouille(b, { featuresOnly: true, noPaint: true, layout: faceLayout(b.face.s) })), `${cat} ${s} 3D`).toBe(false);
       }
-    }
+    }, 20_000);
   });
 
   it('chaque modèle, couleur et réglage proposé change le dessin', () => {

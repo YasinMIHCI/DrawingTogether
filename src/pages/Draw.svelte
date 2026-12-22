@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask, toast } from '../lib/ask.svelte';
   import { onMount } from 'svelte';
   import { Editor } from '../engine/editor';
   import { exportImage, PROJECT_EXTENSION, projectFromFile, projectToFile, saveProject, type ProjectData } from '../engine/project';
@@ -54,17 +55,24 @@
     if (!ed) return;
     let saved = ed.history.version;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    async function save() {
+      clearTimeout(timer);
+      if (ed!.history.version === saved) return;
+      saved = ed!.history.version;
+      if (await saveDrawing(drawingId, ed!.doc)) flash(t('file.saved'));
+    }
     const unsub = ed.subscribe(() => {
       if (ed.history.version === saved) return;
       clearTimeout(timer);
-      timer = setTimeout(async () => {
-        saved = ed.history.version;
-        if (await saveDrawing(drawingId, ed.doc)) flash(t('file.saved'));
-      }, 1500);
+      timer = setTimeout(save, 1500);
     });
+    // Le dernier trait est gardé même si l'on quitte la page ou change d'appli sans attendre
+    const hidden = () => document.visibilityState === 'hidden' && save();
+    document.addEventListener('visibilitychange', hidden);
     return () => {
       unsub();
-      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', hidden);
+      save();
     };
   });
 
@@ -111,7 +119,7 @@
       const id = await addProject(data, file.name.replace(/\.[^.]+$/, ''));
       location.hash = `${href('draw')}/${id}`;
     } catch {
-      alert(t('file.openError'));
+      toast(t('file.openError'), true);
     }
   }
 
@@ -121,7 +129,7 @@
       const bmp = await createImageBitmap(file);
       editor.importImage(bmp, bmp.width, bmp.height);
     } catch {
-      alert(t('file.importError'));
+      toast(t('file.importError'), true);
     }
   }
 
@@ -154,7 +162,7 @@
     async share() {
       if (!editor) return;
       if (!auth.userId) {
-        if (confirm(t('file.shareNeedAccount'))) location.hash = href('account');
+        if (await ask(t('file.shareNeedAccount'), 'acc.signin')) location.hash = href('account');
         return;
       }
       // Enregistre d'abord la dernière version, puis ouvre la fenêtre de publication

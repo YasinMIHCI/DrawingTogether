@@ -28,7 +28,7 @@ const topArc = (rx: number, ry: number, cy = 0) => `M${-rx} ${cy - 1}A${rx} ${ry
 
 export const EYE_STYLES: EyeStyle[] = [
   // 1. Grands yeux ronds brillants
-  { name: 'Ronds brillants', white: ellipse(9.5, 10.5), iy: 0.8, ir: 8, lines: [{ d: topArc(9.5, 10.5), w: 2.9 }], shine: 'round' },
+  { name: 'Ronds brillants', white: ellipse(9.8, 10.4), iy: 0.5, ir: 8.5, lines: [{ d: topArc(9.8, 10.4), w: 2.7 }], shine: 'round' },
   // 2. Petits yeux ronds
   { name: 'Petits ronds', white: ellipse(7.6, 8.4), iy: 0.6, ir: 6.1, lines: [{ d: topArc(7.6, 8.4), w: 2.5 }], shine: 'round' },
   // 3. En amande, coin extérieur relevé
@@ -42,7 +42,7 @@ export const EYE_STYLES: EyeStyle[] = [
     lines: [{ d: 'M-11 -1.2Q0 -2.6 11 -1.2', w: 3.4 }, { d: 'M-8 -5Q0 -6.4 8 -5', w: 1.2 }], shine: 'round',
   },
   // 5. Étincelles : reflet en étoile
-  { name: 'Étincelles', white: ellipse(9.5, 10.5), iy: 0.8, ir: 8, lines: [{ d: topArc(9.5, 10.5), w: 2.9 }], shine: 'star' },
+  { name: 'Étincelles', white: ellipse(9.8, 10.4), iy: 0.5, ir: 8.5, lines: [{ d: topArc(9.8, 10.4), w: 2.7 }], shine: 'star' },
   // 6. Fermés, heureux (^^)
   { name: 'Heureux', white: '', iy: 0, ir: 0, lines: [{ d: 'M-9.5 3.5Q0 -9 9.5 3.5', w: 3.4 }], shine: 'none' },
   // 7. Avec trois cils
@@ -107,21 +107,24 @@ export function eyeSvg(s: number, color: string, id: string): string {
   const cy = e.iy;
   let shine = '';
   if (e.shine === 'round') {
-    shine = `<circle cx="${f(-r * 0.36)}" cy="${f(cy - r * 0.38)}" r="${f(r * 0.33)}" fill="#fff"/>` +
-      `<circle cx="${f(r * 0.4)}" cy="${f(cy + r * 0.42)}" r="${f(r * 0.14)}" fill="#fff" fill-opacity=".9"/>`;
+    shine = `<circle cx="${f(-r * 0.36)}" cy="${f(cy - r * 0.38)}" r="${f(r * 0.34)}" fill="#fff"/>` +
+      `<circle cx="${f(r * 0.4)}" cy="${f(cy + r * 0.42)}" r="${f(r * 0.17)}" fill="#fff" fill-opacity=".95"/>`;
   } else if (e.shine === 'star') {
     shine = `<path d="${star(-r * 0.3, cy - r * 0.3, r * 0.5)}" fill="#fff"/>` +
       `<circle cx="${f(r * 0.42)}" cy="${f(cy + r * 0.4)}" r="${f(r * 0.13)}" fill="#fff"/>` +
       `<circle cx="${f(r * 0.5)}" cy="${f(cy - r * 0.45)}" r="${f(r * 0.08)}" fill="#fff"/>`;
   }
   return `<clipPath id="${id}c"><path d="${e.white}"/></clipPath>` +
-    `<linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shade(color, -0.5)}"/><stop offset=".55" stop-color="${color}"/><stop offset="1" stop-color="${shade(color, 0.3)}"/></linearGradient>` +
-    `<path d="${e.white}" fill="#fff" stroke="${INK}" stroke-width="1.2"/>` +
+    `<linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shade(color, -0.55)}"/><stop offset=".5" stop-color="${color}"/><stop offset="1" stop-color="${shade(color, 0.32)}"/></linearGradient>` +
+    // Contour du bas à peine marqué : seule la paupière du haut est dessinée franchement
+    `<path d="${e.white}" fill="#fffdfa" stroke="${INK}" stroke-opacity=".5" stroke-width=".9"/>` +
     `<g clip-path="url(#${id}c)">` +
-    `<circle cx="0" cy="${f(cy)}" r="${f(r)}" fill="url(#${id}g)" stroke="${shade(color, -0.6)}" stroke-width="${f(Math.max(0.6, r * 0.1))}"/>` +
-    `<circle cx="0" cy="${f(cy)}" r="${f(r * 0.5)}" fill="#1b1512"/>` + shine +
+    `<circle cx="0" cy="${f(cy)}" r="${f(r)}" fill="url(#${id}g)" stroke="${shade(color, -0.62)}" stroke-width="${f(Math.max(0.6, r * 0.11))}"/>` +
+    `<circle cx="0" cy="${f(cy - r * 0.04)}" r="${f(r * 0.48)}" fill="#1b1512"/>` +
+    // Lumière qui traverse l'iris, en bas
+    `<ellipse cx="0" cy="${f(cy + r * 0.62)}" rx="${f(r * 0.5)}" ry="${f(r * 0.2)}" fill="${shade(color, 0.55)}" fill-opacity=".55"/>` + shine +
     // ombre de la paupière sur le haut du blanc
-    `<path d="M-16 -16H16V-4Q0 -9.5 -16 -4Z" fill="#000" fill-opacity=".07"/></g>` +
+    `<path d="M-16 -16H16V-3.4Q0 -8.6 -16 -3.4Z" fill="#3a1f2a" fill-opacity=".16"/></g>` +
     e.lines.map(line).join('');
 }
 

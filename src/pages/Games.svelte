@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Sticker from '../ui/common/Sticker.svelte';
+  import ModeIcon from '../ui/games/ModeIcon.svelte';
+  import { MODES } from '../games/modes';
   import { presenceBouille } from '../bouille/model';
   import { onDestroy, onMount } from 'svelte';
   import { generateCode, isValidCode, JoinError, normalizeCode, Room, type RejectReason, type RoomSettings } from '../net/room';
@@ -99,7 +102,7 @@
   {:else if view === 'room' && room}
     {#key room}<GameRoom {room} onleave={exit} />{/key}
   {:else}
-    <h1 class="band">{t('games.title')}</h1>
+    <h1 class="band">{t('games.title')}<Sticker name="games" size={66} /></h1>
     <p class="intro">{t('games.intro')}</p>
     <IdentityRow invalid={nickMissing && !hasNickname} />
     <div class="cols">
@@ -116,6 +119,7 @@
       </form>
       <div class="card">
         <h2>{t('games.create')}</h2>
+        <div class="modes" aria-hidden="true">{#each MODES as m (m.id)}<ModeIcon mode={m.icon} size={52} />{/each}</div>
         <p class="muted">{t('games.waitHost')}</p>
         <button class="btn primary" onclick={create}>{t('games.create')}</button>
       </div>
@@ -138,8 +142,9 @@
   input { font: inherit; color: var(--ink); padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
   .code { font-size: 1.4rem; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 700; }
   .btn { font: inherit; min-height: 44px; border-radius: 12px; border: 2px solid var(--line); cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   /* Désactivé : gris neutre (pas un vert pâle qu'on prend pour un bouton actif) */
   .btn:disabled, .btn.primary:disabled { opacity: 1; background: var(--surface-2); border-color: var(--line); color: var(--ink-soft); cursor: default; }
+  .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px; justify-items: center; padding: 12px 8px; border-radius: 14px; background: var(--surface-2); }
   .codehint { color: var(--ink-soft); font-size: 0.8rem; }
 </style>

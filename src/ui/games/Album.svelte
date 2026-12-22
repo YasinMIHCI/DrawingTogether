@@ -211,7 +211,7 @@
   .floating span { position: absolute; bottom: 0; font-size: 2rem; animation: rise 2.5s ease-out forwards; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   .btn { font: inherit; min-height: 44px; padding: 0 18px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); border-color: var(--outline); color: var(--accent-ink); font-weight: 700; box-shadow: 0 2px 0 var(--outline); }
   .btn:disabled { opacity: 0.4; cursor: default; }
   .muted { color: var(--ink-soft); margin: 0; }
   @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }

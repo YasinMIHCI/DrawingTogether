@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask, askText } from '../../lib/ask.svelte';
   import type { Editor } from '../../engine/editor';
   import { hexToRgb, hsvToHex, isHexColor, normalizeHex, rgbToHex, rgbToHsv } from '../../engine/color';
   import { activePalette, addPalette, colorPrefs, removePalette } from '../../lib/colorPrefs.svelte';
@@ -53,9 +54,10 @@
   let longPressed = false;
   function swatchDown(i: number) {
     longPressed = false;
-    pressTimer = setTimeout(() => {
+    pressTimer = setTimeout(async () => {
       longPressed = true;
-      if (confirm(t('m.removeColor'))) palette.colors.splice(i, 1);
+      const { colors } = palette;
+      if (await ask(t('m.removeColor'), 'gallery.delete', true)) colors.splice(i, 1);
     }, 600);
   }
   function swatchUp(c: string) {
@@ -111,7 +113,7 @@
               <button class:active={i === colorPrefs.active} onclick={() => ((colorPrefs.active = i), (paletteMenu = false))}>{paletteName(i)}</button>
             {/each}
             <button onclick={() => { addPalette(t('m.newPalette')); paletteMenu = false; }}>＋ {t('m.newPalette')}</button>
-            <button onclick={() => { const n = prompt(t('m.renamePalette'), paletteName(colorPrefs.active)); if (n) palette.name = n; paletteMenu = false; }}>{t('m.renamePalette')}</button>
+            <button onclick={async () => { paletteMenu = false; const p = palette; const n = await askText(t('m.renamePalette'), paletteName(colorPrefs.active)); if (n) p.name = n; }}>{t('m.renamePalette')}</button>
             {#if colorPrefs.palettes.length > 1}
               <button onclick={() => { removePalette(colorPrefs.active); paletteMenu = false; }}>{t('m.deletePalette')}</button>
             {/if}

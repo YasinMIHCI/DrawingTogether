@@ -134,13 +134,13 @@ export class Bouille3D {
     const headOnly = this.view === 'head';
     const topY = Math.max(this.v2.top, this.v2.flatTop) + 0.06;
     const top = headOnly ? Math.min(topY, 2.2) : topY;
-    const bottom = full ? this.v2.ground - 0.05 : headOnly ? this.v2.chin - 0.1 : -1.95;
+    const bottom = full ? this.v2.ground - 0.05 : headOnly ? this.v2.chin - 0.1 : -1.75;
     const h = top - bottom;
     const mid = (top + bottom) / 2;
     const fov = (this.camera.fov * Math.PI) / 180;
     const fitH = h / 2 / Math.tan(fov / 2);
     // Largeur : celle du corps, ou plus si la coiffure déborde (couettes, cheveux bouffants)
-    const w = Math.max(full ? 3.2 : headOnly ? 2.9 : 3.6, this.v2.half * 2 + 0.3);
+    const w = Math.max(full ? 3.2 : headOnly ? 2.6 : 2.7, this.v2.half * 2 + 0.3);
     const fitW = w / 2 / Math.tan(fov / 2) / this.camera.aspect;
     const d = Math.max(fitH, fitW) * 1.06 + 1;
     this.camera.position.set(0, mid + (headOnly ? 0.1 : 0.35), d);
@@ -163,6 +163,7 @@ export class Bouille3D {
   private draw(cam: THREE.Camera = this.camera) {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.v2.setOutline(size.x, size.y);
+    this.v2.castShadows(this.renderer, this.scene, cam);
     this.renderer.render(this.scene, cam);
   }
 
@@ -368,6 +369,7 @@ export class Bouille3D {
 
   dispose() {
     cancelAnimationFrame(this.frame);
+    this.v2.dispose();
     this.renderer.dispose();
   }
 }
