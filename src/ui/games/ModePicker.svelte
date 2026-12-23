@@ -32,33 +32,33 @@
   {:else}
     <div class="custom">
       <label>
-        <span>{t('games.rounds')}</span>
+        <span>{t(mode.live ? 'guess.passes' : 'games.rounds')}</span>
         <select value={cfg.rounds} disabled={!host || getMode(cfg.mode).fixedRounds} onchange={(e) => game.setConfig({ rounds: +e.currentTarget.value })}>
           <option value={0}>{t('games.auto')} ({roundsFor({ ...cfg, rounds: 0 }, players)})</option>
           {#each Array.from({ length: 12 }, (_, i) => i + 1) as n (n)}<option value={n}>{n}</option>{/each}
         </select>
       </label>
       {#each [['writeTime', 'games.writeTime', 'write'], ['drawTime', 'games.drawTime', 'draw']] as const as [k, label, kind] (k)}
-        <label>
+        {#if !(mode.live && kind === 'write')}<label>
           <span>{t(label)}</span>
           <select value={cfg[k] === null ? 'mode' : String(cfg[k])} disabled={!host}
             onchange={(e) => game.setConfig({ [k]: e.currentTarget.value === 'mode' ? null : +e.currentTarget.value })}>
             <option value="mode">{t('games.modeTime')} ({fmt(stepTime({ ...cfg, [k]: null }, kind))})</option>
-            {#each times as n (n)}<option value={String(n)}>{fmt(n)}</option>{/each}
+            {#each mode.live ? times.filter((n) => n >= 30) : times as n (n)}<option value={String(n)}>{fmt(n)}</option>{/each}
           </select>
-        </label>
+        </label>{/if}
       {/each}
-      <label>
+      {#if !mode.live}<label>
         <span>{t('games.editor')}</span>
         <select value={cfg.editor} disabled={!host} onchange={(e) => game.setConfig({ editor: e.currentTarget.value as 'simple' | 'full' })}>
           <option value="simple">{t('games.editor.simple')}</option>
           <option value="full">{t('games.editor.full')}</option>
         </select>
-      </label>
+      </label>{/if}
     </div>
   {/if}
   {#if !host}<p class="muted">{t('games.waitHost')} — <strong>{t(mode.name)}</strong></p>{/if}
-  {#if players < 2}<p class="muted">{t('games.solo')}</p>{/if}
+  {#if players < 2}<p class="muted">{t(mode.live ? 'guess.needTwo' : 'games.solo')}</p>{/if}
 </section>
 
 <style>

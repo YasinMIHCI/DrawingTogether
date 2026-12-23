@@ -1,6 +1,6 @@
 import type { Key } from '../lib/i18n/i18n.svelte';
 
-export type ModeId = 'classic' | 'story' | 'flipbook' | 'corpse' | 'scribble' | 'atelier' | 'relay' | 'fusion';
+export type ModeId = 'classic' | 'story' | 'flipbook' | 'corpse' | 'scribble' | 'atelier' | 'relay' | 'fusion' | 'guess';
 export type StepKind = 'write' | 'draw';
 /** Présentation du résultat dans l'album */
 export type ResultKind = 'chain' | 'story' | 'flipbook' | 'stack' | 'single' | 'relay' | 'fusion';
@@ -18,12 +18,19 @@ export interface ModeDef {
   result: ResultKind;
   /** Nombre de manches imposé (le réglage « Manches » est ignoré). */
   fixedRounds?: boolean;
+  /** Mode en direct, mené par GuessGame (guess.ts) et non par la rotation des chaînes */
+  live?: boolean;
   /** Temps par défaut (secondes, 0 = illimité) */
   writeTime: number;
   drawTime: number;
 }
 
 export const MODES: ModeDef[] = [
+  {
+    // Un joueur dessine en direct, les autres devinent ; une manche = chacun a dessiné une fois
+    id: 'guess', icon: 'guess', name: 'mode.guess', desc: 'mode.guess.desc',
+    rounds: (n) => (n <= 3 ? 2 : 1), step: () => 'draw', result: 'single', writeTime: 0, drawTime: 80, live: true,
+  },
   {
     id: 'classic', icon: 'classic', name: 'mode.classic', desc: 'mode.classic.desc',
     rounds: (n) => Math.max(n, 2), step: (r) => (r % 2 === 0 ? 'write' : 'draw'), result: 'chain', writeTime: 45, drawTime: 90,
@@ -60,7 +67,7 @@ export const MODES: ModeDef[] = [
 ];
 
 export function getMode(id: ModeId): ModeDef {
-  return MODES.find((m) => m.id === id) ?? MODES[0];
+  return MODES.find((m) => m.id === id) ?? MODES.find((m) => m.id === 'classic')!;
 }
 
 /** Réglages de la partie (onglet « Personnalisations ») */
