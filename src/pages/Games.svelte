@@ -12,6 +12,7 @@
   import { settings } from '../lib/settings.svelte';
   import { t } from '../lib/i18n/t.svelte';
   import type { Key } from '../lib/i18n/i18n.svelte';
+  import WeekCard from '../components/WeekCard.svelte';
   import IdentityRow from '../components/IdentityRow.svelte';
   import { network } from '../lib/online.svelte';
   import GameRoom from '../ui/games/GameRoom.svelte';
@@ -124,6 +125,7 @@
         <button class="btn primary" onclick={create}>{t('games.create')}</button>
       </div>
     </div>
+    <WeekCard />
   {/if}
 </main>
 

@@ -5,6 +5,7 @@ it('parses hash routes', () => {
   expect(parseHash('')).toBe('home');
   expect(parseHash('#/draw')).toBe('draw');
   expect(parseHash('#/shared/ABCD')).toBe('shared');
+  expect(parseHash('#/week')).toBe('week');
   expect(parseHash('#/nope')).toBe('home');
 });
 

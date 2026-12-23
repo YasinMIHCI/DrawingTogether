@@ -74,7 +74,7 @@
 <div class="withside">
 <main class="soc">
   <h1 class="band">{t('feed.title')}<Sticker name="feed" size={66} /></h1>
-  <a class="challenge narrow-only" href="#/c/defis"><Sticker name="trophy" size={30} />{t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
+  <a class="challenge narrow-only" href="#/week"><Sticker name="trophy" size={30} />{t('ch.feedBanner', { theme: `${theme.icon} ${themeName(theme, settings.locale)}` })} <span>→ {t('ch.participate')}</span></a>
   <RequireAccount topic="feed">
     <div class="tabs" role="tablist" aria-label={t('feed.tabs')}>
       <button role="tab" id="tab-global" aria-selected={tab === 'global'} aria-controls="feed-list" onclick={() => setTab('global')}>

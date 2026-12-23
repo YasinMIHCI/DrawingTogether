@@ -55,7 +55,7 @@
 <div class="still" class:hidden={sheetGesture || walking} class:hop={moving && !walkSheet && !gesture} class:pop={gesture && ready && !ready.url}
   data-geste={gesture && ready && !ready.url ? gesture.name : undefined} style:--dir={dir}
   onanimationend={(e) => e.animationName.endsWith('pop') && ondone?.()}>
-  <BouilleImg {bouille} view="full" {expr} {yaw} {w} {h} {three} />
+  <BouilleImg {bouille} view="full" {expr} {yaw} {w} {h} {three} tight />
 </div>
 {#if sheetGesture && gesture && g}
   <div class="gesture" aria-hidden="true" style:top="{-GESTURE_ABOVE * 100}%" style:height="{(1 + GESTURE_ABOVE) * 100}%">

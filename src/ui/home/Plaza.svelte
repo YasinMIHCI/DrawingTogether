@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { parseBouille, randomBouille, seeded, type BouilleData } from '../../bouille/model';
   import { renderBouille, type Expression } from '../../bouille/render';
+  import { REWARDS } from '../../bouille/rewards';
   import Sticker from '../common/Sticker.svelte';
   import type { StickerName } from '../common/stickers';
   import Decor from './Decor.svelte';
@@ -18,6 +19,7 @@
   import { firstSteps } from '../../lib/firstSteps.svelte';
   import type { Key } from '../../lib/i18n/i18n.svelte';
   import { listDrawings, loadThumb } from '../../lib/gallery';
+  import WeekCard from '../../components/WeekCard.svelte';
   import { anywhere, depthScale, gap, sceneScale, type Spot } from './crowd';
 
   /** Accueil « place publique » : une illustration par mode, Bouilles qui se baladent, bulles des amis (décor : Decor.svelte). */
@@ -106,7 +108,7 @@
     });
     // Marge : les tuiles flottent un peu de haut en bas
     const m = 8;
-    const labels = [...el.querySelectorAll<HTMLElement>('.tile .art, .tile .label, .dim')].map((n) => {
+    const labels = [...el.querySelectorAll<HTMLElement>('.tile .art, .tile .label, .dim, .week')].map((n) => {
       const r = n.getBoundingClientRect();
       return { l: r.left - box.left - m, r: r.right - box.left + m, t: r.top - box.top - m, b: r.bottom - box.top + m };
     });
@@ -181,7 +183,15 @@
     }
     // Passants (toujours les mêmes)
     const total = narrow ? 6 : 12;
-    for (let i = 0; list.length < total; i++) list.push(walker(list, `v${i}`, randomBouille(seeded(1000 + i)), ''));
+    for (let i = 0; list.length < total; i++) {
+      const b = randomBouille(seeded(1000 + i));
+      // Un passant sur trois porte un accessoire : on voit ce qu'on peut gagner
+      if (i % 3 === 1) {
+        const r = REWARDS[(i * 5) % REWARDS.length];
+        b.hat = { ...b.hat, s: r.hat, c: r.color };
+      }
+      list.push(walker(list, `v${i}`, b, ''));
+    }
     walkers = list;
     posts = friendPosts;
   }
@@ -422,6 +432,7 @@
       <button type="button" onclick={hideHint} aria-label={t('plaza.hint.ok')}>{t('plaza.hint.ok')}</button>
     </div>
   {/if}
+  <WeekCard sign />
   <!-- 2D (léger) ou 3D -->
   <div class="dim" role="group" aria-label={t('plaza.dim')}>
     <button type="button" aria-pressed={!plaza3d} onclick={() => setPlaza3d(false)}>2D</button>
@@ -530,8 +541,8 @@
 
   @media (max-width: 600px) {
     .plaza { border-radius: 18px; }
-    /* L'astuce se range à gauche du choix 2D / 3D */
-    .hint { left: 12px; right: 118px; width: auto; max-width: none; transform: none; animation-name: hint-in-left; }
+    /* L'astuce se range au-dessus du panneau de la semaine et du choix 2D / 3D */
+    .hint { left: 12px; right: 12px; bottom: 80px; width: auto; max-width: none; transform: none; animation-name: hint-in-left; }
     .walker { width: 70px; height: 92px; }
   }
 </style>

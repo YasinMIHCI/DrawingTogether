@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { FLAT_HEAD_BOX, GLASS, HAIR, PAINT_BOX, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
+import { FLAT_HEAD_BOX, GLASS, HAIR, HAT, PAINT_BOX, SKIN, colorOf, pantsOf, shirtOf, type BouilleData, type PaintSheet } from './model';
 import { renderBouille, type Expression } from './render';
 import { eyesOf, layoutOf, type FeatureLayout, type HeadShape } from './tetes';
 import { NOSES } from './noses';
+import { GOLD, HAT_W, hatSpot, LEAF, RED, STRAW } from './hats';
+import { hatGeometry, type HatTone } from './hats3d';
 import type { Pose } from './poses';
 import B3 from './bouille3.json';
 
@@ -28,6 +30,8 @@ const PIVOT = { arm: [0.33, -1.1, 0.13], leg: [0.218, -1.88, 0.1] } as const;
 /** Zones (canal rouge des couleurs de sommets : (zone + 0,5) / 8) */
 const ZONE_SKIN = 0, ZONE_NOSE = 1, ZONE_HAIR = 2, ZONE_SHIRT = 3, ZONE_PANTS = 4, ZONE_SHOE = 5, ZONE_FRAME = 6, ZONE_WHITE = 7, ZONE_BEARD = 8;
 const ZONES = 9;
+/** Tons des accessoires de tête → zones du shader (leur matière a ses propres couleurs) */
+const HAT_ZONES: Record<HatTone, number> = { main: ZONE_SHIRT, dark: ZONE_PANTS, light: ZONE_SHOE, white: ZONE_WHITE, gold: ZONE_FRAME, accent: ZONE_NOSE };
 
 export interface V2Uniforms {
   uColors: { value: THREE.Color[] };
@@ -625,6 +629,10 @@ export class BouilleV2 {
   outlineU = { uOutPx: { value: 1.6 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: new THREE.Color('#1e120d') } };
   private mat: THREE.ShaderMaterial;
   private mustMat: THREE.ShaderMaterial;
+  private hatMat: THREE.ShaderMaterial;
+  private hatColors = Array.from({ length: ZONES }, () => new THREE.Color());
+  private hatShadow = Array.from({ length: ZONES }, () => new THREE.Color());
+  private hat: THREE.Mesh;
   private mustColors = Array.from({ length: ZONES }, () => new THREE.Color());
   private mustShadow = Array.from({ length: ZONES }, () => new THREE.Color());
   private faceMat: THREE.ShaderMaterial;
@@ -703,7 +711,8 @@ export class BouilleV2 {
     // Cheveux, barbes, lunettes : surfaces souvent à simple épaisseur, vues des deux côtés
     this.mat = mk(0);
     this.mustMat = mk(0, 0, { uColors: { value: this.mustColors }, uShadow: { value: this.mustShadow } });
-    this.mat.side = this.mustMat.side = THREE.DoubleSide;
+    this.hatMat = mk(0, 0, { uColors: { value: this.hatColors }, uShadow: { value: this.hatShadow } });
+    this.mat.side = this.mustMat.side = this.hatMat.side = THREE.DoubleSide;
     this.faceMat = mk(1, 1);
     this.bodyMat = mk(2);
     this.earMat = mk(3);
@@ -718,6 +727,7 @@ export class BouilleV2 {
     this.hair = this.part('hair', this.mat, empty);
     this.beard = this.part('beard', this.mat, empty);
     this.must = this.part('must', this.mustMat, empty);
+    this.hat = this.part('hat', this.hatMat, empty);
     this.head.add(this.glasses);
     this.frame = this.part('glasses', this.mat, empty, false, this.glasses);
     this.lens = new THREE.Mesh(empty, new THREE.ShaderMaterial({
@@ -726,7 +736,7 @@ export class BouilleV2 {
     this.lens.name = 'lens';
     this.lens.renderOrder = 2;
     this.glasses.add(this.lens);
-    for (const m of [this.headMesh, this.ears, this.nose, this.hair, this.beard, this.must, this.frame, this.lens]) m.visible = false;
+    for (const m of [this.headMesh, this.ears, this.nose, this.hair, this.beard, this.must, this.hat, this.frame, this.lens]) m.visible = false;
     this.ready = this.build();
   }
 
@@ -895,7 +905,7 @@ export class BouilleV2 {
 
   /** Ce que le pinceau peut toucher (cheveux, barbe, lunettes bloquent : on ne les peint pas) */
   targets(): THREE.Object3D[] {
-    return [...this.paintable, this.hair, this.beard, this.must, this.frame].filter((m) => m.visible);
+    return [...this.paintable, this.hair, this.beard, this.must, this.hat, this.frame].filter((m) => m.visible);
   }
   /** Position de repos (repère de la peinture) du point touché, interpolée sur le triangle. */
   restPoint(h: THREE.Intersection): THREE.Vector3 | null {
@@ -984,6 +994,7 @@ export class BouilleV2 {
       if (!g.boundingBox) g.computeBoundingBox();
       return Math.max(-g.boundingBox!.min.x, g.boundingBox!.max.x);
     }));
+    this.placeHat(b, geo, hair);
     // Barbe, moustache (posée sous le nez, suit la bouche de la forme)
     this.put(this.beard, beard);
     this.put(this.must, must);
@@ -1057,6 +1068,48 @@ export class BouilleV2 {
     }
     if (img) ctx.drawImage(img, 0, 0, FACE, FACE);
     this.faceTex.needsUpdate = true;
+  }
+
+  /** Accessoire de tête : posé sur la coiffure comme dans le dessin (même hauteur, même largeur), creux à la bonne profondeur. */
+  private placeHat(b: BouilleData, skull: THREE.BufferGeometry, hair: THREE.BufferGeometry | null) {
+    const g = hatGeometry(b.hat.s, HAT_ZONES);
+    this.put(this.hat, g);
+    if (!g) return;
+    const spot = hatSpot(b.hair.s, b.hair.f);
+    const z = 1 + b.hat.z * 0.05;
+    const y = (100 - spot.y - b.hat.y * 2) / 74;
+    // Profondeur de la tête et des cheveux au bord du chapeau (sans les queues et chignons, loin derrière)
+    let lo = 0, hi = 0;
+    for (const m of [skull, hair]) {
+      const p = m?.getAttribute('position');
+      for (let i = 0; p && i < p.count; i++) {
+        const py = p.getY(i), pz = p.getZ(i);
+        if (py < y - 0.04 || py > y + 0.3 || Math.abs(p.getX(i)) > 0.6 || pz < -1.35) continue;
+        if (pz < lo) lo = pz;
+        if (pz > hi) hi = pz;
+      }
+    }
+    const rx = (spot.k * HAT_W) / 62;
+    const rz = b.hat.s === 7 ? 0.5 * rx : Math.min(1.35, Math.max(rx * 0.92, ((hi - lo) / 2) * 1.02));
+    this.hat.position.set((spot.x - 100) / 62, y + (b.hat.s === 7 ? 0.1 : 0), b.hat.s === 7 ? 0.08 : (hi + lo) / 2);
+    this.hat.scale.set(rx * z, ((b.hat.s === 7 ? 1 : spot.k) * HAT_W * z) / 74, rz * z);
+    // Un peu relevé devant : on voit le visage de face
+    this.hat.rotation.x = b.hat.s === 11 || b.hat.s === 7 ? 0 : -0.09;
+    const box = g.boundingBox!;
+    this.top = Math.max(this.top, y + box.max.y * this.hat.scale.y + 0.04);
+    this.half = Math.max(this.half, box.max.x * this.hat.scale.x + Math.abs(this.hat.position.x));
+    const main = new THREE.Color(colorOf(b.hat, HAT));
+    const set = (tone: HatTone, c: THREE.Color) => {
+      const i = HAT_ZONES[tone];
+      this.hatColors[i].copy(c);
+      this.hatShadow[i].copy(shadowOf(c, i));
+    };
+    set('main', main);
+    set('dark', main.clone().multiplyScalar(0.62));
+    set('light', main.clone().lerp(new THREE.Color('#fff4d8'), 0.42));
+    set('white', new THREE.Color('#fffaf0'));
+    set('gold', new THREE.Color(GOLD));
+    set('accent', new THREE.Color(b.hat.s === 4 ? LEAF : b.hat.s === 6 ? STRAW : b.hat.s === 7 ? '#f7a8b8' : b.hat.s === 8 && colorOf(b.hat, HAT) === HAT[0] ? GOLD : RED));
   }
 
   /** Pose (voir poses.ts) : bras aux épaules, jambes aux hanches, tête ; les pièces bougent en bloc. */

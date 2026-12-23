@@ -29,7 +29,7 @@
 </script>
 
 <aside class="aside" aria-label={t('aside.label')}>
-  <a class="card challenge" href="#/c/defis">
+  <a class="card challenge" href="#/week">
     <span class="cup"><Sticker name="trophy" size={58} /></span>
     <small>{t('ch.thisWeek')}</small>
     <b>{theme.icon} {themeName(theme, settings.locale)}</b>

@@ -24,7 +24,7 @@ export const REWARDS: Reward[] = [
   { hat: 3, goal: 'weeks', n: 1, color: 4 },
   { hat: 4, goal: 'drawings', n: 10, color: 7 },
   { hat: 5, goal: 'games', n: 3, color: 8 },
-  { hat: 6, goal: 'drawings', n: 25, color: 2 },
+  { hat: 6, goal: 'drawings', n: 25, color: 0 },
   { hat: 7, goal: 'found', n: 10, color: 11 },
   { hat: 8, goal: 'games', n: 10, color: 11 },
   { hat: 9, goal: 'wins', n: 1, color: 2 },

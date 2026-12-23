@@ -4,6 +4,9 @@
   import MessageBubbles from './components/MessageBubbles.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import AskHost from './components/AskHost.svelte';
+  import RewardPop from './ui/bouille/RewardPop.svelte';
+  import { listDrawings } from './lib/gallery';
+  import { seedProgress } from './lib/progress.svelte';
   import NavIcon from './components/NavIcon.svelte';
   import Home from './pages/Home.svelte';
   import { href, parentRoute, router, type Route } from './lib/router.svelte';
@@ -20,6 +23,7 @@
 
   initAuth();
   initScroll();
+  listDrawings().then((l) => seedProgress(l.map((d) => d.id))).catch(() => {});
   // Compteurs et messages en direct une fois connecté (Supabase n'est chargé que si un compte existe)
   $effect(() => {
     if (!auth.ready) return;
@@ -48,6 +52,7 @@
     communities: () => import('./pages/Communities.svelte'),
     c: () => import('./pages/Community.svelte'),
     moderation: () => import('./pages/Moderation.svelte'),
+    week: () => import('./pages/Week.svelte'),
   } as const;
   // Téléphone : glisser de côté pour passer d'un onglet du bas à l'autre (Accueil, Fil, Messages, Moi)
   const swipeTabs = {
@@ -86,7 +91,7 @@
   const TITLES: Partial<Record<Route, Key>> = {
     draw: 'home.draw.title', shared: 'home.shared.title', games: 'home.games.title', gallery: 'home.gallery.title', settings: 'nav.settings',
     account: 'nav.account', friends: 'nav.friends', messages: 'nav.messages', feed: 'nav.feed', post: 'nav.feed', bouille: 'bou.title',
-    notifications: 'nav.notifications', communities: 'nav.communities', c: 'nav.communities', moderation: 'nav.moderation',
+    notifications: 'nav.notifications', communities: 'nav.communities', c: 'nav.communities', moderation: 'nav.moderation', week: 'ch.thisWeek',
   };
   $effect(() => {
     const key = TITLES[router.route];
@@ -130,6 +135,7 @@
 {/key}
 {#if auth.userId}<MessageBubbles />{/if}
 <UpdateBanner />
+<RewardPop />
 <AskHost />
 
 <style>

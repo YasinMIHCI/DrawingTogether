@@ -10,6 +10,7 @@
   import { parseBouille } from '../../bouille/model';
   import { EXPRESSIONS, renderBouille, type Expression } from '../../bouille/render';
   import { themeName, themeOf, weekKey } from '../../social/challenges';
+  import { recordWeekly } from '../../lib/progress.svelte';
   import { timelapseFrames, timelapseGif } from '../../lib/timelapse';
   import { dbDelete, dbGet, dbSet } from '../../lib/db';
   import type { Key } from '../../lib/i18n/i18n.svelte';
@@ -228,6 +229,7 @@
         clearTimeout(draftTimer);
         await dbDelete(DRAFT);
       }
+      if (theChallenge === week) recordWeekly();
       for (const c of targets) await sendMessage(c, '', id);
       ondone?.(id);
       // Publié : pas de brouillon à garder

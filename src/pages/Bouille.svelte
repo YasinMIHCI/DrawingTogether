@@ -7,6 +7,8 @@
     type BouilleData, type Category, type Part,
   } from '../bouille/model';
   import { bouillePng, partShown, renderBouille, usesColor, type View } from '../bouille/render';
+  import { amount, isUnlocked, rewardOf } from '../bouille/rewards';
+  import { progress } from '../lib/progress.svelte';
   import { appChrome } from '../lib/appChrome.svelte';
   import { settings } from '../lib/settings.svelte';
   import { href } from '../lib/router.svelte';
@@ -26,16 +28,22 @@
   import { canShare, native, shareLink } from '../lib/platform';
 
   /** Créateur de Bouille : aperçu à gauche, parties et réglages à droite. */
-  const CATS: Category[] = ['face', 'hair', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'body'];
-  const OPTIONAL = new Set<Category>(['beard', 'must', 'glasses', 'mark']);
+  const CATS: Category[] = ['face', 'hair', 'hat', 'brows', 'eyes', 'nose', 'mouth', 'beard', 'must', 'glasses', 'mark', 'body'];
+  const OPTIONAL = new Set<Category>(['beard', 'must', 'glasses', 'mark', 'hat']);
 
   // #/bouille/new : juste après l'inscription, on part d'une Bouille au hasard
   const welcome = router.param === 'new';
   // #/bouille/~CODE : Bouille reçue par un lien de partage ; « Enregistrer » en fait la sienne
   const shared = bouilleFromParam(router.param);
+  // Accessoires : ceux gagnés sur cet appareil, et celui que ma Bouille porte déjà (gagné ailleurs)
+  const worn = parseBouille(settings.bouille)?.hat.s ?? 0;
+  const canWear = (s: number) => isUnlocked(progress, s) || s === worn;
+  if (shared && !canWear(shared.hat.s)) shared.hat.s = 0;
   let b = $state<BouilleData>(shared ?? ((!welcome && parseBouille(settings.bouille)) || (welcome ? randomBouille() : defaultBouille())));
   let saved = shared ? stringifyBouille(shared) : (settings.bouille ?? stringifyBouille(defaultBouille()));
   let copied = $state(false);
+  /** Accessoire verrouillé touché : son objectif s'affiche */
+  let wanted = $state<number | null>(null);
 
   /** Lien de partage de la Bouille affichée : feuille de partage du téléphone, sinon copié. */
   async function share() {
@@ -54,7 +62,7 @@
   }
   let past = $state<string[]>([]);
   let future = $state<string[]>([]);
-  let cat = $state<Category>('face');
+  let cat = $state<Category>(router.param === 'hat' ? 'hat' : 'face');
   let view = $state<View>('bust');
   let turn = $state(0);
   // 2D par défaut (dessin fidèle aux planches), 3D au choix (mémorisé)
@@ -209,6 +217,8 @@
     const p = copy[c as Exclude<Category, 'body'>] as Part;
     Object.assign(p, { s, z: 0, y: 0, x: 0, r: 0 });
     if (c === 'hair') copy.hair.f = b.hair.f;
+    // Accessoire : sa couleur d'origine, sauf celui qu'on porte
+    if (c === 'hat' && s !== b.hat.s) Object.assign(p, { c: rewardOf(s)?.color ?? 0, k: undefined });
     return renderBouille(copy, { only: c });
   }
   const icon = (c: Category) =>
@@ -287,6 +297,19 @@
     return () => ro.disconnect();
   });
 
+  /** Choix d'un modèle ; un accessoire encore verrouillé montre seulement comment le gagner. */
+  function choose(s: number) {
+    if (cat === 'hat') {
+      wanted = canWear(s) ? null : s;
+      if (wanted || s === b.hat.s) return;
+      return edit(() => {
+        b.hat = { ...b.hat, s, c: rewardOf(s)?.color ?? 0 };
+        delete b.hat.k;
+      });
+    }
+    edit(() => (partOf(cat).s = s));
+  }
+
   const adjKey = (k: 'z' | 'y' | 'x' | 'r') => `bou.${k}` as Key;
   const range = (k: 'z' | 'y' | 'x' | 'r') => RANGE[k];
 </script>
@@ -309,7 +332,7 @@
     <button class="tool" onclick={redo} disabled={!future.length} title={t('bou.redo')} aria-label={t('bou.redo')}>
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
-    <button class="tool wide" onclick={() => edit(() => (b = randomBouille()))} title={t('bou.random')} aria-label={t('bou.random')}>🎲 <span class="lbl">{t('bou.random')}</span></button>
+    <button class="tool wide" onclick={() => edit(() => (b = { ...randomBouille(), hat: { ...b.hat } }))} title={t('bou.random')} aria-label={t('bou.random')}>🎲 <span class="lbl">{t('bou.random')}</span></button>
     <span class="grow"></span>
     <!-- Une seule action principale ; la sortie sans enregistrer reste discrète (confirmée s'il y a des changements) -->
     <!-- « Partager » avec Annuler / Enregistrer : sur téléphone, la barre d'outils tient sur une ligne -->
@@ -372,7 +395,7 @@
       </div>
       <button class="reset" onclick={() => (yaw = 0)} disabled={yaw === 0}>⟲ {t('bou.resetView')}</button>
     {:else}
-      <div class="preview" role="img" aria-label={t('bou.title')} onpointerdown={down} onpointermove={move} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)}>
+      <div class="preview" class:hatted={b.hat.s > 0} role="img" aria-label={t('bou.title')} onpointerdown={down} onpointermove={move} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)}>
         {@html preview}
       </div>
       <button class="reset" onclick={() => (turn = 0)} disabled={turn === 0}>⟲ {t('bou.resetView')}</button>
@@ -418,8 +441,10 @@
               onclick={() => edit(() => (partOf(cat).s = -1))}><span class="none">{t('bou.none')}</span></button>
           {/if}
           {#each thumbs as svg, s (s)}
-            <button class="opt" class:on={partOf(cat).s === s} aria-pressed={partOf(cat).s === s} aria-label="{t(`bou.cat.${cat}` as Key)} {s + 1}"
-              onclick={() => edit(() => (partOf(cat).s = s))}>
+            <button class="opt" class:on={partOf(cat).s === s} aria-pressed={partOf(cat).s === s} aria-label={cat === 'hat' ? (s ? `${t(`rw.hat.${s}` as Key)}${canWear(s) ? '' : ` (${t('rw.locked')})`}` : t('bou.none')) : `${t(`bou.cat.${cat}` as Key)} ${s + 1}`}
+              class:locked={cat === 'hat' && !canWear(s)}
+              onclick={() => choose(s)}>
+              {#if cat === 'hat' && !canWear(s)}<span class="lock" aria-hidden="true">🔒</span>{/if}
               {#if t3d && (cat === 'face' || s > 0)}<span class="t3d"><BouilleImg bouille={thumb3d(cat, s)} view="head" yaw={-0.35} w={72} h={72} /></span>
               {:else if svg}{@html svg}{:else}<span class="none">{t('bou.none')}</span>{/if}
             </button>
@@ -430,6 +455,14 @@
             <button class="act primary" onclick={() => (choosing = true)}>🖌 {b.paint ? t('paint.edit') : t('paint.add')}</button>
             {#if b.paint}<button class="act" onclick={() => edit(() => (b.paint = undefined))}>{t('paint.remove')}</button>{/if}
           </div>
+        {/if}
+        {#if cat === 'hat'}
+          {@const r = rewardOf(wanted ?? b.hat.s)}
+          {#if r && wanted}
+            <p class="goal" role="status"><b>🔒 {t(`rw.hat.${r.hat}` as Key)}</b> {t(`rw.goal.${r.goal}${r.n === 1 ? '1' : ''}` as Key, { n: String(r.n) })} <em>{Math.min(r.n, amount(progress, r.goal))} / {r.n}</em></p>
+          {:else}
+            <p class="note">{r ? t(`rw.hat.${r.hat}` as Key) : t('rw.hint')}</p>
+          {/if}
         {/if}
         {#if cat === 'hair'}
           <label class="check"><input type="checkbox" checked={b.hair.f} onchange={() => edit(() => (b.hair.f = !b.hair.f))} /> {t('bou.flip')}</label>
@@ -543,6 +576,8 @@
     border: 6px solid #f2dfae; display: grid; place-items: center; overflow: hidden;
   }
   .preview :global(svg) { width: 100%; height: 100%; max-height: 100%; }
+  /* Un chapeau monte jusqu'en haut : il passe sous les boutons de cadrage */
+  .preview.hatted > :global(svg) { padding-top: 46px; }
   .exprs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
   .exprs button { width: 48px; height: 44px; padding: 2px; border: 0; border-radius: 12px; background: #fff; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1); }
   .exprs button.on { background: var(--orange); }
@@ -609,7 +644,14 @@
   .opt :global(svg) { width: 100%; height: 100%; }
   .opt.on { background: var(--orange); box-shadow: 0 4px 0 #c96d0e; }
   .opt.on :global(svg) { background: #fff; border-radius: 12px; }
-  .none { font-weight: 800; color: #9a8a6a; }
+  .locked :global(svg) { filter: grayscale(1); opacity: 0.4; }
+  .opt { position: relative; }
+  .lock { position: absolute; right: 4px; bottom: 2px; font-size: 0.95rem; }
+  .goal { margin: 0; padding: 10px 14px; border-radius: 14px; background: #fff4cc; color: #6b4a00; font-weight: 600; }
+  .goal b { display: block; color: #2f2008; }
+  .goal em { font-style: normal; font-weight: 800; margin-left: 6px; white-space: nowrap; }
+  .none { font-weight: 800; color: #756544; }
+  .opt.on .none { color: #2c2a33; }
   h3 { margin: 6px 0 0; font-size: 0.95rem; }
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
   .sw.custom { position: relative; overflow: hidden; background: var(--c); }
@@ -626,6 +668,7 @@
   @media (max-width: 760px) {
     .maker { grid-template-columns: 1fr; grid-template-rows: auto minmax(270px, 38vh) 1fr; }
     .stage { padding: 8px 10px 0; grid-template-rows: 1fr auto; }
+    .preview.hatted > :global(svg) { padding-top: 0; }
     .hint { display: none; }
     /* Deux colonnes de part et d'autre du visage : cadrage à gauche, expressions à droite */
     .views { top: 18px; left: 20px; flex-direction: column; gap: 6px; }
