@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import Sidebar from './components/Sidebar.svelte';
   import MessageBubbles from './components/MessageBubbles.svelte';
@@ -30,6 +31,7 @@
     void auth.userId;
     startSocial();
     // Galerie sauvegardée dans le compte : chargée seulement si l'option est activée
+    if (auth.userId && untrack(() => settings.push)) import('./lib/push').then((m) => m.refreshPush(untrack(() => settings.locale)));
     if (auth.userId && settings.cloudGallery) import('./lib/cloudGallery.svelte').then((m) => m.startCloudGallery());
   });
 

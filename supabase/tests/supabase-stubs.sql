@@ -1,6 +1,7 @@
 -- Le strict minimum de Supabase pour lancer les scripts social*.sql sur un PostgreSQL ordinaire (tests seulement).
 create role anon nologin;
 create role authenticated nologin;
+create role service_role nologin bypassrls;
 create schema auth;
 create schema storage;
 create schema extensions;
@@ -19,3 +20,13 @@ $$;
 grant select, insert, update, delete on storage.objects to authenticated;
 grant select on storage.buckets to authenticated;
 create publication supabase_realtime;
+-- pg_net : les appels HTTP sont seulement notés (adresse « panne » : erreur, pour vérifier que rien d'autre ne casse)
+create schema net;
+create table net.calls (id bigint generated always as identity, url text, body jsonb, headers jsonb);
+create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000)
+returns bigint language plpgsql security definer as $$
+begin
+  if url = 'panne' then raise exception 'pg_net en panne'; end if;
+  insert into net.calls (url, body, headers) values (url, body, headers);
+  return 1;
+end $$;

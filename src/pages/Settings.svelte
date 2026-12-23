@@ -9,6 +9,7 @@
   import { disablePush, enablePush, pushSupported } from '../lib/push';
   import { auth } from '../social/auth.svelte';
   import { native } from '../lib/platform';
+  import { isIos } from '../lib/install.svelte';
   import InstallApp from '../ui/InstallApp.svelte';
 
   const options: UiPreference[] = ['auto', 'krita', 'paint', 'mobile'];
@@ -44,15 +45,19 @@
   let pushNote = $state<string | null>(null);
   let pushBusy = $state(false);
   async function togglePush(e: Event & { currentTarget: HTMLInputElement }) {
+    const box = e.currentTarget;
     pushNote = null;
     pushBusy = true;
-    if (!e.currentTarget.checked) {
+    if (!box.checked) {
       settings.push = false;
       await disablePush();
     } else {
       const r = await enablePush(settings.locale);
       settings.push = r === 'ok';
-      if (r !== 'ok') pushNote = t(r === 'denied' ? 'settings.notifyDenied' : r === 'setup' ? 'push.setup' : 'acc.err.network');
+      if (r !== 'ok') {
+        box.checked = false;
+        pushNote = t(r === 'denied' ? 'settings.notifyDenied' : r === 'setup' ? 'push.setup' : 'acc.err.network');
+      }
     }
     pushBusy = false;
   }
@@ -101,7 +106,9 @@
       {/if}
     </div>
     <p class="hint" role={notifyNote ? 'alert' : undefined}>{!canNotify ? t('settings.notifyUnsupported') : (notifyNote ?? t('settings.notifyHint'))}</p>
-    {#if pushSupported && auth.userId}<p class="hint" role={pushNote ? 'alert' : undefined}>{pushNote ?? t('push.hint')}</p>{/if}
+    {#if pushSupported && auth.userId}<p class="hint" role={pushNote ? 'alert' : undefined}>{pushNote ?? t('push.hint')}</p>
+    {:else if auth.userId && native}<p class="hint">{t('push.native')}</p>
+    {:else if auth.userId && isIos}<p class="hint">{t('push.ios')}</p>{/if}
   </section>
 
   <section>

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabase } from '../net/supabase';
 import { PAINT_SHEETS } from '../bouille/model';
 import { settings } from '../lib/settings.svelte';
+import { disablePush } from '../lib/push';
 import { mapError, type AuthError } from './authErrors';
 import { accountEmail, isValidUsername, MIN_PASSWORD, normalizeUsername } from './username';
 
@@ -139,6 +140,8 @@ export async function signIn(rawUsername: string, password: string): Promise<voi
 
 export async function signOut(): Promise<void> {
   const sb = await getSupabase();
+  // Compte quitté : ses messages ne s'affichent plus sur cet appareil (l'option revient à la prochaine connexion)
+  if (settings.push) await disablePush();
   await sb.auth.signOut();
   auth.down = false;
   auth.userId = null;

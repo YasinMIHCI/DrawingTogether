@@ -215,6 +215,14 @@ Ordre : T9.1–T9.2 → T10.1–T10.3 → T10.5, T9.4, T9.6 → T10.4 → T9.3 �
 - [x] Créateur au téléphone : une seule barre, cadrage à gauche et expressions à droite de l'aperçu
 - [x] Compte : mot de passe affichable, retour à la page d'origine ; Réglages raccourcis ; boutons d'au moins 40 px au doigt
 
+### Phase 15 — Revenir jouer
+- [x] « Devine en direct » : un joueur dessine, les autres devinent en tapant (chrono, indices, points, podium) — `src/games/guess.ts`
+- [x] Dessin de la semaine : page `#/week`, sans compte, série de semaines — `src/pages/Week.svelte`, `src/social/challenges.ts`
+- [x] Accessoires de Bouille à débloquer en dessinant et en jouant, 2D et 3D — `src/bouille/rewards.ts`, `hats.ts`, `hats3d.ts`
+- [x] Notifications même site fermé, messages compris, sans clé à gérer — `supabase/social-10.sql`, `supabase/functions/push`
+- [ ] Notifications appli fermée dans l'APK (demande un projet Firebase)
+- [ ] Progression gardée dans le compte (aujourd'hui : par appareil)
+
 ### Ordre conseillé
 `Phase 0 → Phase 1 (T1.1–T1.6) → Phase 3 (mobile) et Phase 2 (desktop) en parallèle → Phase 4 → Phase 5 → Phase 6 → reste de la Phase 1 → Phase 7`.
 Ainsi tu as très vite une appli de dessin utilisable sur téléphone, puis la toile partagée, puis les jeux.
