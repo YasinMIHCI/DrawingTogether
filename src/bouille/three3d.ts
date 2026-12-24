@@ -133,7 +133,7 @@ export class Bouille3D {
     const full = this.view === 'full';
     const headOnly = this.view === 'head';
     const topY = Math.max(this.v2.top, this.v2.flatTop) + 0.06;
-    const top = headOnly ? Math.min(topY, 2.2) : topY;
+    const top = headOnly ? Math.min(topY, 2.9) : topY;
     const bottom = full ? this.v2.ground - 0.05 : headOnly ? this.v2.chin - 0.1 : -1.75;
     const h = top - bottom;
     const mid = (top + bottom) / 2;

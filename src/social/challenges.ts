@@ -110,3 +110,34 @@ export function daysLeft(now = new Date()): number {
 }
 
 export const themeName = (th: Theme, locale: string) => (locale === 'fr' ? th.fr : th.en);
+
+const WEEK_MS = 7 * 86400000;
+/** Numéro continu d'une semaine (deux semaines de suite diffèrent de 1, même au changement d'année). */
+function weekIndex(key: string): number {
+  const [y, w] = key.split('-W').map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  return Math.round((jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 86400000 - EPOCH) / WEEK_MS) + w - 1;
+}
+
+/** Semaines de suite avec un dessin, en cours : la semaine actuelle peut encore manquer. */
+export function streakOf(weeks: readonly string[], now = new Date()): number {
+  const done = new Set(weeks.map(weekIndex));
+  let i = weekIndex(weekKey(now));
+  if (!done.has(i)) i--;
+  let n = 0;
+  while (done.has(i - n)) n++;
+  return n;
+}
+
+/** Plus longue série jamais faite. */
+export function bestStreak(weeks: readonly string[]): number {
+  const done = new Set(weeks.map(weekIndex));
+  let best = 0;
+  for (const i of done) {
+    if (done.has(i - 1)) continue;
+    let n = 1;
+    while (done.has(i + n)) n++;
+    best = Math.max(best, n);
+  }
+  return best;
+}

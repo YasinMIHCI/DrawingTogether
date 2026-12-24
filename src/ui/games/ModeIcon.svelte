@@ -42,6 +42,12 @@
     <path d="M7 8H57V42H7Z" fill="#fffdf7" /><path d="M11 12H53V38H11Z" fill="#a9dcf5" stroke-width="1.8" /><circle cx="43" cy="19" r="3.8" fill="#ffd257" stroke="none" />
     <path d="M12 31L23 21L32 29L38 25L52 33V37H12Z" fill="#5ac3b4" stroke="none" /><path d="M12 35Q30 28 52 35V37H12Z" fill="#2f9c8d" stroke="none" />
     <path d="M5 42H59V48H5Z" fill="#dba56c" />
+  {:else if mode === 'guess'}
+    <path d="M5 16H45V54H5Z" fill="#fffdf7" /><path d="M6.3 48.6H43.7V52.7H6.3Z" fill="#e6ddcb" stroke="none" />
+    <path d="M12 41Q14 27 22 29T32 25" stroke="#3fa7e0" stroke-width="4.6" />
+    {@render pencil(33, 39, 34, '#4fb53a', '#35902a')}
+    <path d="M37 3H54Q61 3 61 10V20Q61 27 54 27H52L45 34V27H37Q30 27 30 20V10Q30 3 37 3Z" fill="#ffd257" />
+    <path d="M41.4 12Q41.6 7.6 45.8 7.6T50 11.6Q49.8 14.4 45.8 15.6V17.4M45.8 21.6V21.7" stroke-width="3.2" />
   {:else if mode === 'fusion'}
     <circle cx="22" cy="25" r="17" fill="#ffd257" /><path d="M42 8A17 17 0 1 1 42 42A17 17 0 0 1 32 38.8A17 17 0 0 0 32 11.2A17 17 0 0 1 42 8Z" fill="#7fd8ea" /><path d="M32 11.2A17 17 0 0 1 32 38.8A17 17 0 0 1 32 11.2Z" fill="#8fd36f" />
     <path d="M16 22V22.1M48 22V22.1" stroke-width="4.4" /><path d="M14 30Q18 34 22 31M50 30Q46 34 42 31" />

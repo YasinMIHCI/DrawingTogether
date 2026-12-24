@@ -1,9 +1,10 @@
+import { hat2d, hatBox } from './hats';
 import { fur2d, hair2d, hairBox } from './hair2d';
 import { eyeSvg, eyeUsesColor } from './eyes';
 import { NOSES, NOSE_BALL } from './noses';
 import { INK as OUT, mix, shade, shadowTone } from './couleurs';
 import { SHEET_Y, UNIT, faceOutline, layoutOf, type FaceOutline, type FeatureLayout } from './tetes';
-import { EYE, GLASS, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
+import { EYE, GLASS, HAT, FLAT_HEAD_BOX, HAIR, LIP, PAINT_BOX, SKIN, colorOf, isSafePaint, pantsOf, shirtOf, type BouilleData, type Category, type Part } from './model';
 
 export { shade } from './couleurs';
 
@@ -16,7 +17,7 @@ export { shade } from './couleurs';
 export type View = 'bust' | 'full' | 'head';
 
 /** Parties dont le modèle 0 veut dire « aucun » */
-const NONE_AT_0 = new Set<Category>(['beard', 'must', 'glasses', 'mark']);
+const NONE_AT_0 = new Set<Category>(['beard', 'must', 'glasses', 'mark', 'hat']);
 /** La partie est-elle dessinée ? Sinon ses réglages n'ont pas d'effet (l'éditeur les cache). */
 export function partShown(c: Category, s: number): boolean {
   return s >= 0 && !(NONE_AT_0.has(c) && s === 0);
@@ -39,6 +40,8 @@ export interface RenderOptions {
   expr?: Expression;
   /** Cadrage personnalisé (x y largeur hauteur) */
   viewBox?: string;
+  /** Cadre sans l'accessoire de tête, qui dépasse au-dessus (place : la Bouille garde sa taille) */
+  tight?: boolean;
   /** Étire le dessin pour remplir son cadre (fond des feuilles de peinture, qui ne sont pas à l'échelle) */
   stretch?: boolean;
   /** Ne pas afficher la peinture du visage (fond de l'éditeur de peinture) */
@@ -457,9 +460,15 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
     parts.push(`<g transform="translate(${100 + tx} ${gy.toFixed(1)}) scale(${z.toFixed(3)})">${glasses(b.glasses.s, colorOf(b.glasses, GLASS), L.eyeDx / z, (face.half(gy) + 1) / z)}</g>`);
   }
 
+  // Accessoire de tête : par-dessus la coiffure et les lunettes
+  if (hair && show('hat') && b.hat.s > 0) {
+    const z = 1 + b.hat.z * 0.05;
+    parts.push(`<g class="bl-chapeau" transform="translate(${(turn * 3).toFixed(1)} ${b.hat.y * 2}) translate(100 60) scale(${z}) translate(-100 -60)">${hat2d(b.hat.s, colorOf(b.hat, HAT), b.hair.s, b.hair.f)}</g>`);
+  }
   // Calque plat du visage : posé par-dessus tout, il peut dépasser de la tête
   if (hair && b.flatFace && isSafePaint(b.flatFace) && (!only || only === 'face')) parts.push(sheetImage(b.flatFace, FLAT_HEAD_BOX));
   if (hair) parts.push('</g>');
+  const wrap = (vb: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="100%" height="100%"${opt.stretch ? ' preserveAspectRatio="none"' : ''}>${parts.join('')}</svg>`;
   let vb: string;
   if (fo) vb = '0 0 200 200';
   else if (opt.viewBox) vb = opt.viewBox;
@@ -467,12 +476,14 @@ export function renderBouille(b: BouilleData, opt: RenderOptions = {}): string {
   else {
     // Cadre assez large et assez haut pour la coiffure (couettes, afro, chignons) : il s'élargit, sans rien couper
     const box = hairBox(b.hair.s);
-    const half = Math.max(view === 'head' ? 82 : 88, box.w + 7);
-    const top = Math.min(20, box.t - 9);
+    const hat = (!only && !opt.tight) || only === 'hat' ? hatBox(b.hat.s, b.hair.s, b.hair.f) : null;
+    const half = Math.max(view === 'head' ? 82 : 88, box.w + 7, hat ? hat.w + 5 : 0);
+    const top = Math.min(20, box.t - 9, hat ? hat.t - 6 + Math.min(0, b.hat.y * 2) : 20);
+    if (only === 'hat' && hat) return wrap(`${(100 - hat.w - 6).toFixed(1)} ${(hat.t - 6).toFixed(1)} ${(hat.w * 2 + 12).toFixed(1)} ${(74 - hat.t).toFixed(1)}`);
     const h = only === 'hair' ? 218 - top : view === 'full' || only === 'body' ? bottom + 8 - top : view === 'head' ? 190 - top : 206 - top;
     vb = `${100 - half} ${top} ${half * 2} ${h.toFixed(1)}`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="100%" height="100%"${opt.stretch ? ' preserveAspectRatio="none"' : ''}>${parts.join('')}</svg>`;
+  return wrap(vb);
 }
 
 /** Image PNG (fond transparent ou coloré) d'une Bouille, pour l'avatar du compte. */

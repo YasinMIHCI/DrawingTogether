@@ -14,6 +14,9 @@
   import type { FileActions } from '../ui/common/types';
   import ShareDialog from '../ui/social/ShareDialog.svelte';
   import { auth } from '../social/auth.svelte';
+  import { isWeekly, progress, recordDrawing } from '../lib/progress.svelte';
+  import { themeName, themeOf, weekKey } from '../social/challenges';
+  import { settings } from '../lib/settings.svelte';
   import { TimelapseRecorder } from '../lib/timelapse';
 
   const touch = screen.info.coarse;
@@ -46,6 +49,11 @@
   }
 
   onMount(() => {
+    // Dessin de la semaine : le thème est rappelé en arrivant
+    if (isWeekly(drawingId)) {
+      const th = themeOf(weekKey());
+      toast(t('week.reminder', { theme: `${th.icon} ${themeName(th, settings.locale)}` }));
+    }
     loadDrawing(drawingId).then(async (data) => (editor = await restore(data)));
   });
 
@@ -59,7 +67,10 @@
       clearTimeout(timer);
       if (ed!.history.version === saved) return;
       saved = ed!.history.version;
-      if (await saveDrawing(drawingId, ed!.doc)) flash(t('file.saved'));
+      if (!(await saveDrawing(drawingId, ed!.doc))) return;
+      const before = progress.weeks.length;
+      recordDrawing(drawingId);
+      flash(progress.weeks.length > before ? t('week.counted') : t('file.saved'));
     }
     const unsub = ed.subscribe(() => {
       if (ed.history.version === saved) return;

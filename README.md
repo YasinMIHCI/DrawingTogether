@@ -51,6 +51,7 @@ Les comptes sont **facultatifs** (pseudo + mot de passe, sans e-mail ; question 
 | [`social-7.sql`](supabase/social-7.sql) | messages : modifier, supprimer, réactions, photos (stockage privé `messages`) |
 | [`social-8.sql`](supabase/social-8.sql) | fil « Global » : publications visibles par tout le monde (les anciennes restent réservées aux amis) |
 | [`social-9.sql`](supabase/social-9.sql) | « Dessine ta version » (réponses en dessin), time-lapse GIF publié, abonnements Web Push, sauvegarde de la galerie dans le compte (stockage privé `gallery`) |
+| [`social-10.sql`](supabase/social-10.sql) | Notifications même site fermé : la base appelle la fonction `push` (voir plus bas) |
 
 Pour nommer un modérateur (page « Modération » dans la barre de gauche) :
 
@@ -72,22 +73,23 @@ les lance tous avec une imitation minimale de Supabase, puis vérifie les droits
 « … écrit » et « Vu » passent par un canal Realtime *broadcast* par discussion (rien n'est enregistré) ;
 « Vu » s'appuie sur `last_read_at`, déjà présent depuis `social.sql`.
 
-### Notifications sur le téléphone (Web Push, facultatif)
+### Notifications, même site fermé (Web Push)
 
-Pour prévenir même quand le site est fermé (« Bob a répondu à ton dessin ») :
+Nouveau message, « Bob a répondu à ton dessin », commentaire, « Ouais ! », demande d'ami. Deux gestes, une seule fois,
+dans le [tableau de bord Supabase](https://supabase.com/dashboard) (aucune clé à créer ni à copier) :
 
-1. Créer une paire de clés : `npx web-push generate-vapid-keys`.
-2. Construire le site avec la clé **publique** : variable `VITE_VAPID_PUBLIC_KEY` (sans elle, l'option est cachée).
-3. Déployer la fonction [`supabase/functions/push`](supabase/functions/push/index.ts) avec ses secrets
-   (la clé **privée** ne va que là) :
-   ```bash
-   supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=mailto:… PUSH_WEBHOOK_SECRET=…
-   supabase functions deploy push --no-verify-jwt
-   ```
-4. **Database → Webhooks** : à chaque *Insert* sur `public.notifications`, appeler la fonction `push`
-   avec l'en-tête `x-push-secret` = la valeur de `PUSH_WEBHOOK_SECRET`.
+1. **SQL Editor** : coller et lancer [`supabase/social-10.sql`](supabase/social-10.sql).
+2. **Edge Functions** → « Deploy a new function » → « Via Editor » : nommer la fonction **`push`**, remplacer tout le code par
+   [`supabase/functions/push/index.ts`](supabase/functions/push/index.ts), la déployer, puis dans ses réglages
+   **désactiver « Verify JWT »** (la base l'appelle avec son propre mot de passe, tiré au hasard par le script).
 
-Chacun active ensuite « Me prévenir sur cet appareil » dans **Réglages**.
+Pour vérifier : `https://<projet>.supabase.co/functions/v1/push` doit répondre `{"key":"…"}`.
+
+Chacun active ensuite « Me prévenir sur cet appareil » dans **Réglages** (compte requis). Marche dans les navigateurs
+et le site installé (sur iPhone et iPad : seulement une fois ajouté à l'écran d'accueil). L'APK et l'appli iOS n'ont pas
+Web Push : il faudrait passer par Firebase.
+
+La base n'envoie à la fonction que le numéro de la ligne ; les clés d'envoi restent dans la table privée `push_config`.
 
 ## Hors ligne / application
 
